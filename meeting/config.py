@@ -1,0 +1,117 @@
+"""Configuration of a meeting run (plain dataclasses, JSON files in ``configs/meeting``)."""
+
+from __future__ import annotations
+
+import dataclasses
+import hashlib
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+import spec
+
+TOKEN_SEC = 0.125
+HOP = 250
+FRAMES_PER_TOKEN = 8
+N_FFT = 512
+MAX_TALKERS = 6
+DATA_FIELDS_OUTSIDE_FINGERPRINT = ("name", "max_steps", "num_workers", "val_every", "ckpt_every", "log_every")
+
+
+@dataclass
+class MeetingConfig:
+    name: str
+    # -- data
+    synthetic: bool = False
+    train_roots: tuple[str, ...] = ("LibriSpeech/train-clean-100", "LibriSpeech/train-clean-360")
+    val_root: str = "LibriSpeech/dev-clean"
+    n_rooms_train: int = 800
+    n_rooms_val: int = 64
+    rir_engine: str = "pyroomacoustics"
+    train_sec: float = 40.0
+    val_sec: float = 60.0
+    n_talkers: tuple[int, int] = (2, 6)
+    turn_max_sec: tuple[float, float] = (1.5, 6.0)
+    """Longest turn of a training session, drawn per session.  Short turns make talkers come back
+    often; where everyone speaks once, the order in time alone answers "who" and nothing
+    about voice or position is learned."""
+    overlap_prob: float = 0.2
+    """Share of training sessions in which some turns start before the last one ended."""
+    noise_prob: float = 0.8
+    snr_db: tuple[float, float] = (3.0, 25.0)
+    move_prob: float = 0.3
+    """Share of training sessions whose talkers speak from a displaced copy of their position per turn."""
+    twin_prob: float = 0.0
+    similar_prob: float = 0.0
+    """Share of sessions whose talkers all have the same sex (training only)."""
+    m_weights: tuple[float, float, float, float] = (1.0, 1.0, 1.0, 1.0)
+    n_val: int = 60
+    val_seed: int = 7
+    num_workers: int = 8
+    # -- masking
+    voice_span_mask: float = 0.0
+    """Share of voice tokens hidden in spans (sessions with two or more microphones)."""
+    voice_full_mask_prob: float = 0.0
+    mic_mask_weight: float = 0.0
+    """Weight of telling which delay pattern a microphone that was not given has now, among
+    patterns it has while other talkers of the same recording speak."""
+    mic_negatives: int = 15
+    mic_temperature: float = 0.1
+    # -- model
+    use_space: bool = True
+    use_voice: bool = True
+    voice: str = "ecapa"
+    d_model: int = 256
+    d_pair: int = 128
+    n_pair_layers: int = 2
+    n_space_layers: int = 3
+    n_voice_layers: int = 1
+    n_fusion_layers: int = 3
+    n_decoder_layers: int = 4
+    n_heads: int = 8
+    n_queries: int = 8
+    n_azimuth: int = 36
+    n_distance: int = 8
+    dropout: float = 0.1
+    # -- optimisation
+    batch_size: int = 12
+    lr: float = 3.0e-4
+    weight_decay: float = 0.01
+    max_steps: int = 30000
+    warmup_steps: int = 1000
+    grad_clip: float = 1.0
+    val_every: int = 2000
+    ckpt_every: int = 500
+    log_every: int = 50
+    seed: int = 1
+
+    def __post_init__(self) -> None:
+        for key in ("train_roots", "n_talkers", "turn_max_sec", "snr_db", "m_weights"):
+            setattr(self, key, tuple(getattr(self, key)))
+        if not (2 <= self.n_talkers[0] <= self.n_talkers[1] <= MAX_TALKERS):
+            raise ValueError("n_talkers must lie within 2..6")
+        if not (self.use_space or self.use_voice):
+            raise ValueError("a model needs space or voice")
+
+    @classmethod
+    def load(cls, path: str | Path, overrides: dict[str, Any] | None = None) -> "MeetingConfig":
+        raw = {**json.loads(Path(path).read_text(encoding="utf-8")), **(overrides or {})}
+        unknown = set(raw) - {f.name for f in dataclasses.fields(cls)}
+        if unknown:
+            raise ValueError(f"unknown settings {sorted(unknown)}")
+        return cls(**raw)
+
+    def fingerprint(self) -> str:
+        """Hash of everything that decides what is trained, except how long.
+
+        >>> a = MeetingConfig("a"); b = MeetingConfig("b", max_steps=5); c = MeetingConfig("a", lr=1.0)
+        >>> a.fingerprint() == b.fingerprint(), a.fingerprint() == c.fingerprint()
+        (True, False)
+        """
+        fields = {k: v for k, v in dataclasses.asdict(self).items() if k not in DATA_FIELDS_OUTSIDE_FINGERPRINT}
+        return hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()[:16]
+
+
+SAMPLES_PER_TOKEN = int(round(TOKEN_SEC * spec.SAMPLE_RATE_HZ))
+assert SAMPLES_PER_TOKEN == HOP * FRAMES_PER_TOKEN

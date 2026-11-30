@@ -1,0 +1,19 @@
+{
+ "name": "smoke_real",
+ "twin_prob": 0.25,
+ "similar_prob": 0.25,
+ "voice_span_mask": 0.3,
+ "voice_full_mask_prob": 0.15,
+ "mic_mask_weight": 0.5,
+ "n_rooms_train": 40,
+ "n_rooms_val": 20,
+ "n_val": 10,
+ "max_steps": 100,
+ "warmup_steps": 50,
+ "val_every": 100,
+ "ckpt_every": 50,
+ "log_every": 10,
+ "train_roots": [
+  "LibriSpeech/train-clean-100"
+ ]
+}

@@ -1,0 +1,8 @@
+{
+ "name": "meeting_c",
+ "twin_prob": 0.25,
+ "similar_prob": 0.25,
+ "voice_span_mask": 0.3,
+ "voice_full_mask_prob": 0.15,
+ "mic_mask_weight": 0.5
+}

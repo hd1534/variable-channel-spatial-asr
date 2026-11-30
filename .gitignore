@@ -52,3 +52,6 @@ client_secret*.json
 .DS_Store
 .idea/
 .vscode/
+
+# Still-talker hard sets (make_eval_hard.py): regenerated from the seed, too large to commit.
+data/eval-hard*/
