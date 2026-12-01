@@ -34,6 +34,10 @@ SWAP_TURN_SEC = 2.0
 VAL_SNRS = (5.0, 10.0, 20.0)
 
 
+SILENT_RMS = 1e-4
+"""-80 dBFS: below this a piece of a recording holds no speech and another one is read."""
+
+
 def token_activity(dry: np.ndarray) -> np.ndarray:
     """``[N, S]`` dry talkers -> ``[N, tokens]`` speech activity (the ``spec`` level rule per token).
 
@@ -144,10 +148,14 @@ def draw(rng: random.Random, corpus: Any, rooms: Rooms, cfg: MeetingConfig, *, s
         t = max(t, free_at[talker])  # nobody talks over themselves
         if t + length > seconds - 0.5:
             break
-        readers[talker].utt = None
-        _, seg = readers[talker].take(length)
+        for _ in range(20):  # some recordings hold digital silence: scaling it to speech level would overflow
+            readers[talker].utt = None
+            _, seg = readers[talker].take(length)
+            level = _active_rms(seg)
+            if level >= SILENT_RMS:
+                break
         jitter = 10 ** (rng.uniform(-gain_jitter_db, gain_jitter_db) / 20)
-        seg = seg / _active_rms(seg) * DRY_RMS * gains[talker] * jitter
+        seg = seg / max(level, SILENT_RMS) * DRY_RMS * gains[talker] * jitter
         a = int(t * SR)
         if make_reader is not None:
             if a + len(seg) > n_samples:

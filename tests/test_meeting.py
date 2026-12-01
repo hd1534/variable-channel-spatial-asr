@@ -7,6 +7,7 @@ import math
 import random
 import tempfile
 import unittest
+import unittest.mock
 from pathlib import Path
 
 try:
@@ -624,6 +625,34 @@ class TestMeeting(unittest.TestCase):
         self.assertEqual(int(six["present"].sum()), 6)
         self.assertGreater(float(np.abs(six["dry"][6]).max()), 0.0)  # six talkers hear noise as well
         self.assertEqual((len(six["activity"]), len(six["xy"])), (6, 6))
+
+    def test_digital_silence_is_read_again_and_never_blown_up(self) -> None:
+        from training.scenes import _TalkerReader
+
+        real, calls = _TalkerReader.take, []
+
+        def take(reader, seconds):  # every third piece: silence and a stray last sample outside the 400-sample frames
+            utt, x = real(reader, seconds)
+            calls.append(utt)
+            if len(calls) % 3 == 0:
+                x = np.zeros(len(x) // 400 * 400 + 5)
+                x[-1] = 3e-5
+            return utt, x
+
+        cfg = MeetingConfig.load(SMOKE)
+        how = dict(seconds=12.0, n_talkers=3, twin=False, noisy=False, snr_db=10.0, move=False, overlap=False)
+        with unittest.mock.patch.object(_TalkerReader, "take", take):
+            it = draw(random.Random(0), self.corpus, self.rooms, cfg, **how)
+        self.assertGreater(len(calls), 3)
+        self.assertLess(float(np.abs(it["dry"]).max()), 5.0)
+
+    def test_a_broken_recording_is_matched_not_fatal(self) -> None:
+        from meeting.loss import match
+
+        layer = {"activity": torch.full((1, 8, 20), float("nan")), "exist": torch.full((1, 8), float("nan"))}
+        activity, present = torch.zeros(1, 6, 20), torch.tensor([[True, True, False, False, False, False]])
+        q, t = match(layer, activity, present)[0]
+        self.assertEqual(len(q), 2)
 
     def test_two_banks_are_read_as_one(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

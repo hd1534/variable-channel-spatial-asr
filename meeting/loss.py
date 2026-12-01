@@ -54,7 +54,8 @@ def match(layer: dict[str, torch.Tensor], activity: torch.Tensor, present: torch
             p = logit.sigmoid()
             dice = 1 - 2 * (p @ y.T) / (p.sum(1, keepdim=True) + y.sum(1)[None] + 1e-6)
             cost = 2 * bce + 2 * dice - layer["exist"][b].sigmoid()[:, None]
-            q, t = linear_sum_assignment(cost.float().cpu().numpy())
+            # a broken recording must not end the run: its loss is not finite, so the step is skipped and counted
+            q, t = linear_sum_assignment(cost.float().nan_to_num(1e4, 1e4, -1e4).cpu().numpy())
             out.append((torch.as_tensor(q, device=logit.device), talkers[torch.as_tensor(t, device=logit.device)]))
     return out
 
