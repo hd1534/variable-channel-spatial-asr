@@ -18,6 +18,7 @@ N_FFT = 512
 MAX_TALKERS = 6
 MODEL_VERSION = 2
 """Raised whenever the same settings would build another model; runs of an older one are refused."""
+NEWER_FIELDS = ("asr", "n_rooms_extra", "noise_root", "point_noise_prob", "point_noise_db")
 DATA_FIELDS_OUTSIDE_FINGERPRINT = ("name", "max_steps", "num_workers", "val_every", "ckpt_every", "log_every")
 
 
@@ -81,6 +82,13 @@ class MeetingConfig:
     """Raw microphone features: phase and level differences per band, and each microphone's own level."""
     use_srp: bool = True
     use_voice: bool = True
+    n_rooms_extra: int = 0
+    """More training rooms (a second bank) for the enlarged run; a multiple of 20."""
+    noise_root: str = ""
+    """Folder under the data root whose ``.wav`` files are played from a free seat as noise, not as a talker."""
+    point_noise_prob: float = 0.4
+    point_noise_db: tuple[float, float] = (-20.0, 0.0)
+    """Level of those noises against the talkers' average."""
     asr: str = ""
     """``"qwen"`` adds hidden states of the frozen Qwen3-ASR encoder to the voice (``"stub"`` for tests)."""
     voice: str = "ecapa"
@@ -109,12 +117,14 @@ class MeetingConfig:
     seed: int = 1
 
     def __post_init__(self) -> None:
-        for key in ("train_roots", "n_talkers", "turn_max_sec", "snr_db", "m_weights"):
+        for key in ("train_roots", "n_talkers", "turn_max_sec", "snr_db", "m_weights", "point_noise_db"):
             setattr(self, key, tuple(getattr(self, key)))
         if not (2 <= self.n_talkers[0] <= self.n_talkers[1] <= MAX_TALKERS):
             raise ValueError("n_talkers must lie within 2..6")
         if any(not 0.0 <= p <= 1.0 for p in (self.clean_prob, self.drop_phase, self.drop_difference, self.drop_level)):
             raise ValueError("drop rates are probabilities")
+        if self.n_rooms_extra % 20 or self.n_rooms_train % 20 and self.n_rooms_extra:
+            raise ValueError("banks are joined by whole shards of 20 rooms")
         if not (self.use_space or self.use_voice):
             raise ValueError("a model needs space or voice")
 
@@ -133,8 +143,9 @@ class MeetingConfig:
         >>> a.fingerprint() == b.fingerprint(), a.fingerprint() == c.fingerprint()
         (True, False)
         """
+        defaults = {f.name: f.default for f in dataclasses.fields(self)}
         fields = {k: v for k, v in dataclasses.asdict(self).items() if k not in DATA_FIELDS_OUTSIDE_FINGERPRINT
-                  and not (k == "asr" and v == "")}  # newer than the first runs, which must keep their fingerprint
+                  and not (k in NEWER_FIELDS and v == defaults[k])}  # the first runs must keep their fingerprint
         fields["model_version"] = MODEL_VERSION
         return hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()[:16]
 

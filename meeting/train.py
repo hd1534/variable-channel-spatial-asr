@@ -28,7 +28,7 @@ from meeting.bank import MeetingBank, build
 from meeting.config import MeetingConfig
 from meeting.loss import (contrast_loss, hidden_mic_loss, raw_hiding, talker_loss, token_azimuth_loss, voice_hiding)
 from meeting.model import N_MELS, PAIRS, RAW_KINDS, RAW_SIZE, MeetingModel, VoiceEncoder, decode, features
-from meeting.scenes import TrainStream, ValSessions, collate
+from meeting.scenes import collate, noise_files, TrainStream, ValSessions
 
 REPO = Path(__file__).resolve().parent.parent
 VAL_MASKS = ("1000", "1010", "1100", "1110", "1111")
@@ -375,12 +375,14 @@ def run_is_complete(run_dir: str | Path, cfg: MeetingConfig) -> bool:
 
 
 def train(cfg: MeetingConfig, data_root: Path, run_dir: Path, bank_root: Path, device: str, ecapa_dir: str | None = None,
-          log=print) -> dict[str, Any]:  # noqa: ANN001
+          log=print, start_from: Path | None = None) -> dict[str, Any]:  # noqa: ANN001
     run_dir.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(cfg.seed)
     train_corpus, val_corpus = corpora(cfg, data_root)
     banks = [str(build(MeetingBank(seed, n, cfg.rir_engine), bank_root, log=log))
              for seed, n in ((11, cfg.n_rooms_train), (12, cfg.n_rooms_val))]
+    train_banks = [banks[0]] + ([str(build(MeetingBank(13, cfg.n_rooms_extra, cfg.rir_engine), bank_root, log=log))] if cfg.n_rooms_extra else [])
+    noises = noise_files(data_root / cfg.noise_root) if cfg.noise_root else None
     encoder = VoiceEncoder(cfg.voice, device, ecapa_dir, cfg.asr) if cfg.use_voice else None
     model = MeetingModel(cfg).to(device)
     decay = [p for p in model.parameters() if p.ndim >= 2]
@@ -402,7 +404,10 @@ def train(cfg: MeetingConfig, data_root: Path, run_dir: Path, bank_root: Path, d
                 best = max(best, kept["val"]["score"])
         commits = list(dict.fromkeys(state["commits"] + commits))
         log(f"[meeting] resumed at step {step}")
-    write_json({**dataclasses.asdict(cfg), "fingerprint": cfg.fingerprint()}, run_dir / "config.json")
+    elif start_from is not None:
+        model.load_state_dict(torch.load(start_from, map_location=device, weights_only=False)["model"])
+        log(f"[meeting] started from {start_from}")
+    write_json({**dataclasses.asdict(cfg), "fingerprint": cfg.fingerprint(), "started_from": str(start_from or "")}, run_dir / "config.json")
     metrics = run_dir / "metrics.jsonl"
 
     def event(**row: Any) -> None:
@@ -433,7 +438,7 @@ def train(cfg: MeetingConfig, data_root: Path, run_dir: Path, bank_root: Path, d
     if step and checked < step and (step % cfg.val_every == 0 or step >= cfg.max_steps):
         check()
     if step < cfg.max_steps:
-        loader = DataLoader(TrainStream(cfg, train_corpus, banks[0], step), batch_size=cfg.batch_size, collate_fn=collate,
+        loader = DataLoader(TrainStream(cfg, train_corpus, train_banks if len(train_banks) > 1 else banks[0], step, noises), batch_size=cfg.batch_size, collate_fn=collate,
                             num_workers=cfg.num_workers, pin_memory=device == "cuda",
                             prefetch_factor=2 if cfg.num_workers else None)
         stream = iter(loader)
@@ -473,7 +478,7 @@ def train(cfg: MeetingConfig, data_root: Path, run_dir: Path, bank_root: Path, d
         check()
     weights = torch.load(run_dir / "best.pt", map_location=device, weights_only=False)
     model.load_state_dict(weights["model"])
-    summary = {"run": cfg.name, "fingerprint": cfg.fingerprint(), "trained_steps": step, "best_step": weights["step"],
+    summary = {"run": cfg.name, "fingerprint": cfg.fingerprint(), "trained_steps": step, "best_step": weights["step"], "started_from": str(start_from or ""),
                "train_speakers": len(train_corpus), "val_speakers": len(val_corpus), "commits": commits,
                "parameters": sum(p.numel() for p in model.parameters()),
                **({"asr_mix": [round(float(w), 4) for w in model.asr_mix.detach().softmax(0)]} if cfg.asr else {}),
@@ -502,6 +507,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--run-dir", type=Path, required=True)
     parser.add_argument("--bank-root", type=Path, default=REPO / "runs" / "rirbanks")
     parser.add_argument("--ecapa-dir", default=None)
+    parser.add_argument("--start-from", type=Path, default=None, help="best.pt of a run with the same model, used when there is no checkpoint yet")
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = parser.parse_args(argv)
     overrides = {k: json.loads(v) for k, _, v in (o.partition("=") for o in args.override)}
@@ -510,7 +516,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"[meeting] {cfg.name} is complete")
         return 0
     random.seed(cfg.seed)
-    print(json.dumps(train(cfg, args.data_root, args.run_dir, args.bank_root, args.device, args.ecapa_dir), indent=1))
+    print(json.dumps(train(cfg, args.data_root, args.run_dir, args.bank_root, args.device, args.ecapa_dir,
+                           start_from=args.start_from), indent=1))
     return 0
 
 

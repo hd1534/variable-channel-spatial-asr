@@ -161,17 +161,16 @@ def _shard_ok(folder: Path, bank: MeetingBank, s: int) -> bool:
 
 
 class Rooms:
-    """Memory-mapped access to a finished bank."""
+    """Memory-mapped access to a finished bank, or to several (all but the last in whole shards)."""
 
-    def __init__(self, folder: str | Path) -> None:
+    def __init__(self, folder: str | Path | list[str]) -> None:
         import numpy as np
 
-        folder = Path(folder)
         self.meta: list[dict[str, Any]] = []
         self.arrays = []
-        for path in sorted(folder.glob("rooms_*.json")):
+        for path in [p for f in (folder if isinstance(folder, list) else [folder]) for p in sorted(Path(f).glob("rooms_*.json"))]:
             self.meta += json.loads(path.read_text(encoding="utf-8"))
-            self.arrays.append(np.load(folder / path.name.replace("rooms_", "rirs_").replace(".json", ".npy"), mmap_mode="r"))
+            self.arrays.append(np.load(path.parent / path.name.replace("rooms_", "rirs_").replace(".json", ".npy"), mmap_mode="r"))
 
     def __len__(self) -> int:
         return len(self.meta)

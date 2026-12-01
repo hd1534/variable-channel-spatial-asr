@@ -592,6 +592,51 @@ class TestMeeting(unittest.TestCase):
         d = slice(RAW_SIZE["phase"], RAW_SIZE["phase"] + RAW_SIZE["difference"])
         torch.testing.assert_close(out[:, i, :, d], -out[:, j, :, d], atol=1e-4, rtol=1e-4)
 
+    def test_a_noise_source_is_heard_from_a_free_seat_but_is_nobody(self) -> None:
+        import soundfile as sf
+        from meeting.scenes import noise_files
+
+        folder = Path(self.tmp.name) / "noises"
+        folder.mkdir(exist_ok=True)
+        for k in range(3):
+            sf.write(folder / f"n{k}.wav", np.random.default_rng(k).normal(size=16000 * 4) * 0.1, 16000)
+        files = noise_files(folder)
+        cfg = MeetingConfig.load(SMOKE, {"noise_root": "x", "point_noise_prob": 1.0})
+        for seed in range(4):
+            how = dict(seconds=12.0, n_talkers=3, twin=False, noisy=False, snr_db=10.0, move=False, overlap=False)
+            plain = draw(random.Random(seed), self.corpus, self.rooms, cfg, **how)
+            it = draw(random.Random(seed), self.corpus, self.rooms, cfg, **how, noises=files)
+            self.assertGreater(float(np.abs(it["dry"][3]).max()), 0.0)
+            self.assertGreater(float(np.abs(it["rir"][3].astype(np.float32)).max()), 0.0)
+            np.testing.assert_array_equal(it["activity"], plain["activity"])  # talkers and labels are the same
+            np.testing.assert_array_equal(it["dry"][:3], plain["dry"][:3])
+            self.assertFalse(it["present"][3:].any())
+        six = draw(random.Random(0), self.corpus, self.rooms, cfg, **{**how, "n_talkers": 6, "seconds": 30.0}, noises=files)
+        self.assertEqual(int(six["present"].sum()), 6)
+
+    def test_two_banks_are_read_as_one(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            a = build(MeetingBank(3, 20, "fallback_ism"), Path(tmp), log=lambda *_: None)
+            b = build(MeetingBank(4, 2, "fallback_ism"), Path(tmp), log=lambda *_: None)
+            both = Rooms([str(a), str(b)])
+            self.assertEqual(len(both), 22)
+            np.testing.assert_array_equal(both.rirs(21, [0, 5]), Rooms(b).rirs(1, [0, 5]))
+            self.assertEqual(both.meta[21], Rooms(b).meta[1])
+        with self.assertRaises(ValueError):
+            MeetingConfig("x", n_rooms_extra=30)
+
+    def test_a_larger_run_starts_from_the_chosen_weights_and_keeps_its_own_checkpoint(self) -> None:
+        root = Path(self.tmp.name)
+        small = MeetingConfig.load(SMOKE, {"max_steps": 2})
+        mt.train(small, root, root / "small", root / "banks", "cpu", log=lambda *_: None)
+        big = MeetingConfig.load(SMOKE, {"name": "big", "max_steps": 2, "lr": 0.0})
+        lines = []
+        summary = mt.train(big, root, root / "big", root / "banks", "cpu", log=lines.append, start_from=root / "small" / "best.pt")
+        self.assertTrue(any("started from" in x for x in lines))
+        a, b = (torch.load(root / n / "best.pt", weights_only=False)["model"] for n in ("small", "big"))
+        torch.testing.assert_close(a["queries"], b["queries"])  # no learning rate: exactly the chosen weights
+        self.assertIn("small", summary["started_from"])
+
     def test_tuning_sessions_are_not_the_reported_ones(self) -> None:
         from meeting.scenes import ValSessions
 

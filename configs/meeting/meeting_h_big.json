@@ -1,0 +1,17 @@
+{
+ "name": "meeting_h_big",
+ "twin_prob": 0.25,
+ "similar_prob": 0.25,
+ "voice_span_mask": 0.3,
+ "voice_full_mask_prob": 0.15,
+ "asr": "qwen",
+ "train_roots": [
+  "LibriSpeech/train-clean-100",
+  "LibriSpeech/train-clean-360",
+  "LibriSpeech/train-other-500"
+ ],
+ "n_rooms_extra": 2400,
+ "noise_root": "RIRS_NOISES/pointsource_noises",
+ "lr": 0.00015,
+ "max_steps": 60000
+}

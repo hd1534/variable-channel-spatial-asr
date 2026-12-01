@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import math
 import random
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -49,6 +50,33 @@ def token_activity(dry: np.ndarray) -> np.ndarray:
     return out
 
 
+def read_noise(rng: random.Random, files: list[str], seconds: float) -> np.ndarray:
+    """A piece of a noise recording at unit level, faded at both ends."""
+    import soundfile as sf
+
+    path = rng.choice(files)
+    info = sf.info(path)
+    n = min(info.frames, int(seconds * SR))
+    x = sf.read(path, start=rng.randrange(info.frames - n + 1), frames=n, dtype="float32", always_2d=True)[0][:, 0]
+    fade = min(400, len(x) // 2)
+    if fade:
+        x[:fade] *= np.linspace(0, 1, fade, dtype=np.float32)
+        x[-fade:] *= np.linspace(1, 0, fade, dtype=np.float32)
+    return x / max(float(np.sqrt((x**2).mean())), 1e-4)
+
+
+def noise_files(folder: str | Path) -> list[str]:
+    """The 16 kHz ``.wav`` files under ``folder``."""
+    import soundfile as sf
+
+    files = sorted(str(p) for p in Path(folder).rglob("*.wav"))
+    if not files:
+        raise ValueError(f"no noise recordings under {folder}")
+    if sf.info(files[0]).samplerate != SR:
+        raise ValueError("noise recordings must have a rate of 16 kHz")
+    return files
+
+
 def sample_mask(rng: random.Random, weights: tuple[float, ...]) -> np.ndarray:
     m = rng.choices(range(1, spec.N_CHANNELS_MAX + 1), weights=weights)[0]
     mask = np.zeros(spec.N_CHANNELS_MAX, dtype=bool)
@@ -59,7 +87,8 @@ def sample_mask(rng: random.Random, weights: tuple[float, ...]) -> np.ndarray:
 def draw(rng: random.Random, corpus: Any, rooms: Rooms, cfg: MeetingConfig, *, seconds: float, n_talkers: int,
          twin: bool, noisy: bool, snr_db: float, move: bool, overlap: bool, same_sex: bool = False, turn_max: float = TURN_SEC[1],
          same_place: bool = False, swap: bool = False, gain_jitter_db: float = 0.0, make_reader: Any = None,
-         overlap_sec: tuple[float, float] = OVERLAP_SEC, overlap_turns: float = OVERLAP_TURNS) -> dict[str, Any]:
+         overlap_sec: tuple[float, float] = OVERLAP_SEC, overlap_turns: float = OVERLAP_TURNS,
+         noises: list[str] | None = None) -> dict[str, Any]:
     """One meeting as :func:`training.render.render_batch` input plus its labels.
 
     ``same_place`` puts the second talker on the first one's seat (the opposite of a twin: only the
@@ -155,6 +184,14 @@ def draw(rng: random.Random, corpus: Any, rooms: Rooms, cfg: MeetingConfig, *, s
         seat_xy[seat, a // SAMPLES_PER_TOKEN : -(-b // SAMPLES_PER_TOKEN)] = meta["xy_m"][positions[seat]][c]
     token_xy = seat_xy[activity.argmax(0), np.arange(activity.shape[1])]  # of whoever is heard, also near an overlap
     present = activity.any(1)
+    if noises and n_talkers < MAX_TALKERS and rng.random() < cfg.point_noise_prob:  # sound from a seat, but nobody's voice
+        free = [p for p in range(N_POSITIONS) if p not in positions]
+        rir[n_talkers] = rooms.rirs(room, [rng.choice(free)])[0]
+        for _ in range(rng.randint(1, 4)):
+            burst = read_noise(rng, noises, rng.uniform(1.0, 8.0))
+            a = rng.randrange(max(1, n_samples - len(burst)))
+            b = min(n_samples, a + len(burst))
+            dry[n_talkers, a:b] += burst[: b - a] * DRY_RMS * 10 ** (rng.uniform(*cfg.point_noise_db) / 20)
     said = {} if make_reader is None else {"turns": turns_said}
     return {**said, "dry": dry, "variant": variant, "rir": rir,
             "target_rms": np.float32(10 ** (rng.uniform(*simulate.SESSION_GAIN_DBFS_RANGE) / 20)),
@@ -170,8 +207,8 @@ def draw(rng: random.Random, corpus: Any, rooms: Rooms, cfg: MeetingConfig, *, s
 class TrainStream(IterableDataset):
     """Endless training meetings; a resumed run draws fresh ones."""
 
-    def __init__(self, cfg: MeetingConfig, corpus: Any, bank: str, start_step: int = 0) -> None:
-        self.cfg, self.corpus, self.bank, self.start = cfg, corpus, bank, start_step
+    def __init__(self, cfg: MeetingConfig, corpus: Any, bank: str | list[str], start_step: int = 0, noises: list[str] | None = None) -> None:
+        self.cfg, self.corpus, self.bank, self.start, self.noises = cfg, corpus, bank, start_step, noises
 
     def __iter__(self):  # noqa: ANN204
         info = get_worker_info()
@@ -185,7 +222,7 @@ class TrainStream(IterableDataset):
                         twin=mask.sum() >= 2 and rng.random() < cfg.twin_prob, noisy=rng.random() < cfg.noise_prob,
                         snr_db=rng.uniform(*cfg.snr_db), move=rng.random() < cfg.move_prob,
                         overlap=rng.random() < cfg.overlap_prob, same_sex=rng.random() < cfg.similar_prob,
-                        turn_max=rng.uniform(*cfg.turn_max_sec), gain_jitter_db=cfg.turn_gain_jitter_db)
+                        turn_max=rng.uniform(*cfg.turn_max_sec), gain_jitter_db=cfg.turn_gain_jitter_db, noises=self.noises)
             item["mask"] = mask
             item["dry"] = item["dry"].astype(np.float16)  # half the bytes to move; the render is float32
             yield item
