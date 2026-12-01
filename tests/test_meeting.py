@@ -22,8 +22,8 @@ import make_eval_hard
 from meeting import train as mt
 from meeting.bank import MeetingBank, Rooms, build
 from meeting.config import MeetingConfig
-from meeting.loss import azimuth_targets, hidden_mic_loss, match, talker_loss, voice_hiding
-from meeting.model import LAG_STEP, MAX_LAG, PAIRS, MeetingModel, VoiceEncoder, decode, features, pair_delays
+from meeting.loss import azimuth_targets, hidden_mic_loss, match, raw_hiding, talker_loss, token_azimuth_loss, voice_hiding
+from meeting.model import LAG_STEP, MAX_LAG, PAIRS, RAW_SIZE, MeetingModel, VoiceEncoder, circular_peak, decode, direction_map, features, pair_delays, pair_raw, voice_at_tokens
 from meeting.scenes import collate, draw
 from training.corpus import synthetic_corpus
 
@@ -70,9 +70,9 @@ class TestMeeting(unittest.TestCase):
         self.assertGreater(max(share), 0.02)
 
     def test_talkers_stand_at_different_places_and_only_move_when_asked(self) -> None:
-        still, moving = self.draw(1), self.draw(1, move=True)
+        still = self.draw(1)
         self.assertEqual(int(still["variant"].max()), 0)
-        self.assertEqual(int(moving["variant"].max()), 1)
+        self.assertEqual(max(int(self.draw(k, move=True)["variant"].max()) for k in range(8)), 1)
         self.assertEqual(len({tuple(v) for v in still["xy"][:3].tolist()}), 3)
 
     def test_twins_use_one_speaker_and_disjoint_utterances(self) -> None:
@@ -103,7 +103,7 @@ class TestMeeting(unittest.TestCase):
     def test_microphone_order_does_not_matter(self) -> None:
         b = self.batch(["1111"])
         order = [2, 0, 3, 1]
-        c = {**b, "gcc": pair_delays(b["audio"][:, order]), "mic_xy": b["mic_xy"][:, order]}
+        c = {**b, "gcc": pair_delays(b["audio"][:, order]), "raw": pair_raw(b["audio"][:, order]), "mic_xy": b["mic_xy"][:, order]}
         with torch.no_grad():
             one, two = mt.run_model(self.model, b), mt.run_model(self.model, c)
         torch.testing.assert_close(one["layers"][-1]["activity"], two["layers"][-1]["activity"], atol=1e-3, rtol=1e-3)
@@ -112,7 +112,7 @@ class TestMeeting(unittest.TestCase):
         b = self.batch(["1010"])
         noise = b["audio"].clone()
         noise[:, [1, 3]] = torch.randn_like(noise[:, [1, 3]])
-        c = {**b, "gcc": pair_delays(noise)}
+        c = {**b, "gcc": pair_delays(noise), "raw": pair_raw(noise)}
         with torch.no_grad():
             one, two = mt.run_model(self.model, b), mt.run_model(self.model, c)
         torch.testing.assert_close(one["layers"][-1]["activity"], two["layers"][-1]["activity"], atol=1e-4, rtol=1e-4)
@@ -121,8 +121,8 @@ class TestMeeting(unittest.TestCase):
         b = self.batch(["1000"])
         with torch.no_grad():
             tokens = self.model.pair_out(torch.zeros(1, self.cfg.d_pair))
-            s = self.model.position_tokens(b["gcc"], b["mic_xy"], b["mask"])
-            t = self.model.position_tokens(torch.randn_like(b["gcc"]), b["mic_xy"] * 3, b["mask"])
+            s = self.model.position_tokens(b["gcc"], b["mic_xy"], b["mask"], b["raw"])
+            t = self.model.position_tokens(torch.randn_like(b["gcc"]), b["mic_xy"] * 3, b["mask"], torch.randn_like(b["raw"]))
         self.assertEqual(tokens.shape[-1], self.cfg.d_model)
         torch.testing.assert_close(s, t)
 
@@ -137,7 +137,9 @@ class TestMeeting(unittest.TestCase):
     def test_hidden_voice_tokens_cannot_change_the_output(self) -> None:
         b = self.batch(["1111"])
         hidden = torch.ones(1, b["mel"].shape[1], dtype=torch.bool)
-        c = {**b, "voice": torch.randn_like(b["voice"]), "mel": torch.randn_like(b["mel"])}
+        c = {**b, "voice": torch.randn_like(b["voice"]), "mel": torch.randn_like(b["mel"]), "raw": b["raw"].clone()}
+        start = RAW_SIZE["phase"] + RAW_SIZE["difference"]
+        c["raw"][..., start:] = torch.randn_like(c["raw"][..., start:])  # the microphones' levels hold the voice: hidden with it
         with torch.no_grad():
             one, two = mt.run_model(self.model, b, hidden), mt.run_model(self.model, c, hidden)
         torch.testing.assert_close(one["layers"][-1]["activity"], two["layers"][-1]["activity"])
@@ -280,6 +282,265 @@ class TestMeeting(unittest.TestCase):
             self.assertEqual(got[key], 1.0)
             self.assertLess(got["follows_voice" if key == "follows_place" else "follows_place"], 1.0)
 
+    # -- bugs an external review found
+    def test_a_talker_who_is_always_overlapped_is_not_dropped(self) -> None:
+        act = torch.full((1, 8, 32), -5.0)
+        act[0, 0, :24], act[0, 1, 8:20] = 5.0, 4.0  # the second never wins a window but speaks half as long
+        e = torch.full((1, 8), -5.0)
+        e[0, :2] = 3.0
+        got = decode({"layers": [{"activity": act, "exist": e, "azimuth": torch.zeros(1, 8, 36)}]})[0]
+        self.assertEqual(got["n"], 2)
+
+    def test_two_queries_for_one_talker_count_once(self) -> None:
+        act = torch.full((1, 8, 32), -5.0)
+        act[0, 0, :24], act[0, 1, :24] = 5.0, 4.0
+        e = torch.full((1, 8), -5.0)
+        e[0, :2] = 3.0
+        self.assertEqual(decode({"layers": [{"activity": act, "exist": e, "azimuth": torch.zeros(1, 8, 36)}]})[0]["n"], 1)
+
+    def test_fallback_takes_the_most_active_query(self) -> None:
+        act = torch.full((1, 8, 16), -5.0)
+        act[0, 5] = -1.0  # nothing passes the threshold; query 5 comes closest
+        e = torch.full((1, 8), 1.0)
+        out = {"layers": [{"activity": act, "exist": e, "azimuth": torch.zeros(1, 8, 36)}]}
+        out["layers"][0]["azimuth"][0, 5, 7] = 9.0
+        got = decode(out)[0]
+        self.assertEqual(got["n"], 1)
+        self.assertAlmostEqual(float(got["azimuth_deg"][0]), 7 * 10 - 180 + 5, places=3)
+
+    def test_a_perfect_token_answer_has_no_diarisation_error(self) -> None:
+        """Boundaries inside a 0.25 s window: labels call it speech if either token is, so must the decoder."""
+        it = self.draw(3, seconds=30.0)
+        act = it["activity"]
+        T = act.shape[1] // 2 * 2
+        reference = act[:, :T].reshape(len(act), -1, 2).mean(-1) >= 0.5
+        logits = torch.full((1, 8, T), -8.0)
+        logits[0, :6] = torch.where(torch.from_numpy(act[:, :T]), 8.0, -8.0)
+        e = torch.full((1, 8), -8.0)
+        e[0, :6] = torch.where(torch.from_numpy(it["present"]), 8.0, -8.0)
+        got = decode({"layers": [{"activity": logits, "exist": e, "azimuth": torch.zeros(1, 8, 36)}]})[0]
+        for cut in (0.3, 0.5, 0.7):
+            got = decode({"layers": [{"activity": logits, "exist": e, "azimuth": torch.zeros(1, 8, 36)}]}, 0.0, cut)[0]
+            self.assertEqual(eval_hard.diarization_error(reference[it["present"]], got["speaking"]), 0.0)
+
+    def test_a_moving_talker_is_labelled_where_they_stand(self) -> None:
+        """The token direction follows the displaced copy the turn is rendered with."""
+        copies = [0, 0]
+        for seed in range(6):
+            it = self.draw(seed, seconds=30.0, n_talkers=2, move=True)
+            for t in np.flatnonzero(it["activity"].sum(0) == 1):
+                seat = int(it["activity"][:, t].argmax())
+                used = set(it["variant"][seat, t * 2000 : (t + 1) * 2000][it["dry"][seat, t * 2000 : (t + 1) * 2000] != 0].tolist())
+                if len(used) != 1:
+                    continue  # the token straddles two turns
+                copy = used.pop()
+                options = [m["xy_m"][p][copy] for m in self.rooms.meta for p in range(len(m["xy_m"]))]
+                self.assertTrue(any(np.allclose(it["token_xy"][t], o, atol=1e-4) for o in options), (seed, t))
+                copies[copy] += 1
+        self.assertGreater(min(copies), 20)
+
+    def test_the_token_loss_uses_the_token_position(self) -> None:
+        act = torch.zeros(1, 6, 4, dtype=torch.bool)
+        act[0, 0] = True
+        here, there = torch.tensor([1.0, 0.0]), torch.tensor([-1.0, 0.0])
+        batch = {"activity": act, "mask": torch.ones(1, 4, dtype=torch.bool), "xy": here.expand(1, 6, 2),
+                 "token_xy": there.expand(1, 4, 2)}
+        logits = 8 * azimuth_targets(there, 36).expand(1, 4, 36).log().clamp_min(-20)
+        good = token_azimuth_loss({"token_azimuth": logits}, batch, self.cfg)
+        bad = token_azimuth_loss({"token_azimuth": 8 * azimuth_targets(here, 36).expand(1, 4, 36).log().clamp_min(-20)}, batch, self.cfg)
+        self.assertLess(float(good), float(bad))
+
+    def test_each_turn_reads_a_fresh_utterance(self) -> None:
+        seen: list[str] = []
+
+        class Spy:
+            speakers, sex, by_speaker, synthetic = self.corpus.speakers, {}, self.corpus.by_speaker, True
+            n_samples = staticmethod(self.corpus.n_samples)
+
+            @staticmethod
+            def read(utt, start=0, stop=None):  # noqa: ANN001, ANN205
+                seen.append(utt.utt_id)
+                return self.corpus.read(utt, start, stop)
+
+        draw(random.Random(4), Spy, self.rooms, self.cfg, seconds=60.0, n_talkers=2, twin=False, noisy=False, snr_db=10.0,
+             move=False, overlap=False, turn_max=2.0)
+        self.assertGreater(len(set(seen)) / len(seen), 0.15)  # 6 utterances per speaker for dozens of turns
+
+    def test_talkers_come_back_even_when_there_are_six(self) -> None:
+        single = []
+        for seed in range(12):
+            it = self.draw(seed, seconds=40.0, n_talkers=6, turn_max=3.0)
+            for row in it["activity"][:6]:
+                d = np.diff(np.r_[0, row.astype(int), 0])
+                starts, ends = np.flatnonzero(d == 1), np.flatnonzero(d == -1)
+                single.append(len(starts) == 0 or int(((starts[1:] - ends[:-1]) > 3).sum()) == 0)
+        self.assertLess(float(np.mean(single)), 0.2)
+
+    def test_loudness_varies_by_turn_only_in_training(self) -> None:
+        same = self.draw(8, turn_max=2.0)
+        again = self.draw(8, turn_max=2.0, gain_jitter_db=0.0)
+        np.testing.assert_array_equal(same["dry"], again["dry"])
+        self.assertFalse(np.array_equal(same["dry"], self.draw(8, turn_max=2.0, gain_jitter_db=2.0)["dry"]))
+
+    def test_the_voice_only_model_is_not_judged_on_twins(self) -> None:
+        report = {"easy": {"by_M": {"1": {"acc": 0.8}, "2": {"acc": 0.8}}}, "twin": {"by_M": {"1": {"acc": 0.1}, "2": {"acc": 0.2}}}}
+        self.assertAlmostEqual(mt.selection_score(report, MeetingConfig("x", use_space=False)), 0.8)
+        self.assertAlmostEqual(mt.selection_score(report, MeetingConfig("x")), (0.8 + 0.8 + 0.2) / 3)
+        cfg = MeetingConfig("x")
+        self.assertFalse(mt.solvable({"kind": "twin", "M": 1}, cfg))
+        self.assertTrue(mt.solvable({"kind": "twin", "M": 2}, cfg))
+        self.assertFalse(mt.solvable({"kind": "twin", "M": 2}, MeetingConfig("x", use_space=False)))
+        self.assertFalse(mt.solvable({"kind": "twin_same_place", "M": 2}, cfg))
+
+    def test_queries_read_voice_and_place_of_the_same_moment(self) -> None:
+        """Shuffling one stream in time must change what the queries read (it did not when they were kept apart)."""
+        b = self.batch(["1111"])
+        order = torch.randperm(b["mel"].shape[1], generator=torch.Generator().manual_seed(0))
+        with torch.no_grad():
+            s = self.model.position_tokens(b["gcc"], b["mic_xy"], b["mask"])
+            v = self.model.voice_tokens(b["voice"], b["mel"], None)
+
+            def read(voice: torch.Tensor) -> torch.Tensor:
+                x = s + voice
+                for layer in self.model.fusion_layers:
+                    x = layer(x)
+                q = self.model.queries.expand(1, -1, -1)
+                for layer in self.model.decoder:
+                    q = layer(q, self.model.fusion_norm(x))
+                return q
+
+            self.assertGreater(float((read(v) - read(v[:, order])).abs().max()), 1e-3)
+
+    def test_low_frequencies_do_not_enter_the_delays(self) -> None:
+        t = torch.arange(40000) / 16000
+        hum = torch.stack([torch.sin(2 * math.pi * 40 * t + p) for p in (0.0, 1.0, 2.0, 3.0)])[None] * 0.5
+        rng = torch.Generator().manual_seed(0)
+        noise = torch.randn(1, 4, 40000, generator=rng) * 0.05
+        near = torch.cat([torch.zeros(1, 1, 40000), torch.randn(1, 1, 40000, generator=rng)], 1)[:, :1]
+        self.assertTrue(bool(torch.isfinite(pair_delays(hum + noise + near.expand(1, 4, 40000))).all()))
+        a = pair_delays(noise)
+        self.assertLess(float((a - pair_delays(noise + hum)).abs().mean()), 0.12)
+
+    def test_removing_everything_also_flattens_loudness(self) -> None:
+        b = self.batch(["1111"])
+        loud = {**b, "energy": torch.randn_like(b["energy"])}
+        with torch.no_grad():
+            one, two = (mt.run_without(self.model, x, "everything")["layers"][-1]["activity"] for x in (b, loud))
+            c, d = (mt.run_without(self.model, x, "both")["layers"][-1]["activity"] for x in (b, loud))
+        torch.testing.assert_close(one, two)
+        self.assertGreater(float((c - d).abs().max()), 0)
+
+    def test_wrong_coordinates_are_only_the_coordinates(self) -> None:
+        b = self.batch(["1111"])
+        with torch.no_grad():
+            a = mt.run_without(self.model, b, "coordinates")["layers"][-1]["activity"]
+            d = mt.run_without(self.model, {**b, "mic_xy": b["mic_xy"].roll(1, 1)}, "nothing")["layers"][-1]["activity"]
+        torch.testing.assert_close(a, d)
+
+    # -- raw microphone features, direction map, timing
+    def test_the_level_kind_follows_the_voice_and_the_others_do_not(self) -> None:
+        b = self.batch(["1111"])
+        hidden = torch.ones(1, b["mel"].shape[1], dtype=torch.bool)
+        with torch.no_grad():
+            base = mt.run_model(self.model, b, hidden)["layers"][-1]["activity"]
+            for part, must_move in ((slice(0, RAW_SIZE["phase"]), True), (slice(RAW_SIZE["phase"] + RAW_SIZE["difference"], None), False)):
+                raw = b["raw"].clone()
+                raw[..., part] += 1.0
+                moved = float((mt.run_model(self.model, {**b, "raw": raw}, hidden)["layers"][-1]["activity"] - base).abs().max())
+                self.assertEqual(moved > 1e-5, must_move)
+
+    def test_a_model_without_levels_never_reads_them(self) -> None:
+        cfg = MeetingConfig.load(SMOKE, {"use_level": False})
+        model = MeetingModel(cfg).eval()
+        b = self.batch(["1111"])
+        raw = b["raw"].clone()
+        raw[..., RAW_SIZE["phase"] + RAW_SIZE["difference"]:] += 5.0
+        with torch.no_grad():
+            a, d = (mt.run_model(model, {**b, "raw": r})["layers"][-1]["activity"] for r in (b["raw"], raw))
+        torch.testing.assert_close(a, d)
+        self.assertNotIn("level", model.raw_in)
+
+    def test_dropped_kinds_are_hidden_and_clean_sessions_are_not(self) -> None:
+        cfg = MeetingConfig("x", drop_phase=1.0, drop_difference=0.0, drop_level=1.0)
+        clean = torch.tensor([True, False])
+        gone = raw_hiding(torch.ones(2, 4, dtype=torch.bool), 5, cfg, clean)
+        self.assertEqual({k: v.any(1).tolist() for k, v in gone.items()},
+                         {"phase": [False, True], "difference": [False, False], "level": [False, True]})
+        hide = voice_hiding(torch.ones(2, 4, dtype=torch.bool), 40, MeetingConfig("x", voice_full_mask_prob=1.0), clean)
+        self.assertEqual(hide.all(1).tolist(), [False, True])
+
+    def test_half_of_the_sessions_are_like_inference(self) -> None:
+        cfg = MeetingConfig("x", voice_full_mask_prob=0.3, voice_span_mask=0.3)
+        torch.manual_seed(0)
+        n, seen = 4000, 0
+        clean = torch.rand(n) < cfg.clean_prob
+        gone = raw_hiding(torch.ones(n, 4, dtype=torch.bool), 2, cfg, clean)
+        everything_on = ~(gone["phase"] | gone["difference"] | gone["level"])[:, 0]
+        seen = float(everything_on.float().mean())
+        self.assertGreater(seen, 0.5)
+        self.assertLess(seen, 0.65)
+
+    def test_the_direction_map_peaks_at_the_source(self) -> None:
+        mic = torch.tensor([[[0.08, 0.0], [-0.06, 0.05], [0.02, -0.09], [-0.03, -0.05]]])
+        rng = torch.Generator().manual_seed(1)
+        for az in (25.0, -140.0):
+            u = torch.tensor([math.cos(math.radians(az)), math.sin(math.radians(az))])
+            x = torch.randn(1, 40000, generator=rng)
+            spectrum = torch.fft.rfft(x)
+            f = torch.arange(spectrum.shape[-1]) / 40000
+            chan = [torch.fft.irfft(spectrum * torch.exp(2j * math.pi * f * float(mic[0, m] @ u) / 343.0 * 16000), 40000)[0] for m in range(4)]
+            gcc = pair_delays(torch.stack(chan)[None])
+            m = direction_map(gcc, mic, torch.ones(1, 4, dtype=torch.bool), 36)[0].mean(0)
+            peak = float(circular_peak((m * 60).softmax(-1)))
+            self.assertLess(abs((peak - az + 180) % 360 - 180), 12.0)
+
+    def test_two_microphones_leave_mirror_directions_equal(self) -> None:
+        mic = torch.tensor([[[0.08, 0.0], [-0.08, 0.0], [0.0, 0.0], [0.0, 0.0]]])
+        gcc = torch.randn(1, 12, 3, 57)
+        mask = torch.tensor([[True, True, False, False]])
+        m = direction_map(gcc, mic, mask, 36)[0]
+        torch.testing.assert_close(m, m.flip(-1), atol=1e-5, rtol=1e-5)  # azimuth a and -a
+
+    def test_the_map_ignores_inactive_microphones_and_one_microphone_gives_none(self) -> None:
+        gcc, mic = torch.randn(1, 12, 4, 57), torch.randn(1, 4, 2) * 0.1
+        some = torch.tensor([[True, True, True, False]])
+        other = gcc.clone()
+        other[:, [k for k, p in enumerate(PAIRS) if 3 in p]] = 9.0
+        torch.testing.assert_close(direction_map(gcc, mic, some, 36), direction_map(other, mic, some, 36))
+        one = torch.tensor([[True, False, False, False]])
+        self.assertEqual(float(direction_map(gcc, mic, one, 36).abs().max()), 0.0)
+
+    def test_the_circular_peak_is_unbroken_and_stays_on_one_peak(self) -> None:
+        p = torch.zeros(36)
+        p[[35, 0]] = 0.5
+        self.assertAlmostEqual(abs(float(circular_peak(p))), 180.0, places=3)
+        two = torch.zeros(36)
+        two[[9, 27]] = torch.tensor([0.55, 0.45])  # mirror peaks: not their average
+        got = float(circular_peak(two))
+        self.assertLess(abs(got - (9 * 10 - 180 + 5)), 1.0)
+
+    def test_voice_windows_stay_in_time_for_any_length(self) -> None:
+        for tokens, windows in ((320, 80), (480, 120), (106, 27), (479, 120), (107, 27)):
+            at = (torch.arange(windows, dtype=torch.float32) + 0.5)[None, :, None] * 0.5
+            tok = voice_at_tokens(at, tokens)[0, :, 0]
+            expect = (torch.arange(tokens) + 0.5) * 0.125
+            inside = (expect > 0.25) & (expect < (windows - 0.5) * 0.5)
+            self.assertLess(float((tok - expect)[inside].abs().max()), 1e-3)
+
+    def test_the_voice_encoder_covers_the_end_of_the_recording(self) -> None:
+        enc = VoiceEncoder("stub", "cpu")
+        self.assertEqual(enc(torch.randn(1, 16000 * 13 + 4800)).shape[1], 27)
+
+    def test_level_jitter_leaves_phases_alone(self) -> None:
+        b = self.batch(["1111"])
+        out = mt.jitter_levels(b["raw"], MeetingConfig("x"))
+        torch.testing.assert_close(out[..., : RAW_SIZE["phase"]], b["raw"][..., : RAW_SIZE["phase"]])
+        self.assertGreater(float((out - b["raw"]).abs().max()), 0.05)
+        torch.testing.assert_close(mt.jitter_levels(b["raw"], MeetingConfig("x", level_jitter_db=0.0)), b["raw"])
+        i, j = PAIRS.index((0, 1)), PAIRS.index((1, 0))
+        d = slice(RAW_SIZE["phase"], RAW_SIZE["phase"] + RAW_SIZE["difference"])
+        torch.testing.assert_close(out[:, i, :, d], -out[:, j, :, d], atol=1e-4, rtol=1e-4)
+
     def test_tuning_sessions_are_not_the_reported_ones(self) -> None:
         from meeting.scenes import ValSessions
 
@@ -301,7 +562,99 @@ class TestMeeting(unittest.TestCase):
         got = decode({"layers": [{"activity": act, "exist": e, "azimuth": torch.zeros(1, 8, 36)}]})[0]
         self.assertEqual((got["n"], got["talkers"].tolist()), (2, [0, 0, 0, 0, 1, 1, 1, 1]))
 
+    def test_digital_silence_does_not_set_the_level_scale(self) -> None:
+        """Speech keeps its spread whether the pauses are digital zeros or 70 dB down."""
+        rng = np.random.default_rng(0)
+        x = torch.from_numpy(rng.normal(size=(1, 4, 16000 * 4)).astype(np.float32)) * 0.1
+        x[..., 32000:] = 0.0
+        quiet = x.clone()
+        quiet[..., 32000:] = torch.from_numpy(rng.normal(size=(1, 4, 32000)).astype(np.float32)) * 0.1 * 10 ** (-70 / 20)
+        level = [pair_raw(a)[..., -RAW_SIZE["level"]:] for a in (x, quiet)]
+        self.assertLess(float((level[0] - level[1]).abs().max()), 0.05)
+
+    def test_level_jitter_moves_levels_by_a_tilt_only(self) -> None:
+        raw = self.batch(["1111"])["raw"]
+        moved = (mt.jitter_levels(raw, MeetingConfig("x")) - raw)[..., -RAW_SIZE["level"]:]
+        self.assertLess(float(moved.mean(-1).abs().max()), 1e-5)
+        self.assertGreater(float(moved.abs().max()), 0.01)
+
+    def test_the_direction_map_is_the_same_under_bfloat16(self) -> None:
+        b = self.batch(["1111"])
+        want = direction_map(b["gcc"], b["mic_xy"], b["mask"], 36)
+        with torch.autocast("cpu", dtype=torch.bfloat16):
+            got = direction_map(b["gcc"], b["mic_xy"], b["mask"], 36)
+        torch.testing.assert_close(got, want)
+
+    def test_the_token_position_is_that_of_the_one_heard_near_overlaps(self) -> None:
+        alone = 0
+        for seed in range(8):
+            it = self.draw(seed, seconds=30.0, n_talkers=4, overlap=True)
+            t = np.flatnonzero(it["activity"].sum(0) == 1)
+            np.testing.assert_allclose(it["token_xy"][t], it["xy"][it["activity"][:, t].argmax(0)], atol=1e-4)
+            alone += len(t)
+        self.assertGreater(alone, 500)
+
+    def test_selection_and_thresholds_use_one_and_two_microphones(self) -> None:
+        by = lambda **k: {"by_M": {m[1:]: {"acc": v} for m, v in k.items()}}  # noqa: E731
+        low = {"easy": by(m1=0.5, m2=0.7, m3=0.0, m4=0.0), "twin": by(m1=0.0, m2=0.9, m3=0.0, m4=0.0)}
+        self.assertAlmostEqual(mt.selection_score(low, self.cfg), 0.7)
+        self.assertFalse(mt.solvable({"kind": "easy", "M": 4}, self.cfg))
+        self.assertTrue(mt.solvable({"kind": "easy", "M": 2}, self.cfg))
+
+    def test_the_seat_check_scores_only_the_two_who_share_it(self) -> None:
+        """Merging the two on one seat and telling the rest apart must not look like telling them apart."""
+        truth = np.repeat(np.arange(6), 10)
+        act = torch.full((1, 8, 120), -6.0)
+        for k, who in enumerate(np.maximum(truth, 1) - 1):
+            act[0, who, 2 * k : 2 * k + 2] = 6.0
+        e = torch.full((1, 8), -5.0)
+        e[0, :5] = 5.0
+        row = {"kind": "twin_same_place", "M": 1, "n": 6, "without": "nothing", "xy": np.zeros((6, 2)), "truth": truth,
+               "speaking": np.stack([truth == i for i in range(6)]),
+               "answer": {"activity": act, "exist": e, "azimuth": torch.zeros(1, 8, 36)}}
+        got = mt.score_rows([row])[0]
+        self.assertAlmostEqual(got["acc"], 50 / 60)
+        self.assertAlmostEqual(got["pair_acc"], 0.5)
+
+    def test_twins_on_one_seat_are_equally_loud(self) -> None:
+        def rms(it):  # noqa: ANN001, ANN202
+            return [float(np.sqrt(np.mean(d[np.abs(d) > 0] ** 2))) for d in it["dry"][:2]]
+
+        both = [rms(self.draw(s, seconds=20.0, n_talkers=2, twin=True, same_place=True)) for s in range(6)]
+        self.assertLess(max(abs(np.log10(a / b)) * 20 for a, b in both), 2.0)
+
     # -- runs
+    def test_a_validation_that_was_interrupted_is_repeated(self) -> None:
+        root = Path(self.tmp.name)
+        cfg = MeetingConfig.load(SMOKE, {"ckpt_every": 2, "val_every": 4})
+        run = root / "cut"
+        real = mt.validate
+        try:
+            def cut(*_a, **_k):  # noqa: ANN002, ANN003, ANN202
+                raise KeyboardInterrupt
+
+            mt.validate = cut
+            with self.assertRaises(KeyboardInterrupt):
+                mt.train(cfg, root, run, root / "banks", "cpu", log=lambda *_: None)
+        finally:
+            mt.validate = real
+        self.assertTrue((run / "ckpt.pt").is_file() and not (run / "best.pt").is_file())
+        summary = mt.train(cfg, root, run, root / "banks", "cpu", log=lambda *_: None)
+        self.assertEqual((summary["trained_steps"], summary["best_step"]), (4, 4))
+
+    def test_a_resumed_run_never_replaces_best_with_something_worse(self) -> None:
+        root = Path(self.tmp.name)
+        cfg = MeetingConfig.load(SMOKE)
+        run = root / "stale"
+        mt.train(MeetingConfig.load(SMOKE, {"max_steps": 2}), root, run, root / "banks", "cpu", log=lambda *_: None)
+        best = torch.load(run / "best.pt", weights_only=False)
+        best["val"]["score"] = 2.0
+        torch.save(best, run / "best.pt")
+        ckpt = torch.load(run / "ckpt.pt", weights_only=False)
+        torch.save({**ckpt, "best": -1.0}, run / "ckpt.pt")  # saved before that validation
+        mt.train(cfg, root, run, root / "banks", "cpu", log=lambda *_: None)
+        self.assertEqual(torch.load(run / "best.pt", weights_only=False)["val"]["score"], 2.0)
+
     def test_train_resume_and_score_on_a_hard_set(self) -> None:
         root = Path(self.tmp.name)
         cfg = MeetingConfig.load(SMOKE)

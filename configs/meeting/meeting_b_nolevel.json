@@ -1,0 +1,8 @@
+{
+ "name": "meeting_b_nolevel",
+ "twin_prob": 0.25,
+ "similar_prob": 0.25,
+ "voice_span_mask": 0.3,
+ "voice_full_mask_prob": 0.15,
+ "use_level": false
+}

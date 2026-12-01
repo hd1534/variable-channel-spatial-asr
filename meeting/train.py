@@ -2,8 +2,8 @@
 
     python3 -m meeting.train --config configs/meeting/meeting_a.json --data-root /content/data --run-dir runs/meeting_a
 
-A run directory holds ``config.json``, ``ckpt.pt`` (model, optimiser, step and
-random state, replaced atomically), ``best.pt``, ``metrics.jsonl`` and, once the
+A run directory holds ``config.json``, ``ckpt.pt`` (model, optimiser and
+step, replaced atomically; a resumed run draws fresh scenes), ``best.pt``, ``metrics.jsonl`` and, once the
 last step is reached, ``summary.json``.  Running it again resumes.
 """
 
@@ -26,8 +26,8 @@ from torch.utils.data import DataLoader
 
 from meeting.bank import MeetingBank, build
 from meeting.config import MeetingConfig
-from meeting.loss import (contrast_loss, hidden_mic_loss, talker_loss, token_azimuth_loss, voice_hiding)
-from meeting.model import MeetingModel, VoiceEncoder, decode, features
+from meeting.loss import (contrast_loss, hidden_mic_loss, raw_hiding, talker_loss, token_azimuth_loss, voice_hiding)
+from meeting.model import N_MELS, PAIRS, RAW_KINDS, RAW_SIZE, MeetingModel, VoiceEncoder, decode, features
 from meeting.scenes import TrainStream, ValSessions, collate
 
 REPO = Path(__file__).resolve().parent.parent
@@ -75,11 +75,32 @@ def corpora(cfg: MeetingConfig, data_root: Path) -> tuple[Any, Any]:
     return train, val
 
 
+def jitter_levels(raw: torch.Tensor, cfg: MeetingConfig) -> torch.Tensor:
+    """Each microphone's own random gain and spectral tilt, in the level features only (phases do not change).
+
+    ``raw [B, 12, T, R]`` in the order of :data:`meeting.model.RAW_KINDS`; differences are in dB / 10 and levels are
+    normalised by about 10 dB, so both move by the same amount.  The absolute level is normalised per recording, which
+    removes any gain, so only the tilt reaches it.
+    """
+    if cfg.level_jitter_db <= 0:
+        return raw
+    B, device = len(raw), raw.device
+    gain = (torch.rand(B, 4, 1, device=device) * 2 - 1) * cfg.level_jitter_db
+    tilt = (torch.rand(B, 4, 1, device=device) * 2 - 1) * cfg.level_jitter_db
+    slope = tilt * torch.linspace(-1, 1, N_MELS, device=device) / 10.0  # [B, 4, bands]
+    offset = gain / 10.0 + slope
+    start = RAW_SIZE["phase"]
+    moved = torch.stack([torch.cat([offset[:, i] - offset[:, j], slope[:, j]], dim=-1) for i, j in PAIRS], dim=1)
+    out = raw.clone()
+    out[..., start:] = raw[..., start:] + moved[:, :, None]
+    return out
+
+
 def rotate(batch: dict[str, torch.Tensor]) -> None:
     """Turn every recording's coordinate frame by its own random angle (the sound does not change)."""
     a = torch.rand(len(batch["mic_xy"]), device=batch["mic_xy"].device) * 2 * math.pi
     R = torch.stack([torch.stack([a.cos(), a.sin()], -1), torch.stack([-a.sin(), a.cos()], -1)], -2)
-    for key in ("mic_xy", "xy"):
+    for key in ("mic_xy", "xy", "token_xy"):
         batch[key] = batch[key] @ R
 
 
@@ -96,24 +117,34 @@ def prepare(batch: dict[str, torch.Tensor], encoder: VoiceEncoder | None, device
     return batch
 
 
-def run_model(model: MeetingModel, b: dict[str, torch.Tensor], hidden: torch.Tensor | None = None) -> dict[str, Any]:
-    return model(b["gcc"], b["mic_xy"], b["mask"], b["voice"], b["mel"], b["energy"], hidden)
+def run_model(model: MeetingModel, b: dict[str, torch.Tensor], hidden: torch.Tensor | None = None,
+              raw_hidden: dict[str, torch.Tensor] | None = None) -> dict[str, Any]:
+    return model(b["gcc"], b["mic_xy"], b["mask"], b["voice"], b["mel"], b["energy"], hidden, b.get("raw"), raw_hidden)
 
 
-WITHOUT = ("nothing", "voice", "space", "both")
+WITHOUT = ("nothing", "voice", "phase", "difference", "level", "space", "both", "everything", "coordinates")
 
 
 def run_without(model: MeetingModel, b: dict[str, torch.Tensor], without: str) -> dict[str, Any]:
     """The model with a stream taken away: what is left tells what the answer rested on.
 
-    Without voice every voice token is hidden; without space only the reference microphone is
-    given to the position stream.  Without both, timing and loudness are all that remains.
+    Without voice every voice token (and the microphones' levels, which hold the voice) is hidden;
+    without phase, difference or level only that raw feature is; without space only the reference microphone is
+    given to the position stream.  Without both, timing and loudness are all that remains; without
+    everything, loudness is flat as well.  ``coordinates`` keeps all sound but gives the microphones
+    each other's coordinates: an answer that rests on geometry must get worse.
     """
-    hidden = torch.ones(b["mel"].shape[:2], dtype=torch.bool, device=b["mel"].device) if without in ("voice", "both") else None
-    if without in ("space", "both"):
+    if without in RAW_KINDS:
+        return run_model(model, b, None, {without: torch.ones(b["mel"].shape[:2], dtype=torch.bool, device=b["mel"].device)})
+    if without == "coordinates":
+        return run_model(model, {**b, "mic_xy": b["mic_xy"].roll(1, dims=1)})
+    hidden = torch.ones(b["mel"].shape[:2], dtype=torch.bool, device=b["mel"].device) if without in ("voice", "both", "everything") else None
+    if without in ("space", "both", "everything"):
         first = torch.zeros_like(b["mask"])
         first[torch.arange(len(first)), b["mask"].float().argmax(1)] = True
         b = {**b, "mask": first}
+    if without == "everything":
+        b = {**b, "energy": torch.zeros_like(b["energy"])}
     return run_model(model, b, hidden)
 
 
@@ -122,9 +153,12 @@ def autocast(device: str):  # noqa: ANN201
 
 
 def loss_of(model: MeetingModel, b: dict[str, torch.Tensor], cfg: MeetingConfig, device: str) -> tuple[torch.Tensor, dict[str, float]]:
-    hidden = voice_hiding(b["mask"], b["mel"].shape[1], cfg) if cfg.use_space else None
+    T = b["mel"].shape[1]
+    clean = torch.rand(len(b["mask"]), device=b["mask"].device) < cfg.clean_prob  # as at inference: nothing is hidden
+    hidden = voice_hiding(b["mask"], T, cfg, clean) if cfg.use_space else None
+    dropped = raw_hiding(b["mask"], T, cfg, clean)
     with autocast(device):
-        out = run_model(model, b, hidden)
+        out = run_model(model, b, hidden, dropped)
         loss, stats = talker_loss(out, b, cfg)
         token, contrast = token_azimuth_loss(out, b, cfg), contrast_loss(out, b)
         loss = loss + 0.3 * token + 0.3 * contrast
@@ -137,9 +171,13 @@ def loss_of(model: MeetingModel, b: dict[str, torch.Tensor], cfg: MeetingConfig,
 
 
 KINDS: dict[str, dict[str, bool]] = {"easy": {}, "twin": {"twin": True}, "overlap": {"overlap": True},
-                                    "same_place": {"same_place": True}}
+                                    "same_place": {"same_place": True}, "twin_same_place": {"twin": True, "same_place": True}}
+CHECKS = ("twin_same_place",)
+"""Reported but never used to choose anything: a twin on the other's seat cannot be told apart at all, so four
+microphones beating one in ``pair_acc`` here would mean the position stream holds something other than position."""
 SWAP = {"swap": True}
 """Not one of ``KINDS``: voice and place disagree about who is who, so there is no single right answer."""
+SELECTION_MAX_M = 2
 TUNING_SHIFT = 1000
 """Added to ``val_seed`` for the sessions thresholds are chosen on: never the sessions that are reported."""
 
@@ -215,7 +253,10 @@ def score_rows(rows: Sequence[dict[str, Any]], exist_at: float = 0.0, speak_at: 
     out = []
     for r in rows:
         got = decode({"layers": [r["answer"]]}, exist_at, speak_at)[0]
+        same_seat = r["kind"] in ("same_place", "twin_same_place")
         out.append({"kind": r["kind"], "M": r["M"], "n": r["n"], "without": r["without"],
+                    # the two on one seat only: the others can be told apart and would hide what these two show
+                    "pair_acc": speaker_accuracy(np.where(r["truth"] <= 1, r["truth"], -1), got["talkers"]) if same_seat else None,
                     "acc": speaker_accuracy(r["truth"], got["talkers"]), "count": got["n"] == r["n"],
                     "der": diarization_error(r["speaking"], got["speaking"]),
                     "azimuth": azimuth_error(r["truth"], got, r["xy"]) if r["M"] >= 2 else None})
@@ -225,11 +266,35 @@ def score_rows(rows: Sequence[dict[str, Any]], exist_at: float = 0.0, speak_at: 
 def validate(model: MeetingModel, cfg: MeetingConfig, corpus: Any, bank: str, encoder: VoiceEncoder | None, device: str,
              exist_at: float = 0.0, speak_at: float = 0.5, kinds: Sequence[str] = ("easy", "twin")) -> dict[str, Any]:
     """Spk Acc, talker count, diarisation error and azimuth error on still meetings, by microphone count."""
-    scored = score_rows(collect(model, cfg, corpus, bank, encoder, device, kinds), exist_at, speak_at)
+    return report_of(collect(model, cfg, corpus, bank, encoder, device, kinds), cfg, kinds, exist_at, speak_at)
+
+
+def report_of(answers: Sequence[dict[str, Any]], cfg: MeetingConfig, kinds: Sequence[str], exist_at: float = 0.0,
+              speak_at: float = 0.5) -> dict[str, Any]:
+    scored = score_rows(answers, exist_at, speak_at)
     report: dict[str, Any] = {k: summarise([r for r in scored if r["kind"] == k]) for k in kinds}
-    by = report["easy"]["by_M"], report["twin"]["by_M"]
-    report["score"] = float(np.mean([v["acc"] for v in by[0].values()] + [v["acc"] for m, v in by[1].items() if m != "1"]))
+    report["score"] = selection_score(report, cfg)
     return report
+
+
+def selection_score(report: dict[str, Any], cfg: MeetingConfig) -> float:
+    """What checkpoints are chosen on: one and two microphones, whatever was trained, so that runs trained on
+    different numbers are chosen alike.  Twins count only where a model could tell them apart.
+    """
+    parts = [v["acc"] for m, v in report["easy"]["by_M"].items() if int(m) <= SELECTION_MAX_M]
+    if cfg.use_space:
+        parts += [v["acc"] for m, v in report["twin"]["by_M"].items() if 2 <= int(m) <= SELECTION_MAX_M]
+    return float(np.mean(parts))
+
+
+def solvable(row: dict[str, Any], cfg: MeetingConfig) -> bool:
+    """Whether a session asks for something this model could know: no twins without space, none on one microphone.
+
+    Thresholds are chosen on these; like checkpoints, on at most :data:`SELECTION_MAX_M` microphones.
+    """
+    if row["kind"] in CHECKS or row["M"] > SELECTION_MAX_M:
+        return False
+    return row["kind"] != "twin" or (cfg.use_space and row["M"] >= 2)
 
 
 def choose_thresholds(rows: Sequence[dict[str, Any]]) -> dict[str, float]:
@@ -248,10 +313,11 @@ def choose_thresholds(rows: Sequence[dict[str, Any]]) -> dict[str, float]:
 def final_report(model: MeetingModel, cfg: MeetingConfig, corpus: Any, bank: str, encoder: VoiceEncoder | None,
                  device: str) -> dict[str, Any]:
     """Thresholds from their own sessions, then scores, and what is left when a stream is taken away."""
-    tuned = choose_thresholds(collect(model, cfg, corpus, bank, encoder, device, tuple(KINDS), TUNING_SHIFT))
+    tuning = collect(model, cfg, corpus, bank, encoder, device, [k for k in KINDS if k not in CHECKS], TUNING_SHIFT)
+    tuned = choose_thresholds([r for r in tuning if solvable(r, cfg)])
     cut = tuned["exist_at"], tuned["speak_at"]
-    default = validate(model, cfg, corpus, bank, encoder, device, kinds=tuple(KINDS))
-    report = validate(model, cfg, corpus, bank, encoder, device, *cut, kinds=tuple(KINDS))
+    answers = collect(model, cfg, corpus, bank, encoder, device, tuple(KINDS))
+    default, report = report_of(answers, cfg, tuple(KINDS)), report_of(answers, cfg, tuple(KINDS), *cut)
     rows = score_rows(collect(model, cfg, corpus, bank, encoder, device, ("easy", "twin"),
                               masks=[m for m in VAL_MASKS if m.count("1") >= 2], without=WITHOUT), *cut)
     without = {w: {k: summarise([r for r in rows if r["without"] == w and r["kind"] == k])["by_M"] for k in ("easy", "twin")}
@@ -278,9 +344,11 @@ def _mean(values: Sequence[float | None]) -> float | None:
 def summarise(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
     def block(part: Sequence[dict[str, Any]]) -> dict[str, Any]:
         az = [r["azimuth"] for r in part if r.get("azimuth") is not None]
+        pair = [r.get("pair_acc") for r in part]
         return {"n": len(part), "acc": round(float(np.mean([r["acc"] for r in part if r["acc"] is not None])), 4),
                 "count": round(float(np.mean([r["count"] for r in part])), 4),
-                "der": _mean([r.get("der") for r in part]), "azimuth_mae_deg": round(float(np.mean(az)), 2) if az else None}
+                "der": _mean([r.get("der") for r in part]), "azimuth_mae_deg": round(float(np.mean(az)), 2) if az else None,
+                **({"pair_acc": _mean(pair)} if any(v is not None for v in pair) else {})}
 
     return {"by_M": {str(m): block([r for r in rows if r["M"] == m]) for m in sorted({r["M"] for r in rows})},
             "by_talkers": {str(n): block([r for r in rows if r["n"] == n]) for n in sorted({r["n"] for r in rows})}}
@@ -314,7 +382,7 @@ def train(cfg: MeetingConfig, data_root: Path, run_dir: Path, bank_root: Path, d
     rest = [p for p in model.parameters() if p.ndim < 2]
     opt = torch.optim.AdamW([{"params": decay, "weight_decay": cfg.weight_decay}, {"params": rest, "weight_decay": 0.0}],
                             lr=cfg.lr, betas=(0.9, 0.98))
-    step, best, commits, spent = 0, -1.0, [commit()], 0.0
+    step, best, checked, commits, spent = 0, -1.0, 0, [commit()], 0.0
     ckpt = run_dir / "ckpt.pt"
     if ckpt.is_file():
         state = torch.load(ckpt, map_location=device, weights_only=False)
@@ -322,7 +390,11 @@ def train(cfg: MeetingConfig, data_root: Path, run_dir: Path, bank_root: Path, d
             raise SystemExit(f"{run_dir} was trained with other settings ({state['fingerprint']}); choose another --run-dir")
         model.load_state_dict(state["model"])
         opt.load_state_dict(state["opt"])
-        step, best, spent = state["step"], state["best"], state["spent"]
+        step, best, checked, spent = state["step"], state["best"], state["checked"], state["spent"]
+        if (run_dir / "best.pt").is_file():  # may be newer than the checkpoint: never replaced by something worse
+            kept = torch.load(run_dir / "best.pt", map_location="cpu", weights_only=False)
+            if kept["fingerprint"] == cfg.fingerprint():
+                best = max(best, kept["val"]["score"])
         commits = list(dict.fromkeys(state["commits"] + commits))
         log(f"[meeting] resumed at step {step}")
     write_json({**dataclasses.asdict(cfg), "fingerprint": cfg.fingerprint()}, run_dir / "config.json")
@@ -333,11 +405,11 @@ def train(cfg: MeetingConfig, data_root: Path, run_dir: Path, bank_root: Path, d
             fh.write(json.dumps({"step": step, "time": round(time.time(), 1), **row}) + "\n")
 
     def save() -> None:
-        atomic_save({"model": model.state_dict(), "opt": opt.state_dict(), "step": step, "best": best, "commits": commits,
+        atomic_save({"model": model.state_dict(), "opt": opt.state_dict(), "step": step, "best": best, "checked": checked, "commits": commits,
                      "spent": spent + time.time() - started, "fingerprint": cfg.fingerprint()}, ckpt)
 
     def check() -> dict[str, Any]:
-        nonlocal best
+        nonlocal best, checked
         report = validate(model, cfg, val_corpus, banks[1], encoder, device)
         event(kind="val", **report)
         easy, twin = report["easy"]["by_M"], report["twin"]["by_M"]
@@ -347,10 +419,14 @@ def train(cfg: MeetingConfig, data_root: Path, run_dir: Path, bank_root: Path, d
             best = report["score"]
             atomic_save({"model": model.state_dict(), "step": step, "val": report, "fingerprint": cfg.fingerprint(),
                          "config": dataclasses.asdict(cfg)}, run_dir / "best.pt")
+        checked = step
+        save()  # a validation that was interrupted is repeated, one that finished is not
         return report
 
     started = time.time()
     model.train()
+    if step and checked < step and (step % cfg.val_every == 0 or step >= cfg.max_steps):
+        check()
     if step < cfg.max_steps:
         loader = DataLoader(TrainStream(cfg, train_corpus, banks[0], step), batch_size=cfg.batch_size, collate_fn=collate,
                             num_workers=cfg.num_workers, pin_memory=device == "cuda",
@@ -364,6 +440,7 @@ def train(cfg: MeetingConfig, data_root: Path, run_dir: Path, bank_root: Path, d
             waited += time.time() - t0
             rotate(raw)
             b = prepare(raw, encoder, device)
+            b["raw"] = jitter_levels(b["raw"], cfg)
             for group in opt.param_groups:
                 group["lr"] = cfg.lr * lr_at(step, cfg)
             loss, stats = loss_of(model, b, cfg, device)
@@ -389,7 +466,6 @@ def train(cfg: MeetingConfig, data_root: Path, run_dir: Path, bank_root: Path, d
                 check()
                 mark = time.time()
         check()
-        save()
     weights = torch.load(run_dir / "best.pt", map_location=device, weights_only=False)
     model.load_state_dict(weights["model"])
     summary = {"run": cfg.name, "fingerprint": cfg.fingerprint(), "trained_steps": step, "best_step": weights["step"],

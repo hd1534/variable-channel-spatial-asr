@@ -23,7 +23,8 @@ from meeting.config import MeetingConfig
 from meeting.model import PAIRS, MeetingModel, pair_offsets
 
 DISTANCE_EDGES = (0.4, 5.0)
-NO_TALKER_WEIGHT = 0.4
+NO_TALKER_WEIGHT = 1.0
+"""Eight queries for two to six talkers are balanced, so the usual down-weighting would only bias the count upward."""
 
 
 def azimuth_targets(xy: torch.Tensor, n: int) -> torch.Tensor:
@@ -93,9 +94,7 @@ def token_azimuth_loss(output: dict[str, Any], batch: dict[str, torch.Tensor], c
     alone = (batch["activity"].sum(1) == 1) & (batch["mask"].sum(1) >= 2)[:, None]
     if not cfg.use_space or not bool(alone.any()):
         return output["token_azimuth"].sum() * 0.0
-    who = batch["activity"].float().argmax(1)
-    place = torch.gather(batch["xy"], 1, who[..., None].expand(-1, -1, 2))
-    return F.cross_entropy(output["token_azimuth"][alone], azimuth_targets(place, cfg.n_azimuth)[alone])
+    return F.cross_entropy(output["token_azimuth"][alone], azimuth_targets(batch["token_xy"][alone], cfg.n_azimuth))
 
 
 def contrast_loss(output: dict[str, Any], batch: dict[str, torch.Tensor]) -> torch.Tensor:
@@ -151,10 +150,10 @@ def hidden_mic_loss(model: MeetingModel, output: dict[str, Any], batch: dict[str
                                         "mic_copy_acc": float(torch.stack(copies).mean())}
 
 
-def voice_hiding(mask: torch.Tensor, T: int, cfg: MeetingConfig) -> torch.Tensor:
+def voice_hiding(mask: torch.Tensor, T: int, cfg: MeetingConfig, clean: torch.Tensor | None = None) -> torch.Tensor:
     """Which voice tokens to hide, ``[B, T]``.  Never with one microphone, where only the voice is left."""
     hide = torch.zeros(len(mask), T, dtype=torch.bool, device=mask.device)
-    for b in (mask.sum(1) >= 2).nonzero().flatten().tolist():
+    for b in ((mask.sum(1) >= 2) if clean is None else (mask.sum(1) >= 2) & ~clean).nonzero().flatten().tolist():
         if torch.rand(()).item() < cfg.voice_full_mask_prob:
             hide[b] = True
             continue
@@ -163,3 +162,12 @@ def voice_hiding(mask: torch.Tensor, T: int, cfg: MeetingConfig) -> torch.Tensor
             start = int(torch.randint(0, max(1, T - length + 1), ()))
             hide[b, start : start + length] = True
     return hide
+
+
+def raw_hiding(mask: torch.Tensor, T: int, cfg: MeetingConfig, clean: torch.Tensor) -> dict[str, torch.Tensor]:
+    """Which raw features to take away, per kind ``[B, T]``; never in a clean session."""
+    out = {}
+    for kind, rate in (("phase", cfg.drop_phase), ("difference", cfg.drop_difference), ("level", cfg.drop_level)):
+        gone = (torch.rand(len(mask), device=mask.device) < rate) & ~clean
+        out[kind] = gone[:, None].expand(-1, T)
+    return out

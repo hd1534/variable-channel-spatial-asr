@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import sys
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -39,6 +40,10 @@ import spec  # noqa: E402
 MAX_TALKERS = 8
 WINDOW_SEC = 1.0
 VAD_DB = -30.0
+FLOOR_PERCENTILE, FLOOR_MARGIN_DB = 10.0, 3.0
+"""Chosen on synthetic meetings (speech found 0.93, noise taken for speech 0.12), never on an evaluation set."""
+MIN_TALK_SEC = 0.5
+"""A system talker with less speech than this does not count (``meeting.model.decode`` asks for two windows, too)."""
 
 
 def read_set(path: Path) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
@@ -230,11 +235,23 @@ def voice_embeddings(wave, n_frames: int, window_sec: float, encoder):  # noqa: 
 
 
 def speech_windows(wave, n_frames: int):  # noqa: ANN001, ANN201
+    """Windows with speech: within ``VAD_DB`` of the loudest, or ``FLOOR_MARGIN_DB`` above the floor where noise never falls that low.
+
+    >>> import numpy as np
+    >>> rng = np.random.default_rng(0)
+    >>> x = rng.normal(size=16 * 4000) * 0.05; x[4 * 4000:12 * 4000] *= 6
+    >>> speech_windows(x, 16).astype(int).tolist()
+    [0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0]
+    """
     import numpy as np
 
     g = int(round(spec.DELTA_T_SEC * spec.SAMPLE_RATE_HZ))
     rms = np.sqrt((wave[: n_frames * g].reshape(n_frames, g) ** 2).mean(1))
-    return rms > rms.max() * 10 ** (VAD_DB / 20)
+    cut = rms.max() * 10 ** (VAD_DB / 20)
+    floor = np.percentile(rms, FLOOR_PERCENTILE)
+    if floor > cut:
+        cut = floor * 10 ** (FLOOR_MARGIN_DB / 20)
+    return rms > cut
 
 
 def _space_job(args: tuple[Any, ...]):  # noqa: ANN202
@@ -270,7 +287,7 @@ def all_space_embeddings(set_dir: Path, window_sec: float, cases: Sequence[str],
 
 
 def run_cluster(set_dir: Path, system: str, count: str, window_sec: float, limit: int = 0, workers: int = 1,
-                cache_file: Path | None = None) -> list[dict[str, Any]]:
+                cache_file: Path | None = None, vad: str = "energy") -> list[dict[str, Any]]:
     """One result per case."""
     import numpy as np
     import soundfile as sf
@@ -280,7 +297,7 @@ def run_cluster(set_dir: Path, system: str, count: str, window_sec: float, limit
         import torch
         from speechbrain.inference.speaker import EncoderClassifier
 
-        encoder = EncoderClassifier.from_hparams(source="speechbrain/spkrec-ecapa-voxceleb",
+        encoder = EncoderClassifier.from_hparams(source="speechbrain/spkrec-ecapa-voxceleb", savedir=os.environ.get("VCSASR_ECAPA_DIR"),
                                                  run_opts={"device": "cuda" if torch.cuda.is_available() else "cpu"})
     truth, meta = read_set(set_dir)
     keep = set(list(dict.fromkeys(r["session_id"] for r in truth))[: limit or None])
@@ -295,7 +312,7 @@ def run_cluster(set_dir: Path, system: str, count: str, window_sec: float, limit
         channels, T = m["active_channels"], m["n_grid_points"]
         x = sf.read(set_dir / m["audio"]["path"], dtype="float32", always_2d=True)[0].T
         ref = min(channels)
-        speech = speech_windows(x[ref], T)
+        speech = speech_windows(x[ref], T) if vad == "energy" else truth_labels(row, T) >= 0
         parts = []
         if system != "voice":
             parts.append(space[row["case_id"]])
@@ -360,7 +377,7 @@ def run_trained(set_dir: Path, run_dir: Path, device: str, limit: int = 0, ecapa
     return results
 
 
-def run_segments(set_dir: Path, segments_path: Path) -> list[dict[str, Any]]:
+def run_segments(set_dir: Path, segments_path: Path, partial: bool = False) -> list[dict[str, Any]]:
     """Score native segments; every case uses the recording of its reference microphone."""
     import numpy as np
 
@@ -372,12 +389,16 @@ def run_segments(set_dir: Path, segments_path: Path) -> list[dict[str, Any]]:
         job = json.loads(line)
         if job["set"] == set_dir.name:
             by_job[job["session_id"], job["channel"]] = job
+    # a system that writes text and returns none missed every word; one that never writes text has no cpWER
+    transcribes = any("MOSS" in j["backend"] or any(s.get("text") for s in j["segments"]) for j in by_job.values())
     truth, meta = read_set(set_dir)
     results = []
     for row in truth:
         m = meta[row["case_id"]]
         job = by_job.get((row["session_id"], min(m["active_channels"])))
         if job is None:
+            if partial:
+                continue
             raise SystemExit(f"no output for {row['session_id']} channel {min(m['active_channels'])}")
         segments = list(job["segments"])
         if "MOSS" in job["backend"]:
@@ -401,8 +422,8 @@ def run_segments(set_dir: Path, segments_path: Path) -> list[dict[str, Any]]:
             if s["text"]:
                 texts.setdefault(str(s["speaker_id"]), []).append(s["text"])
         result = {"case_id": row["case_id"], "M": len(m["active_channels"]), "n_talkers": row["n_talkers"],
-                  "spk_acc": speaker_accuracy(truth_labels(row, T), pred), "found": len(ids)}
-        if texts:
+                  "spk_acc": speaker_accuracy(truth_labels(row, T), pred), "found": int((cover.sum(0) >= MIN_TALK_SEC).sum()) if ids else 0}
+        if transcribes:
             result["errors"], result["words"] = cp_word_errors(row["final_transcripts_reference"],
                                                                {k: " ".join(v) for k, v in texts.items()})
         results.append(result)
@@ -410,8 +431,11 @@ def run_segments(set_dir: Path, segments_path: Path) -> list[dict[str, Any]]:
 
 
 def summarise(results: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
-    """Means by number of microphones and by number of talkers."""
+    """Means by number of microphones, by microphone mask and by number of talkers."""
     import numpy as np
+
+    def mask_of(r: Mapping[str, Any]) -> str:
+        return r["case_id"].rsplit("__m", 1)[1]
 
     def block(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         acc = [r["spk_acc"] for r in rows if r["spk_acc"] is not None]
@@ -427,6 +451,7 @@ def summarise(results: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
 
     return {"all": block(results),
             "by_M": {str(m): block([r for r in results if r["M"] == m]) for m in sorted({r["M"] for r in results})},
+            "by_mask": {b: block([r for r in results if mask_of(r) == b]) for b in sorted({mask_of(r) for r in results})},
             "by_talkers": {str(n): block([r for r in results if r["n_talkers"] == n])
                            for n in sorted({r["n_talkers"] for r in results})},
             "by_talkers_and_M": {f"{n}/{m}": block([r for r in results if r["n_talkers"] == n and r["M"] == m])
@@ -444,6 +469,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     c.add_argument("--window", type=float, default=WINDOW_SEC)
     c.add_argument("--limit", type=int, default=0, help="first N sessions; 0 = all")
     c.add_argument("--workers", type=int, default=1)
+    c.add_argument("--vad", choices=("energy", "oracle"), default="energy", help="oracle uses the reference speech: an upper bound")
     c.add_argument("--space-cache", type=Path, default=None, help="npz of position embeddings, reused when complete")
     c.add_argument("--out", type=Path, required=True)
     t = sub.add_parser("model")
@@ -456,11 +482,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     s = sub.add_parser("segments")
     s.add_argument("--set", type=Path, required=True)
     s.add_argument("--segments", type=Path, required=True)
+    s.add_argument("--partial", action="store_true", help="skip cases whose recording was not run")
     s.add_argument("--out", type=Path, required=True)
     j = sub.add_parser("jobs")
     j.add_argument("--sets", nargs="+", required=True)
     j.add_argument("--backend", required=True)
     j.add_argument("--data-root", type=Path, default=Path("data"))
+    j.add_argument("--limit", type=int, default=0, help="first N sessions per set; 0 = all")
+    j.add_argument("--channels", nargs="+", type=int, default=None, help="only these recordings, e.g. 0")
     j.add_argument("--max-new-tokens", type=int, default=4096)
     j.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
@@ -468,20 +497,21 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.action == "jobs":
         from mono_baselines import build_jobs
 
-        jobs = build_jobs(args.data_root, args.sets, args.backend, 0, args.max_new_tokens)
+        jobs = build_jobs(args.data_root, args.sets, args.backend, args.limit, args.max_new_tokens)
+        jobs = [x for x in jobs if args.channels is None or x["channel"] in args.channels]
         for job in jobs:
             job["contract"]["speaker_policy"] = "native"
         args.out.write_text("".join(json.dumps(x) + "\n" for x in jobs), encoding="utf-8")
         return 0
     if args.action == "cluster":
-        results = run_cluster(args.set, args.system, args.count, args.window, args.limit, args.workers, args.space_cache)
+        results = run_cluster(args.set, args.system, args.count, args.window, args.limit, args.workers, args.space_cache, args.vad)
     elif args.action == "model":
         import torch
 
         results = run_trained(args.set, args.run, args.device or ("cuda" if torch.cuda.is_available() else "cpu"), args.limit,
                               args.ecapa_dir)
     else:
-        results = run_segments(args.set, args.segments)
+        results = run_segments(args.set, args.segments, args.partial)
     report = {"set": args.set.name, "observation_mode": "full_audio", "official": False,
               "system": getattr(args, "system", None) or (args.run.name if args.action == "model" else str(args.segments)),
               "count": getattr(args, "count", "estimated"), "summary": summarise(results), "cases": results}

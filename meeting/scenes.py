@@ -26,6 +26,8 @@ TURN_SEC = (1.0, 6.0)
 GAP_SEC = (0.2, 0.9)
 OVERLAP_SEC = (0.2, 1.2)
 SPEAKER_GAIN_DB = 3.0
+SWAP_TURN_SEC = 2.0
+"""Short turns in seat-swapping sessions: a talker heard once has one seat and one voice, and tells nothing."""
 VAL_SNRS = (5.0, 10.0, 20.0)
 
 
@@ -54,12 +56,16 @@ def sample_mask(rng: random.Random, weights: tuple[float, ...]) -> np.ndarray:
 
 def draw(rng: random.Random, corpus: Any, rooms: Rooms, cfg: MeetingConfig, *, seconds: float, n_talkers: int,
          twin: bool, noisy: bool, snr_db: float, move: bool, overlap: bool, same_sex: bool = False, turn_max: float = TURN_SEC[1],
-         same_place: bool = False, swap: bool = False) -> dict[str, Any]:
+         same_place: bool = False, swap: bool = False, gain_jitter_db: float = 0.0) -> dict[str, Any]:
     """One meeting as :func:`training.render.render_batch` input plus its labels.
 
     ``same_place`` puts the second talker on the first one's seat (the opposite of a twin: only the
     voice differs).  ``swap`` draws a seat per turn, whoever speaks: the voice and the place then
     disagree about who is who.  ``activity`` and ``xy`` follow seats, ``voice_activity`` voices.
+
+    ``token_xy`` is where the (last) talker of each token stands, with the displaced copies of a moving
+    session; ``xy`` is each seat's average over its own turns.  Every turn reads a fresh utterance, as in the
+    evaluation set: the pieces of one recording would carry its room tone and intonation from turn to turn.
     """
     from training.scenes import DRY_RMS, _active_rms, _TalkerReader
 
@@ -82,29 +88,38 @@ def draw(rng: random.Random, corpus: Any, rooms: Rooms, cfg: MeetingConfig, *, s
         utts[0], utts[1] = utts[0][:half], utts[0][half:] or utts[0][:half]
     readers = [_TalkerReader(rng, corpus, u) for u in utts]
     gains = [10 ** (rng.uniform(-SPEAKER_GAIN_DB, SPEAKER_GAIN_DB) / 20) for _ in range(n_talkers)]
+    if twin and same_place:  # nothing may tell these two apart, loudness included
+        gains[1] = gains[0]
     n_samples = int(round(seconds * SR))
     dry = np.zeros((MAX_TALKERS, n_samples), dtype=np.float32)
     variant = np.zeros((MAX_TALKERS, n_samples), dtype=np.int8)
     voiced = np.zeros_like(dry) if swap else dry
     order = rng.sample(range(n_talkers), n_talkers)
+    spoken = [0] * n_talkers
+    placed: list[tuple[int, int, int, int]] = []  # seat, copy, first and last sample
     t, last, i = rng.uniform(0.2, 1.0), -1, 0
     budget = (seconds - 0.5 - t) / n_talkers - GAP_SEC[1]
     while True:
-        talker = order[i] if i < n_talkers else rng.randrange(n_talkers)
+        # later turns favour whoever has spoken least, so that few talkers are heard only once
+        talker = order[i] if i < n_talkers else rng.choices(range(n_talkers), [1.0 / (1 + c) for c in spoken])[0]
         # everyone speaks at least once: the first round is cut short enough to fit the session
         length = rng.uniform(min(TURN_SEC[0], turn_max), min(turn_max, max(TURN_SEC[0] + 0.1, budget)) if i < n_talkers else turn_max)
         if t + length > seconds - 0.5:
             break
+        readers[talker].utt = None
         _, seg = readers[talker].take(length)
-        seg = seg / _active_rms(seg) * DRY_RMS * gains[talker]
+        jitter = 10 ** (rng.uniform(-gain_jitter_db, gain_jitter_db) / 20)
+        seg = seg / _active_rms(seg) * DRY_RMS * gains[talker] * jitter
         a = int(t * SR)
         b = min(n_samples, a + len(seg))
         seat = rng.randrange(n_talkers) if swap else talker
         dry[seat, a:b] += seg[: b - a].astype(np.float32)
         if swap:
             voiced[talker, a:b] += seg[: b - a].astype(np.float32)
-        if move:
-            variant[seat, a:b] = rng.randrange(2)
+        copy = rng.randrange(2) if move else 0
+        variant[seat, a:b] = copy
+        placed.append((seat, copy, a, b))
+        spoken[talker] += 1
         end = b / SR
         if overlap and i + 1 >= n_talkers and rng.random() < 0.4 and talker != last:
             t = max(end - rng.uniform(*OVERLAP_SEC), a / SR + 0.5)
@@ -116,8 +131,13 @@ def draw(rng: random.Random, corpus: Any, rooms: Rooms, cfg: MeetingConfig, *, s
     rir[:n_talkers] = rooms.rirs(room, positions)
     xy = np.zeros((MAX_TALKERS, 2), dtype=np.float32)
     for j, p in enumerate(positions):
-        xy[j] = meta["xy_m"][p][0]
+        turns = [(c, b - a) for seat, c, a, b in placed if seat == j] or [(0, 1)]
+        xy[j] = np.average([meta["xy_m"][p][c] for c, _ in turns], axis=0, weights=[n for _, n in turns])
     activity = token_activity(dry)
+    seat_xy = np.zeros((*activity.shape, 2), dtype=np.float32)
+    for seat, c, a, b in placed:
+        seat_xy[seat, a // SAMPLES_PER_TOKEN : -(-b // SAMPLES_PER_TOKEN)] = meta["xy_m"][positions[seat]][c]
+    token_xy = seat_xy[activity.argmax(0), np.arange(activity.shape[1])]  # of whoever is heard, also near an overlap
     present = activity.any(1)
     return {"dry": dry, "variant": variant, "rir": rir,
             "target_rms": np.float32(10 ** (rng.uniform(*simulate.SESSION_GAIN_DBFS_RANGE) / 20)),
@@ -126,6 +146,7 @@ def draw(rng: random.Random, corpus: Any, rooms: Rooms, cfg: MeetingConfig, *, s
                                         for _ in range(spec.N_CHANNELS_MAX)], dtype=np.float32),
             "snr_db": np.float32(snr_db if noisy else math.nan), "noise_seed": np.int64(rng.getrandbits(31)),
             "mic_xy": np.asarray(meta["mic_xy_m"], dtype=np.float32), "activity": activity, "present": present, "xy": xy,
+            "token_xy": token_xy,
             "voice_activity": token_activity(voiced) if swap else activity}
 
 
@@ -147,7 +168,7 @@ class TrainStream(IterableDataset):
                         twin=mask.sum() >= 2 and rng.random() < cfg.twin_prob, noisy=rng.random() < cfg.noise_prob,
                         snr_db=rng.uniform(*cfg.snr_db), move=rng.random() < cfg.move_prob,
                         overlap=rng.random() < cfg.overlap_prob, same_sex=rng.random() < cfg.similar_prob,
-                        turn_max=rng.uniform(*cfg.turn_max_sec))
+                        turn_max=rng.uniform(*cfg.turn_max_sec), gain_jitter_db=cfg.turn_gain_jitter_db)
             item["mask"] = mask
             item["dry"] = item["dry"].astype(np.float16)  # half the bytes to move; the render is float32
             yield item
@@ -174,7 +195,8 @@ class ValSessions(Dataset):
         rng = random.Random(f"meeting-val:{self.seed}:{self.twin}:{i}" + (":place" if self.same_place else ":swap" if self.swap else ""))
         lo, hi = self.cfg.n_talkers
         item = draw(rng, self.corpus, self.rooms, self.cfg, seconds=self.cfg.val_sec, n_talkers=lo + i % (hi - lo + 1),
-                    twin=self.twin, noisy=True, snr_db=VAL_SNRS[(i // 5) % 3], move=False, overlap=self.overlap, same_place=self.same_place, swap=self.swap)
+                    twin=self.twin, noisy=True, snr_db=VAL_SNRS[(i // 5) % 3], move=False, overlap=self.overlap, same_place=self.same_place, swap=self.swap,
+                    turn_max=SWAP_TURN_SEC if self.swap else TURN_SEC[1])
         item["mask"] = np.ones(spec.N_CHANNELS_MAX, dtype=bool)
         return item
 

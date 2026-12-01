@@ -62,6 +62,9 @@ UTTERANCES_PER_SPEAKER = 8
 
 SYNTHETIC_TURN_SEC = 3.0
 
+VERSION = 2
+"""Raised whenever the same seed would give other sessions."""
+
 Row = tuple  # (utterance id, path, transcript)
 
 
@@ -194,7 +197,8 @@ def voices_for(plan: Plan, pair: str, index: dict[str, list[Row]], similarity: d
 
 def schedule(plan: Plan, voices: Sequence[tuple[str, list[Row]]], duration, seed: int, pair: str) -> list[dict[str, Any]]:  # noqa: ANN001
     """Turns ``{talker, row, start_sample}`` filling the session, one whole utterance each."""
-    rng = random.Random(f"{seed}:hard-turns:{pair}:{plan.index}")
+    # easy and together are the same recording of the same people, but for where the second one sits
+    rng = random.Random(f"{seed}:hard-turns:{'easy' if pair == 'together' else pair}:{plan.index}")
     pools = []
     for _, rows in voices:
         fit = [r for r in rows if TURN_SEC[0] <= duration(r[1]) <= TURN_SEC[1]]
@@ -226,7 +230,7 @@ def speaker_similarity(index: dict[str, list[Row]], seed: int) -> dict[str, dict
     import torch
     from speechbrain.inference.speaker import EncoderClassifier
 
-    encoder = EncoderClassifier.from_hparams(source="speechbrain/spkrec-ecapa-voxceleb",
+    encoder = EncoderClassifier.from_hparams(source="speechbrain/spkrec-ecapa-voxceleb", savedir=os.environ.get("VCSASR_ECAPA_DIR"),
                                              run_opts={"device": "cuda" if torch.cuda.is_available() else "cpu"})
     means = {}
     for speaker, rows in sorted(index.items()):
@@ -381,7 +385,7 @@ def generate(out: Path, n_sessions: int, seed: int, root: Path | None, engine: s
             meta = [r for res in results for r in res[kind][0]]
             make_eval_dev.write_jsonl(target / "meta.jsonl", meta)
             make_eval_dev.write_jsonl(target / "ground_truth.jsonl", [r for res in results for r in res[kind][1]])
-            manifest = {"generator": "make_eval_hard", "official": False, "pair": pair, "noise": kind, "seed": seed,
+            manifest = {"generator": "make_eval_hard", "version": VERSION, "official": False, "pair": pair, "noise": kind, "seed": seed,
                         "n_sessions": len(base), "n_cases": len(meta), "rir_engine": engine,
                         "talker_counts": list(counts), "session_sec": SESSION_SEC, "talkers_move": False,
                         "corpus": "synthetic" if synthetic else Path(root).name, "speakers": names,

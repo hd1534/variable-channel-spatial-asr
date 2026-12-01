@@ -32,6 +32,8 @@ class MeetingConfig:
     train_sec: float = 40.0
     val_sec: float = 60.0
     n_talkers: tuple[int, int] = (2, 6)
+    turn_gain_jitter_db: float = 2.0
+    """Training only: every turn is this much louder or softer at random, so loudness alone names nobody."""
     turn_max_sec: tuple[float, float] = (1.5, 6.0)
     """Longest turn of a training session, drawn per session.  Short turns make talkers come back
     often; where everyone speaks once, the order in time alone answers "who" and nothing
@@ -53,6 +55,17 @@ class MeetingConfig:
     voice_span_mask: float = 0.0
     """Share of voice tokens hidden in spans (sessions with two or more microphones)."""
     voice_full_mask_prob: float = 0.0
+    clean_prob: float = 0.5
+    """Share of training sessions in which nothing is hidden: the condition of inference.  The rates below and
+    above apply to the other sessions."""
+    drop_phase: float = 0.3
+    drop_difference: float = 0.5
+    drop_level: float = 0.7
+    """How often each kind of raw microphone feature is taken away for a whole session.  The level of every
+    microphone holds the voice, so it is also gone wherever the voice is hidden."""
+    level_jitter_db: float = 3.0
+    """Training only: each microphone gets its own random level and spectral tilt in the features, because a
+    phone's gain control and noise reduction change levels in ways the room simulation does not."""
     mic_mask_weight: float = 0.0
     """Weight of telling which delay pattern a microphone that was not given has now, among
     patterns it has while other talkers of the same recording speak."""
@@ -60,6 +73,11 @@ class MeetingConfig:
     mic_temperature: float = 0.1
     # -- model
     use_space: bool = True
+    use_phase: bool = True
+    use_difference: bool = True
+    use_level: bool = True
+    """Raw microphone features: phase and level differences per band, and each microphone's own level."""
+    use_srp: bool = True
     use_voice: bool = True
     voice: str = "ecapa"
     d_model: int = 256
@@ -91,6 +109,8 @@ class MeetingConfig:
             setattr(self, key, tuple(getattr(self, key)))
         if not (2 <= self.n_talkers[0] <= self.n_talkers[1] <= MAX_TALKERS):
             raise ValueError("n_talkers must lie within 2..6")
+        if any(not 0.0 <= p <= 1.0 for p in (self.clean_prob, self.drop_phase, self.drop_difference, self.drop_level)):
+            raise ValueError("drop rates are probabilities")
         if not (self.use_space or self.use_voice):
             raise ValueError("a model needs space or voice")
 

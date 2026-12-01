@@ -3,16 +3,22 @@
 Position stream
     The phase transform of every active microphone pair (PHAT cross-spectrum,
     averaged over a token of 0.125 s, read out on a grid of delays) with the
-    pair's offset.  Attention over the pairs of one instant, then over time.
-    It holds no magnitude, so masking the voice stream leaves mostly position
-    (per-bin coherence still follows the signal-to-noise ratio, so a trace of
-    the talker's spectrum can remain).  With one microphone there is no pair
-    and the stream is a learned constant.
+    pair's offset.  Two more inputs: the direction map a formula reads off those
+    delays (steered response power on azimuths, summed over the pairs), and raw
+    microphone features per mel band (phase difference, level difference, level).
+    Attention over the pairs of one instant, then over time.  The delays and the
+    map hold no magnitude (per-bin coherence still follows the signal-to-noise
+    ratio, so a trace of the talker's spectrum can remain).  The raw features do
+    come in three kinds, each with its own training drop: phase differences, level
+    differences, and each microphone's own level.  The last holds the voice, so it
+    disappears wherever the voice is hidden.  At inference everything is on.
+    With one microphone there is no pair and the stream is a learned constant.
 Voice stream
     Frozen ECAPA embeddings of the reference microphone and a small log-mel
     network.  Spans, or the whole stream, can be hidden in training.
 Queries
-    Eight learned queries read both token sequences by cross-attention.  Each
+    Eight learned queries read, by cross-attention, the two streams added per
+    instant (so the voice and the place of one moment stay together).  Each
     answers whether it is a talker, when that talker speaks, and from where.
     How many exist is the number of talkers.
 """
@@ -36,6 +42,7 @@ N_LAGS = int(2 * MAX_LAG / LAG_STEP) + 1
 VOICE_WINDOW_SEC, VOICE_HOP_SEC = 1.5, 0.5
 VOICE_DIM = 192
 N_MELS = 40
+MIN_HZ = 100.0
 OFFSET_SCALE_M = 0.1
 PAIRS = [(i, j) for i in range(spec.N_CHANNELS_MAX) for j in range(spec.N_CHANNELS_MAX) if i != j]
 
@@ -102,6 +109,8 @@ def pair_delays(audio: torch.Tensor) -> torch.Tensor:
         X = X[..., : tokens * FRAMES_PER_TOKEN].reshape(B, C, -1, tokens, FRAMES_PER_TOKEN)
         U = X / X.abs().clamp_min(1e-7)  # [B, C, F, tokens, frames]
         freqs = torch.arange(X.shape[2], device=audio.device, dtype=torch.float32) / N_FFT
+        band = (freqs * SR >= MIN_HZ) & (freqs * SR < SR / 2)  # no DC, rumble or Nyquist
+        U = U * band[None, None, :, None, None]
         lags = torch.arange(N_LAGS, device=audio.device, dtype=torch.float32) * LAG_STEP - MAX_LAG
         steer = torch.polar(torch.ones(N_LAGS, len(freqs), device=audio.device), 2 * math.pi * lags[:, None] * freqs[None])
         gcc: dict[tuple[int, int], torch.Tensor] = {}
@@ -109,9 +118,69 @@ def pair_delays(audio: torch.Tensor) -> torch.Tensor:
             if i < j:
                 cross = (U[:, i] * U[:, j].conj()).mean(-1)  # [B, F, tokens]
                 # x_i(t) = x_j(t - d) has phase -2 pi f d, so steering by +2 pi f d peaks at d
-                gcc[i, j] = torch.einsum("bft,lf->btl", cross, steer).real / len(freqs)
+                gcc[i, j] = torch.einsum("bft,lf->btl", cross, steer).real / band.sum()
                 gcc[j, i] = gcc[i, j].flip(-1)
         return torch.stack([gcc[p] for p in PAIRS], dim=1)
+
+
+RAW_KINDS = ("phase", "difference", "level")
+RAW_SIZE = {"phase": 2 * N_MELS, "difference": N_MELS, "level": N_MELS}
+N_RAW = sum(RAW_SIZE.values())
+LEVEL_RANGE_DB = 60.0
+
+
+def pair_raw(audio: torch.Tensor) -> torch.Tensor:
+    """Raw features of every ordered pair, ``[B, 4, S]`` -> ``[B, 12, tokens, 4 * N_MELS]``.
+
+    Per mel band: the phase difference (cosine and sine of the unit cross-spectrum, weighted by the mel band and
+    averaged), the level difference in dB / 10, and the second microphone's level (normalised per microphone, so no microphone's
+    features depend on another that is off).
+    """
+    B, C, S = audio.shape
+    tokens = S // SAMPLES_PER_TOKEN
+    with torch.autocast(device_type=audio.device.type, enabled=False):
+        window = torch.hann_window(N_FFT, device=audio.device)
+        x = F.pad(audio.float()[..., : tokens * SAMPLES_PER_TOKEN], (N_FFT // 2, N_FFT // 2))
+        X = torch.stft(x.reshape(B * C, -1), N_FFT, HOP, window=window, center=False, return_complex=True)
+        X = X[..., : tokens * FRAMES_PER_TOKEN].reshape(B, C, -1, tokens, FRAMES_PER_TOKEN)
+        bank = mel_bank(audio.device)
+        weight = bank / bank.sum(1, keepdim=True).clamp_min(1e-6)
+        U = X / X.abs().clamp_min(1e-7)
+        power = X.abs().square().mean(-1)  # [B, C, F, tokens]
+        level = (torch.einsum("mf,bcft->bcmt", weight, power) + 1e-10).log10() * 10.0
+        heard = torch.maximum(level, level.amax((2, 3), keepdim=True) - LEVEL_RANGE_DB)  # digital silence must not set the scale
+        norm = (heard - heard.mean((2, 3), keepdim=True)) / heard.std((2, 3), keepdim=True).clamp_min(1e-2)  # per microphone: never reads another
+        out: dict[tuple[int, int], torch.Tensor] = {}
+        for i, j in PAIRS:
+            cross = torch.einsum("mf,bft->bmt", weight.to(torch.complex64), (U[:, i] * U[:, j].conj()).mean(-1))
+            diff = (level[:, i] - level[:, j]).clamp(-40, 40) / 10.0
+            out[i, j] = torch.cat([cross.real, cross.imag, diff, norm[:, j]], dim=1).transpose(1, 2)
+        return torch.stack([out[p] for p in PAIRS], dim=1)
+
+
+def direction_map(gcc: torch.Tensor, mic_xy: torch.Tensor, mask: torch.Tensor, n_azimuth: int) -> torch.Tensor:
+    """Steered response power: every active pair's delay pattern read where a far source at each azimuth would put it.
+
+    ``gcc [B, 12, T, L]`` -> ``[B, T, n_azimuth]`` (mean over pairs; zero where fewer than two microphones are active).
+    Two microphones leave the two mirror directions as equals; the map says so instead of picking one.
+    """
+    with torch.autocast(device_type=gcc.device.type, enabled=False):  # bfloat16 would round the delays
+        gcc, mic_xy = gcc.float(), mic_xy.float()
+        az = -math.pi + (torch.arange(n_azimuth, device=gcc.device) + 0.5) * 2 * math.pi / n_azimuth
+        u = torch.stack([az.cos(), az.sin()], dim=-1)
+        out = gcc.new_zeros(gcc.shape[0], gcc.shape[2], n_azimuth)
+        count = gcc.new_zeros(gcc.shape[0], 1, 1)
+        for k, (i, j) in enumerate(PAIRS):
+            active = (mask[:, i] & mask[:, j]).to(gcc.dtype)[:, None, None]
+            # a plane wave reaches microphone i later than j by (p_j - p_i) . u / c
+            lag = (mic_xy[:, j] - mic_xy[:, i]) @ u.T / spec.SPEED_OF_SOUND_M_S * SR
+            where = ((lag + MAX_LAG) / LAG_STEP).clamp(0, N_LAGS - 1.001)
+            low, frac = where.floor().long(), where - where.floor()
+            idx = low[:, None].expand(-1, gcc.shape[2], -1)
+            value = torch.gather(gcc[:, k], 2, idx) * (1 - frac[:, None]) + torch.gather(gcc[:, k], 2, idx + 1) * frac[:, None]
+            out = out + value * active
+            count = count + active
+        return out / count.clamp_min(1.0)
 
 
 def pair_offsets(mic_xy: torch.Tensor) -> torch.Tensor:
@@ -165,9 +234,9 @@ class VoiceEncoder:
 
     @torch.no_grad()
     def __call__(self, wave: torch.Tensor, batch: int = 512) -> torch.Tensor:
-        """``[B, S]`` -> ``[B, windows, 192]`` unit vectors; window ``k`` is centred at ``(k + 0.5) * hop``."""
+        """``[B, S]`` -> ``[B, windows, 192]`` unit vectors; window ``k`` is centred at ``(k + 0.5) * hop``, to the end of the recording."""
         n, hop = int(VOICE_WINDOW_SEC * SR), int(VOICE_HOP_SEC * SR)
-        count = wave.shape[-1] // hop
+        count = -(-wave.shape[-1] // hop)
         x = F.pad(wave.float(), ((n - hop) // 2, n))
         chunks = x.unfold(-1, n, hop)[:, :count].reshape(-1, n)
         with torch.autocast(device_type=wave.device.type, enabled=False):
@@ -180,21 +249,41 @@ class VoiceEncoder:
         return F.normalize(out.float(), dim=-1).reshape(len(wave), count, VOICE_DIM)
 
 
+def voice_at_tokens(voice: torch.Tensor, tokens: int) -> torch.Tensor:
+    """``[B, windows, D]`` every ``VOICE_HOP_SEC`` -> ``[B, tokens, D]``, linear in true time (ends are held).
+
+    Stretching the windows over the tokens would shift them whenever the recording is not a whole number of windows long.
+    """
+    at = (torch.arange(tokens, device=voice.device, dtype=torch.float32) + 0.5) * (SAMPLES_PER_TOKEN / SR) / VOICE_HOP_SEC - 0.5
+    at = at.clamp(0, voice.shape[1] - 1)
+    low = at.floor().long().clamp(max=voice.shape[1] - 1)
+    high = (low + 1).clamp(max=voice.shape[1] - 1)
+    w = (at - low)[None, :, None].to(voice.dtype)
+    return voice[:, low] * (1 - w) + voice[:, high] * w
+
+
 class MeetingModel(nn.Module):
     def __init__(self, cfg: MeetingConfig) -> None:
         super().__init__()
         self.cfg = cfg
         d, p, h, drop = cfg.d_model, cfg.d_pair, cfg.n_heads, cfg.dropout
         self.pair_in = nn.Sequential(nn.Linear(N_LAGS + 2, p), nn.GELU(), nn.Linear(p, p))
+        used = [k for k in RAW_KINDS if getattr(cfg, f"use_{k}")]
+        self.raw_in = nn.ModuleDict({k: nn.Sequential(nn.Linear(RAW_SIZE[k], p), nn.LayerNorm(p), nn.GELU(), nn.Linear(p, p))
+                                     for k in used})
+        self.raw_hidden = nn.ParameterDict({k: nn.Parameter(torch.randn(p) * 0.02) for k in used})
+        self.srp_in = nn.Sequential(nn.Linear(cfg.n_azimuth, d), nn.LayerNorm(d), nn.GELU(), nn.Linear(d, d))
         self.pair_cls = nn.Parameter(torch.randn(p) * 0.02)
         self.pair_layers = nn.ModuleList([Block(p, 4, drop) for _ in range(cfg.n_pair_layers)])
         self.pair_out = nn.Sequential(nn.LayerNorm(p), nn.Linear(p, d))
         self.space_layers = nn.ModuleList([Block(d, h, drop, rope=True) for _ in range(cfg.n_space_layers)])
-        self.voice_in = nn.Sequential(nn.Linear(VOICE_DIM + FRAMES_PER_TOKEN * N_MELS, d), nn.GELU(), nn.Linear(d, d))
+        self.ecapa_in = nn.Sequential(nn.Linear(VOICE_DIM, d), nn.LayerNorm(d))
+        self.mel_in = nn.Sequential(nn.Linear(FRAMES_PER_TOKEN * N_MELS, d), nn.LayerNorm(d))
+        self.voice_in = nn.Sequential(nn.GELU(), nn.Linear(d, d))
         self.voice_hidden = nn.Parameter(torch.randn(d) * 0.02)
         self.voice_layers = nn.ModuleList([Block(d, h, drop, rope=True) for _ in range(cfg.n_voice_layers)])
+        self.space_norm, self.voice_norm = nn.LayerNorm(d), nn.LayerNorm(d)
         self.energy_in = nn.Linear(1, d)
-        self.kind = nn.Parameter(torch.randn(2, d) * 0.02)
         self.fusion_layers = nn.ModuleList([Block(d, h, drop, rope=True) for _ in range(cfg.n_fusion_layers)])
         self.fusion_norm = nn.LayerNorm(d)
         self.queries = nn.Parameter(torch.randn(cfg.n_queries, d) * 0.02)
@@ -208,50 +297,72 @@ class MeetingModel(nn.Module):
         self.contrast = nn.Linear(d, 128)
         self.mic_out = nn.Sequential(nn.Linear(d + 2, d), nn.GELU(), nn.Linear(d, N_LAGS))
 
-    def position_tokens(self, gcc: torch.Tensor, mic_xy: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
-        """``gcc [B, 12, T, L]``, only pairs of active microphones are read."""
+    def position_tokens(self, gcc: torch.Tensor, mic_xy: torch.Tensor, mask: torch.Tensor, raw: torch.Tensor | None = None,
+                        raw_hidden: dict[str, torch.Tensor] | None = None) -> torch.Tensor:
+        """``gcc [B, 12, T, L]`` and ``raw [B, 12, T, R]``; only pairs of active microphones are read.
+
+        ``raw_hidden`` maps a kind of :data:`RAW_KINDS` to the tokens ``[B, T]`` whose features are replaced by a learned vector.
+        """
         B, P, T, _ = gcc.shape
         if not self.cfg.use_space:
             mask = torch.zeros_like(mask)
         active = torch.stack([mask[:, i] & mask[:, j] for i, j in PAIRS], dim=1)  # [B, 12]
         offset = pair_offsets(mic_xy)[:, :, None].expand(B, P, T, 2)
-        x = self.pair_in(torch.cat([gcc * 10.0, offset], dim=-1).to(self.pair_cls.dtype))
+        dtype = self.pair_cls.dtype
+        x = self.pair_in(torch.cat([gcc * 10.0, offset], dim=-1).to(dtype))
+        if raw is not None:
+            for kind, part in zip(RAW_KINDS, raw.split(list(RAW_SIZE.values()), dim=-1)):
+                if kind not in self.raw_in:
+                    continue
+                r = self.raw_in[kind](part.to(dtype))
+                gone = None if raw_hidden is None else raw_hidden.get(kind)
+                if gone is not None:
+                    r = torch.where(gone[:, None, :, None], self.raw_hidden[kind].to(r.dtype), r)
+                x = x + r
         x = torch.cat([self.pair_cls.expand(B, 1, T, -1), x], dim=1)  # an always-valid token collects the pairs
         x = x.permute(0, 2, 1, 3).reshape(B * T, P + 1, -1)
         keep = torch.cat([active.new_ones(B, 1), active], dim=1)[:, None].expand(B, T, P + 1).reshape(B * T, P + 1)
         for layer in self.pair_layers:
             x = layer(x, keep=keep)
         x = self.pair_out(x[:, 0]).reshape(B, T, -1)
+        if self.cfg.use_srp:
+            srp = direction_map(gcc, mic_xy, mask, self.cfg.n_azimuth) * 10.0
+            some = active.any(1)[:, None, None]
+            x = x + self.srp_in(srp.to(dtype)) * some.to(dtype)
         for layer in self.space_layers:
             x = layer(x)
-        return x
+        return self.space_norm(x)
 
     def voice_tokens(self, voice: torch.Tensor, mel: torch.Tensor, hidden: torch.Tensor | None) -> torch.Tensor:
         T = mel.shape[1]
         if not self.cfg.use_voice:
             hidden = torch.ones(mel.shape[:2], dtype=torch.bool, device=mel.device)
-        v = F.interpolate(voice.transpose(1, 2), size=T, mode="linear", align_corners=False).transpose(1, 2)
-        x = self.voice_in(torch.cat([v * 4.0, mel], dim=-1).to(self.voice_hidden.dtype))
+        v = voice_at_tokens(voice, T)
+        x = self.voice_in(self.ecapa_in(v.to(self.voice_hidden.dtype)) + self.mel_in(mel.to(self.voice_hidden.dtype)))
         if hidden is not None:
             x = torch.where(hidden[..., None], self.voice_hidden.to(x.dtype), x)
         for layer in self.voice_layers:
             x = layer(x)
-        return x
+        return self.voice_norm(x)
 
     def forward(self, gcc: torch.Tensor, mic_xy: torch.Tensor, mask: torch.Tensor, voice: torch.Tensor,
-                mel: torch.Tensor, energy: torch.Tensor, voice_hidden: torch.Tensor | None = None) -> dict[str, Any]:
-        s = self.position_tokens(gcc, mic_xy, mask)
+                mel: torch.Tensor, energy: torch.Tensor, voice_hidden: torch.Tensor | None = None,
+                raw: torch.Tensor | None = None, raw_hidden: dict[str, torch.Tensor] | None = None) -> dict[str, Any]:
+        if voice_hidden is not None:  # the microphones' levels hold the voice too: hidden with it
+            raw_hidden = dict(raw_hidden or {})
+            level = raw_hidden.get("level")
+            raw_hidden["level"] = voice_hidden if level is None else level | voice_hidden
+        s = self.position_tokens(gcc, mic_xy, mask, raw, raw_hidden)
         v = self.voice_tokens(voice, mel, voice_hidden)
         frames = s + v + self.energy_in(energy.to(s.dtype))
         for layer in self.fusion_layers:
             frames = layer(frames)
         frames = self.fusion_norm(frames)
-        memory = torch.cat([s + self.kind[0], v + self.kind[1]], dim=1)
         per_frame = self.frame_out(frames)
         q = self.queries.expand(len(s), -1, -1)
         layers = []
         for layer in self.decoder:
-            q = layer(q, memory)
+            q = layer(q, frames)
             n = self.query_norm(q)
             logits = torch.einsum("bqd,btd->bqt", self.query_out(n), per_frame) / math.sqrt(per_frame.shape[-1])
             layers.append({"activity": (logits + self.activity_bias).float(), "exist": self.exist(n)[..., 0].float(),
@@ -270,9 +381,30 @@ def features(audio: torch.Tensor, mask: torch.Tensor, encoder: VoiceEncoder | No
     ref = mask.float().argmax(1)
     wave = audio[torch.arange(len(audio), device=audio.device), ref]
     mel = log_mel(wave)
-    windows = max(1, audio.shape[-1] // int(VOICE_HOP_SEC * SR))
+    windows = max(1, -(-audio.shape[-1] // int(VOICE_HOP_SEC * SR)))
     voice = encoder(wave) if encoder is not None else mel.new_zeros(len(audio), windows, VOICE_DIM)
-    return {"gcc": pair_delays(audio), "mel": mel, "energy": token_energy(wave), "voice": voice}
+    return {"gcc": pair_delays(audio), "raw": pair_raw(audio), "mel": mel, "energy": token_energy(wave), "voice": voice}
+
+
+def circular_peak(p: torch.Tensor, around: int = 2) -> torch.Tensor:
+    """Direction in degrees of the highest peak of ``[..., n]`` probabilities over the circle.
+
+    The circular mean of the bins within ``around`` of the best one: finer than a bin, unbroken across 180 degrees, and
+    still one of two mirror peaks rather than something between them.
+
+    >>> one = torch.zeros(36); one[[35, 0]] = 0.5
+    >>> round(abs(float(circular_peak(one))), 1)
+    180.0
+    """
+    n = p.shape[-1]
+    best = p.argmax(-1, keepdim=True)
+    near = (torch.arange(n, device=p.device) - best + n // 2) % n - n // 2
+    q = torch.where(near.abs() <= around, p, torch.zeros_like(p))
+    angle = -math.pi + (torch.arange(n, device=p.device, dtype=p.dtype) + 0.5) * 2 * math.pi / n
+    return torch.rad2deg(torch.atan2((q * angle.sin()).sum(-1), (q * angle.cos()).sum(-1)))
+
+
+DUPLICATE_IOU = 0.7
 
 
 def decode(output: dict[str, Any], exist_at: float = 0.0, speak_at: float = 0.5) -> list[dict[str, Any]]:
@@ -280,21 +412,30 @@ def decode(output: dict[str, Any], exist_at: float = 0.0, speak_at: float = 0.5)
 
     ``exist_at`` is the logit above which a query counts as a talker and ``speak_at`` the
     probability above which it speaks; both are chosen on validation sessions of their own.
+    A window speaks if either of its two tokens does, as in the reference labels.  A talker must
+    speak in two windows; one who never speaks alone (always overlapped) stays, unless the times
+    are another talker's (a second query for the same person).
     """
     last = output["layers"][-1]
     results = []
     for b in range(len(last["exist"])):
         act = last["activity"][b].sigmoid()
-        act = act[:, : act.shape[1] // 2 * 2].reshape(len(act), -1, 2).mean(-1)  # 0.25 s windows
+        act = act[:, : act.shape[1] // 2 * 2].reshape(len(act), -1, 2)
+        mean, peak = act.mean(-1), act.amax(-1)  # 0.25 s windows
         alive = (last["exist"][b] > exist_at).nonzero().flatten()
         if len(alive) == 0:
             alive = last["exist"][b].argmax()[None]
-        winner = act[alive].argmax(0)
-        counts = torch.bincount(winner[act[alive].amax(0) > speak_at], minlength=len(alive))
-        used = alive[counts >= 2] if bool((counts >= 2).any()) else alive[counts.argmax()][None]
-        pred = act[used].argmax(0)
-        n_az = last["azimuth"].shape[-1]
-        az = last["azimuth"][b][used].argmax(-1) * (360.0 / n_az) - 180.0 + 180.0 / n_az
+        speaks = peak[alive] > speak_at
+        winner = mean[alive].argmax(0)
+        wins = torch.bincount(winner[mean[alive].amax(0) > speak_at], minlength=len(alive))
+        keep = wins >= 2
+        for k in (~keep & (speaks.sum(1) >= 2)).nonzero().flatten().tolist():
+            iou = [(speaks[k] & speaks[o]).sum() / (speaks[k] | speaks[o]).sum() for o in keep.nonzero().flatten().tolist()]
+            if not iou or max(iou) < DUPLICATE_IOU:
+                keep[k] = True
+        used = alive[keep] if bool(keep.any()) else alive[mean[alive].sum(1).argmax()][None]
+        pred = mean[used].argmax(0)
+        az = circular_peak(last["azimuth"][b][used].softmax(-1))
         results.append({"talkers": pred.cpu().numpy(), "n": int(len(used)), "azimuth_deg": az.cpu().numpy(),
-                        "speaking": (act[used] > speak_at).cpu().numpy()})
+                        "speaking": (peak[used] > speak_at).cpu().numpy()})
     return results

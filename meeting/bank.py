@@ -115,6 +115,8 @@ def build(bank: MeetingBank, root: Path, workers: int = 0, log=print) -> Path:  
 
     folder = Path(root) / bank.dirname
     folder.mkdir(parents=True, exist_ok=True)
+    if bank.engine == "pyroomacoustics":
+        _check_version(folder)
     todo = [s for s in range(math.ceil(bank.n_rooms / SHARD)) if not _shard_ok(folder, bank, s)]
     if todo:
         import multiprocessing as mp
@@ -130,6 +132,21 @@ def build(bank: MeetingBank, root: Path, workers: int = 0, log=print) -> Path:  
                 os.replace(tmp, folder / f"rirs_{s:04d}.npy")
                 log(f"[meeting bank] {min(bank.n_rooms, (s + 1) * SHARD)}/{bank.n_rooms} rooms")
     return folder
+
+
+def _check_version(folder: Path) -> None:
+    """Refuse to mix shards made by different simulator versions."""
+    try:
+        import pyroomacoustics
+
+        version = pyroomacoustics.__version__
+    except ImportError:
+        return  # nothing can be built; a finished bank needs no simulator
+    path = folder / "bank.json"
+    known = json.loads(path.read_text(encoding="utf-8")).get("pyroomacoustics") if path.is_file() else None
+    if known is not None and known != version:
+        raise ValueError(f"{folder} was built with pyroomacoustics {known}, this is {version}")
+    path.write_text(json.dumps({"pyroomacoustics": version}), encoding="utf-8")
 
 
 def _shard_ok(folder: Path, bank: MeetingBank, s: int) -> bool:
