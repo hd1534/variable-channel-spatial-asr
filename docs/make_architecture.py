@@ -62,7 +62,7 @@ for cx,l,sz in ((75,['PHAT 지연 무늬','[B,12,T,57] ⊕ 좌표차 2'],150),(2
     g.box(cx,1130,sz,50,l,'fix',12.5)
 g.txt(235,1235,'마이크 4개 오디오 [B, 4, S]',14,'middle','b')
 g.line((235,1220),(235,1205),(75,1205),(75,1182)); g.line((235,1205),(240,1205),(240,1182)); g.txt(400,1200,'PHAT + 좌표에서',11,'middle','mono'); g.line((152,1155),(160,1155)) if False else None
-g.box(75,1045,140,46,['pair_in  MLP','59→128→128'],'pos',12.5); g.box(240,1045,160,46,['raw_in MLP ×3 (합)','가린 종류는 학습 벡터'],'pos',12); g.box(400,1045,120,46,['srp_in  MLP','36→256→256'],'pos',12.5)
+g.box(75,1045,140,46,['pair_in  MLP + LN','59→128→128'],'pos',12.5); g.box(240,1045,160,46,['raw_in MLP ×3 (합)','가린 종류는 학습 벡터'],'pos',12); g.box(400,1045,120,46,['srp_in  MLP','36→256→256'],'pos',12.5)
 for x in (75,240,400): g.line((x,1130),(x,1093))
 g.plus(P,1008); g.line((75,1045),(75,1008),(P-12,1008)); g.line((240,1045),(240,1008),(P+12,1008))
 g.line((P,997),(P,981)); g.box(P,945,210,36,['concat CLS (학습 128)'],'pos',12.5); g.txt(P+112,968,'[B·T, 13, 128]',11.5,c='mono')
@@ -160,7 +160,7 @@ for a,n in enumerate(names):
         g.raw(f'<rect x="{ox+b*c0}" y="{oy+a*c0}" width="{c0-2}" height="{c0-2}" fill="{f}" style="{"stroke:#e0301e;stroke-width:3" if a==0 and m in on else "stroke:#fff"}"/>')
 g.txt(ox,oy+13*c0+22,'어텐션 13×13: 열 = K(읽히는 쪽). 회색 열은 꺼진 마이크라 읽히지 않는다.',12.5)
 g.txt(520,185,'내부 행렬 (헤드 4개, 헤드 폭 32)',14,c='b')
-for i,l in enumerate(('Q = LN(x)·W_q      (13×128)(128×128) → 4 × [13×32]','[K ; V] = LN(x)·W_kv (13×128)(128×256) → 4 × [13×32] 각각','A = softmax(Q·Kᵀ / √32 , 마스크)   (13×32)(32×13) → [13×13]','Y = A·V             (13×13)(13×32) → [13×32]','out = concat(4 heads)·W_o  (13×128)(128×128)','출력 = x + Dropout(out)           ← 잔차','출력 = x + Dropout(FFN(LN(x)))    ← 잔차,  FFN: 128→512→GELU→Dropout→128','RoPE 없음: 쌍의 순서에는 뜻이 없고, 좌표 차가 자리를 알려 준다.','마이크 1개면 쌍이 없어 CLS만 남는다 → 시각과 무관한 상수.')):
+for i,l in enumerate(('Q = LN(x)·W_q      (13×128)(128×128) → 4 × [13×32]','[K ; V] = LN(x)·W_kv (13×128)(128×256) → 4 × [13×32] 각각','A = softmax(Q·Kᵀ / √32 , 마스크)   (13×32)(32×13) → [13×13]','Y = A·V             (13×13)(13×32) → [13×32]','out = concat(4 heads)·W_o  (13×128)(128×128)','출력 = x + Dropout(out)           ← 잔차','출력 = x + Dropout(FFN(LN(x)))    ← 잔차,  FFN: 128→512→GELU→Dropout→128','RoPE 없음: 쌍의 순서에는 뜻이 없고, 좌표 차가 자리를 알려 준다.','마이크 1개면 쌍이 없다 → 위치 탑의 끝에서 학습 벡터 no_space 하나로 바뀐다.')):
     g.txt(520,222+i*30,l,13,c='mono')
 figs.append(('쌍 어텐션의 안쪽','시각마다 독립이라 배치를 B·T로 펼친다. 빨간 칸이 CLS가 읽는 곳이고, 마지막 층에서는 이 첫 줄의 결과만 남는다.',g))
 
@@ -279,7 +279,7 @@ tab=''.join(f'<tr><td class=mono>{E(a)}</td><td>{E(b)}</td><td class=n>{c:,}</td
 more=[]
 # ---------- H
 g=G(1500,1120,'meeting_h')
-g.txt(20,28,'동결 Qwen3-ASR 오디오 인코더 (317,477,504개, 기울기 없음)',14,c='b')
+g.txt(20,28,'동결 Qwen3-ASR 오디오 인코더 (317,477,504개를 불러 24층까지만 씀, 기울기 없음)',14,c='b')
 A=330
 g.box(A,1040,300,46,['기준 마이크 [B, S]','초 단위로 0 채움'],'fix',12.5); g.line((A,1040),(A,1022))
 g.box(A,976,300,46,['log-mel 128 (Whisper와 같음)','STFT 400 / hop 160 → [B,128,100n]'],'fix',12.5); g.line((A,976),(A,958))
@@ -292,8 +292,8 @@ for i,k in enumerate((2,4,8,12,18,24)):
     x=90+i*96; g.box(x,tap-70,78,40,[f'{k}층 뒤','h_%d'%k],'frz',12); g.line((A,tap),(x,tap),(x,tap-28))
     g.line((x,tap-70),(x,tap-96),(A,tap-96),(A,tap-112),arrow=(i==5))
 y=tap-160
-g.box(A,y,420,48,['층마다 토큰별 정규화(학습 없음)','m = Σ softmax(w)_k · h_k ,  w: 학습 6개 (0에서 시작)'],'dec',12.5); g.line((A,y),(A,y-18))
-g.box(A,y-64,360,46,['토큰 중심 시각으로 선형 보간','초당 13 → 0.125초 토큰 [B,T,1024]'],'fix',12.5); g.line((A,y-64),(A,y-82))
+g.box(A,y,360,48,['층마다 토큰별 정규화(학습 없음) → 선형 보간','초당 13 → 0.125초 토큰, 여섯 상태 [B,6,T,1024]'],'fix',12.5); g.line((A,y),(A,y-18))
+g.box(A,y-64,420,46,['m = Σ softmax(w)_k · h_k','w: 학습 6개 (0에서 시작) → [B,T,1024]'],'dec',12.5); g.line((A,y-64),(A,y-82))
 g.box(A,y-128,360,46,['asr_in: LayerNorm → Linear 1024→256','0에서 시작 · 가린 목소리 토큰에서는 0'],'dec',12.5)
 g.line((A,y-128),(A,y-146),(760,y-146),(760,640),(1003,640))
 g.txt(560,y-152,'a  [B, T, 256]',12.5,'middle','mono')
@@ -326,11 +326,11 @@ g.box(DC,1150,360,60,['프롬프트 토큰 임베딩 ❄','<|audio_pad|>×13n �
 g.frame(DC-230,690,460,438); g.txt(DC+218,714,'28× Qwen3 디코더 층',13.5,'end','b')
 g.line((DC,1128),(DC,1096)); g.box(DC,1070,300,26,'RMSNorm ❄','ln0',12); g.line((DC,1070),(DC,1054)); g.box(DC,984,320,70,['자기 어텐션 ❄ (인과, RoPE)','q 16×128 · k,v 8×128','q,k,v,o에 LoRA r=16'],'frz',12.5); g.line((DC,984),(DC,970)); g.plus(DC,958); g.line((DC,1112),(DC-200,1112),(DC-200,958),(DC-12,958),c='res')
 g.line((DC,947),(DC,926)); g.box(DC,900,300,26,'RMSNorm ❄','ln0',12); g.line((DC,900),(DC,884)); g.box(DC,814,320,70,['SwiGLU MLP ❄','2048→6144→2048','gate, up, down에 LoRA r=16'],'frz',12.5); g.line((DC,814),(DC,800)); g.plus(DC,788); g.line((DC,938),(DC-200,938),(DC-200,788),(DC-12,788),c='res'); g.line((DC,777),(DC,690),arrow=False)
-g.line((DC,690),(DC,662)); g.box(DC,622,300,40,['RMSNorm ❄'],'ln0',12.5); g.line((DC,622),(DC,612),arrow=False); g.box(DC-85,546,190,54,['lm_head ❄','2048→151,936'],'frz',12.5); g.box(DC+130,546,180,54,['state_head','2048→4 (보조)'],'loss',12.5); g.line((DC,612),(DC-85,612),(DC-85,602)); g.line((DC,612),(DC+130,612),(DC+130,602))
+g.line((DC,690),(DC,662)); g.box(DC,622,300,40,['RMSNorm ❄'],'ln0',12.5); g.line((DC,622),(DC,612),arrow=False); g.box(DC-85,546,190,54,['lm_head ❄','2048→151,936'],'frz',12.5); g.box(DC+130,546,180,54,['state_head','2048→4, 오디오 자리만'],'loss',12.5); g.line((DC,612),(DC-85,612),(DC-85,602)); g.line((DC,612),(DC+130,612),(DC+130,602))
 g.line((DC-85,546),(DC-85,520)); g.txt(DC-85,508,'화자 k의 글자',14,'middle','b'); g.line((DC+130,546),(DC+130,520)); g.txt(DC+130,508,'진짜 상태',13,'middle')
 g.txt(20,330,'학습하는 것 (나머지는 모두 동결)',14,c='b')
-for i,(a_,b_) in enumerate((('StateTransform 6×(4×1024×2) + (4×2048×2)','65,536'),('인코더 LoRA 6층 × (q, v) × (8×1024 + 1024×8)','196,608'),('디코더 LoRA 28층 × (q k v o gate up down), r=16','%s'%format(28*16*((2048+2048)+(2048+1024)*2+(2048+2048)+(2048+6144)*2+(6144+2048)),',')),('state_head 2048×4 + 4','8,196'),('C3 StreamMix 3개 × 724,992','2,174,976'))):
-    g.txt(20,362+i*28,a_,13,c='mono'); g.txt(560,362+i*28,b_,13,'end','mono')
+for i,(a_,b_) in enumerate((('StateTransform 6×(4×1024×2) + (4×2048×2)','65,536'),('인코더 LoRA 6층 × (q, v) × (8×1024 + 1024×8)','196,608'),('디코더 LoRA 28층 × (q k v o gate up down), r=16','%s'%format(28*16*((2048+2048)+(2048+1024)*2+(2048+2048)+(2048+6144)*2+(6144+2048)),',')),('state_head 2048×4 + 4','8,196'),('C3 StreamMix 3개 × 724,992','2,174,976'),('합계  C2 17,702,916','C3 19,877,892'))):
+    g.txt(20,350+i*26,a_,13,c='mono'); g.txt(560,350+i*26,b_,13,'end','mono')
 for i,l in enumerate(('손실 = 글자 교차 엔트로피(그 화자의 말) + 0.2 × 상태 교차 엔트로피','LoRA lr 1e-4, 나머지 3e-4 · 회의 2개 × 누적 2 · 6,000걸음(잠정) · A100 이상','C3는 C2의 best.pt에서 이어 시작한다 (StreamMix는 0에서 시작 → 첫 걸음은 C2와 같음)','한계: 소리는 기준 마이크 하나만 듣는다. 여러 마이크의 이득은 meeting 모델의 활동으로만 들어온다.')): g.txt(20,110+i*30,l,13.5)
 more.append(('모델 C2 · C3 (trackc2): 화자마다 한 줄로 전사한다','C2는 StreamMix가 없는 같은 구조다. 디코더는 Qwen3-ASR-1.7B, 글자는 화자별로 따로 나오므로 번호를 맞출 필요가 없다.',g))
 # ---------- C inside
@@ -388,7 +388,7 @@ def figures(items, start=1):
 
 
 def page():
-    body = figures(figs) + '<h1 style="margin-top:56px">A100에서 학습하는 모델과 전사</h1><p>구현과 테스트는 끝났고 학습은 아직이다.</p>' + figures(more, len(figs) + 1)
+    body = figures(figs) + '<h1 style="margin-top:56px">A100에서 학습하는 모델과 전사</h1><p>H는 학습 중이고 C2·C3는 실제 가중치로 짧은 시험을 마쳤다.</p>' + figures(more, len(figs) + 1)
     return (f'<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<title>회의 모델 구조</title><style>{css}</style></head><body><main><h1>회의 모델 meeting_b의 구조</h1><p>meeting/model.py(MODEL_VERSION 2)를 '
             f'실제로 흘려 본 크기다. 그림은 한 녹음의 순전파를 따른다.</p>{body}<h2>PyTorch 코드 흐름</h2><pre>{code}</pre><h2>파라미터 (meeting_b)</h2>'
