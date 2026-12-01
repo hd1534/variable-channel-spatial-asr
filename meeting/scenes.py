@@ -184,14 +184,16 @@ def draw(rng: random.Random, corpus: Any, rooms: Rooms, cfg: MeetingConfig, *, s
         seat_xy[seat, a // SAMPLES_PER_TOKEN : -(-b // SAMPLES_PER_TOKEN)] = meta["xy_m"][positions[seat]][c]
     token_xy = seat_xy[activity.argmax(0), np.arange(activity.shape[1])]  # of whoever is heard, also near an overlap
     present = activity.any(1)
-    if noises and n_talkers < MAX_TALKERS and rng.random() < cfg.point_noise_prob:  # sound from a seat, but nobody's voice
+    if noises:  # a row of its own, so that six talkers do not mean "no noise"
+        dry, variant, rir = (np.concatenate([a, np.zeros_like(a[:1])]) for a in (dry, variant, rir))
+    if noises and rng.random() < cfg.point_noise_prob:  # sound from a seat, but nobody's voice
         free = [p for p in range(N_POSITIONS) if p not in positions]
-        rir[n_talkers] = rooms.rirs(room, [rng.choice(free)])[0]
+        rir[MAX_TALKERS] = rooms.rirs(room, [rng.choice(free)])[0]
         for _ in range(rng.randint(1, 4)):
             burst = read_noise(rng, noises, rng.uniform(1.0, 8.0))
             a = rng.randrange(max(1, n_samples - len(burst)))
             b = min(n_samples, a + len(burst))
-            dry[n_talkers, a:b] += burst[: b - a] * DRY_RMS * 10 ** (rng.uniform(*cfg.point_noise_db) / 20)
+            dry[MAX_TALKERS, a:b] += burst[: b - a] * DRY_RMS * 10 ** (rng.uniform(*cfg.point_noise_db) / 20)
     said = {} if make_reader is None else {"turns": turns_said}
     return {**said, "dry": dry, "variant": variant, "rir": rir,
             "target_rms": np.float32(10 ** (rng.uniform(*simulate.SESSION_GAIN_DBFS_RANGE) / 20)),

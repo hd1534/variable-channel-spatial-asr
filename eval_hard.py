@@ -46,6 +46,10 @@ MIN_TALK_SEC = 0.5
 """A system talker with less speech than this does not count (``meeting.model.decode`` asks for two windows, too)."""
 
 
+SCORING = 2
+"""2: overlap DER pairs the talkers once, over the whole meeting. Older model reports are scored again."""
+
+
 def read_set(path: Path) -> tuple[list[dict[str, Any]], dict[str, dict[str, Any]]]:
     rows = lambda name: [json.loads(x) for x in (path / name).read_text(encoding="utf-8").splitlines() if x]  # noqa: E731
     return rows("ground_truth.jsonl"), {m["case_id"]: m for m in rows("meta.jsonl")}
@@ -83,7 +87,7 @@ def speaker_accuracy(truth, pred) -> float | None:  # noqa: ANN001
     return float(table[i, j].sum() / keep.sum())
 
 
-def diarization_error(reference, hypothesis) -> float | None:  # noqa: ANN001
+def diarization_error(reference, hypothesis, only=None) -> float | None:  # noqa: ANN001
     """Missed + false + confused talker time over reference talker time, ``[N, T]`` and ``[K, T]`` booleans.
 
     Windows with several talkers count each of them, which a one-talker-per-window score cannot see.
@@ -94,11 +98,19 @@ def diarization_error(reference, hypothesis) -> float | None:  # noqa: ANN001
     0.0
     >>> diarization_error(ref, np.array([[1, 1, 1, 0], [0, 0, 0, 1]], bool))
     0.2
+
+    ``only`` counts just those windows, with the talkers still paired over the whole meeting: a system that
+    swaps two talkers where they overlap is confused there, however well the swap fits that stretch alone.
+
+    >>> diarization_error(np.array([[1, 1, 1, 1, 1, 0, 0], [0, 0, 0, 1, 1, 1, 1]], bool),
+    ...                   np.array([[1, 1, 1, 0, 0, 0, 0], [0, 0, 0, 1, 1, 1, 1]], bool), np.array([0, 0, 0, 1, 1, 0, 0], bool))
+    0.5
     """
     import numpy as np
     from scipy.optimize import linear_sum_assignment
 
-    total = int(reference.sum())
+    counted = np.ones(reference.shape[1], dtype=bool) if only is None else only
+    total = int(reference[:, counted].sum())
     if total == 0:
         return None
     overlap = reference.astype(int) @ hypothesis.astype(int).T
@@ -106,7 +118,7 @@ def diarization_error(reference, hypothesis) -> float | None:  # noqa: ANN001
     right = np.zeros(reference.shape[1], dtype=int)
     for r, h in zip(i, j):
         right += reference[r] & hypothesis[h]
-    return float((np.maximum(reference.sum(0), hypothesis.sum(0)) - right).sum() / total)
+    return float((np.maximum(reference.sum(0), hypothesis.sum(0)) - right)[counted].sum() / total)
 
 
 def cp_word_errors(reference: Mapping[str, str], hypothesis: Mapping[str, str]) -> tuple[int, int]:
@@ -339,6 +351,20 @@ def truth_activity(row: Mapping[str, Any]):  # noqa: ANN201
     return np.array([[c == "1" for c in row["active"][f"spk_{k}"]] for k in range(len(row["active"]))])
 
 
+def finished_run(run_dir: Path, step: int | None = None, fingerprint: str | None = None) -> dict[str, Any]:
+    """Best step and the thresholds chosen on validation sessions *for those weights*; a run still training is refused.
+
+    ``best.pt`` changes while a run trains and ``summary.json`` only when it ends, so the thresholds of an
+    earlier end must not be put on newer weights."""
+    try:
+        s = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise SystemExit(f"{run_dir.name}: no summary.json, the run has not finished") from None
+    if (step is not None and s["best_step"] != step) or (fingerprint is not None and s["fingerprint"] != fingerprint):
+        raise SystemExit(f"{run_dir.name}: best.pt (step {step}) is not the one summary.json describes (step {s['best_step']}); finish the run")
+    return {"best_step": s["best_step"], "thresholds": {k: s["thresholds"][k] for k in ("exist_at", "speak_at")}}
+
+
 def trained_answers(set_dir: Path, run_dir: Path, device: str, limit: int = 0, ecapa_dir: str | None = None,
                     masks: Sequence[str] | None = None):  # noqa: ANN201
     """``(truth row, meta row, answer)`` of a trained ``meeting`` run for every case; it estimates the number of talkers itself."""
@@ -348,12 +374,8 @@ def trained_answers(set_dir: Path, run_dir: Path, device: str, limit: int = 0, e
     from meeting.model import VoiceEncoder, decode, features
     from meeting.train import autocast, load_best, run_model
 
-    model, cfg, _ = load_best(run_dir, device)
-    try:  # chosen on validation sessions by the finished run
-        cut = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))["thresholds"]
-        cut = {"exist_at": cut["exist_at"], "speak_at": cut["speak_at"]}
-    except (OSError, ValueError, KeyError):
-        cut = {}
+    model, cfg, weights = load_best(run_dir, device)
+    cut = finished_run(run_dir, weights["step"], cfg.fingerprint())["thresholds"]
     encoder = VoiceEncoder(cfg.voice, device, ecapa_dir, cfg.asr) if cfg.use_voice else None
     truth, meta = read_set(set_dir)
     keep = set(list(dict.fromkeys(r["session_id"] for r in truth))[: limit or None])
@@ -385,7 +407,7 @@ def run_trained(set_dir: Path, run_dir: Path, device: str, limit: int = 0, ecapa
             result["der"] = diarization_error(ref, got["speaking"])
             both = ref.sum(0) >= 2
             if both.any():
-                result["der_overlap"] = diarization_error(ref[:, both], got["speaking"][:, both])
+                result["der_overlap"] = diarization_error(ref, got["speaking"], both)
         if result["M"] >= 2:
             import numpy as np
 
@@ -537,7 +559,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                               args.ecapa_dir)
     else:
         results = run_segments(args.set, args.segments, args.partial)
-    report = {"set": args.set.name, "observation_mode": "full_audio", "official": False,
+    used = finished_run(args.run) if args.action == "model" else {}
+    report = {"scoring": SCORING, **used, "set": args.set.name, "observation_mode": "full_audio", "official": False,
               "system": getattr(args, "system", None) or (args.run.name if args.action == "model" else str(args.segments)),
               "count": getattr(args, "count", "estimated"), "summary": summarise(results), "cases": results}
     args.out.write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")

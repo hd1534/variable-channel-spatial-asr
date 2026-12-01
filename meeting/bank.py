@@ -127,7 +127,7 @@ def build(bank: MeetingBank, root: Path, workers: int = 0, log=print) -> Path:  
                 rooms = range(s * SHARD, min(bank.n_rooms, (s + 1) * SHARD))
                 results = pool.map(_build_room, [(bank, i) for i in rooms])
                 (folder / f"rooms_{s:04d}.json").write_text(json.dumps([m for _, m in results]), encoding="utf-8")
-                tmp = folder / f"rirs_{s:04d}.tmp.npy"
+                tmp = folder / f"rirs_{s:04d}.{os.getpid()}.tmp.npy"
                 np.save(tmp, np.stack([r for r, _ in results]))
                 os.replace(tmp, folder / f"rirs_{s:04d}.npy")
                 log(f"[meeting bank] {min(bank.n_rooms, (s + 1) * SHARD)}/{bank.n_rooms} rooms")

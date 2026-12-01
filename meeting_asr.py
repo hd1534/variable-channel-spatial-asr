@@ -64,7 +64,7 @@ def make_pieces(set_dir: Path, work: Path, method: str, run: Path | None, device
     import soundfile as sf
     import torch
 
-    from eval_hard import read_set, trained_answers, truth_activity
+    from eval_hard import finished_run, read_set, trained_answers, truth_activity
     from gss import separate
 
     (work / "audio").mkdir(parents=True, exist_ok=True)
@@ -99,7 +99,8 @@ def make_pieces(set_dir: Path, work: Path, method: str, run: Path | None, device
             n += 1
         rows.append({"case_id": row["case_id"], "M": len(channels), "n_talkers": row["n_talkers"], "found": len(speaking), "pieces": pieces})
     (work / "pieces.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
-    (work / "source.json").write_text(json.dumps({"set": set_dir.name, "method": method, "system": "oracle" if run is None else run.name}) + "\n")
+    (work / "source.json").write_text(json.dumps({"set": set_dir.name, "method": method, "system": "oracle" if run is None else run.name,
+                                                  **({} if run is None else finished_run(run))}) + "\n")
     print(f"[meeting_asr] {set_dir.name} {method}: {len(rows)} cases, {n} pieces", flush=True)
     return n
 

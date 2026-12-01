@@ -374,6 +374,13 @@ class TestMeeting(unittest.TestCase):
             got = decode({"layers": [{"activity": logits, "exist": e, "azimuth": torch.zeros(1, 8, 36)}]}, 0.0, cut)[0]
             self.assertEqual(eval_hard.diarization_error(reference[it["present"]], got["speaking"]), 0.0)
 
+    def test_overlap_error_keeps_the_pairing_of_the_whole_meeting(self) -> None:
+        ref = np.array([[1, 1, 1, 1, 1, 1, 0, 0], [0, 0, 0, 1, 1, 0, 1, 1], [0, 0, 0, 0, 0, 0, 0, 0]], bool)
+        hyp = np.array([[1, 1, 1, 0, 0, 1, 0, 0], [0, 0, 0, 1, 1, 0, 0, 0], [0, 0, 0, 1, 1, 0, 1, 1]], bool)
+        both = ref.sum(0) >= 2
+        self.assertEqual(eval_hard.diarization_error(ref[:, both], hyp[:, both]), 0.0)  # its own pairing hides the confusion
+        self.assertEqual(eval_hard.diarization_error(ref, hyp, both), 0.5)
+
     def test_a_moving_talker_is_labelled_where_they_stand(self) -> None:
         """The token direction follows the displaced copy the turn is rendered with."""
         copies = [0, 0]
@@ -606,13 +613,17 @@ class TestMeeting(unittest.TestCase):
             how = dict(seconds=12.0, n_talkers=3, twin=False, noisy=False, snr_db=10.0, move=False, overlap=False)
             plain = draw(random.Random(seed), self.corpus, self.rooms, cfg, **how)
             it = draw(random.Random(seed), self.corpus, self.rooms, cfg, **how, noises=files)
-            self.assertGreater(float(np.abs(it["dry"][3]).max()), 0.0)
-            self.assertGreater(float(np.abs(it["rir"][3].astype(np.float32)).max()), 0.0)
+            self.assertEqual(it["dry"].shape[0], 7)  # the noise has a row of its own
+            self.assertGreater(float(np.abs(it["dry"][6]).max()), 0.0)
+            self.assertGreater(float(np.abs(it["rir"][6].astype(np.float32)).max()), 0.0)
+            self.assertEqual(float(np.abs(it["dry"][3:6]).max()), 0.0)
             np.testing.assert_array_equal(it["activity"], plain["activity"])  # talkers and labels are the same
             np.testing.assert_array_equal(it["dry"][:3], plain["dry"][:3])
             self.assertFalse(it["present"][3:].any())
         six = draw(random.Random(0), self.corpus, self.rooms, cfg, **{**how, "n_talkers": 6, "seconds": 30.0}, noises=files)
         self.assertEqual(int(six["present"].sum()), 6)
+        self.assertGreater(float(np.abs(six["dry"][6]).max()), 0.0)  # six talkers hear noise as well
+        self.assertEqual((len(six["activity"]), len(six["xy"])), (6, 6))
 
     def test_two_banks_are_read_as_one(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -776,6 +787,15 @@ class TestMeeting(unittest.TestCase):
         report = json.loads(out.read_text())
         self.assertEqual(report["summary"]["all"]["n"], 6)
         self.assertEqual(report["observation_mode"], "full_audio")
+        self.assertEqual(report["best_step"], summary["best_step"])
+        self.assertEqual(set(report["thresholds"]), {"exist_at", "speak_at"})
+        best = torch.load(run / "best.pt", weights_only=False)
+        torch.save({**best, "step": best["step"] + 1}, run / "best.pt")  # trained on since: old thresholds do not fit
+        with self.assertRaises(SystemExit):
+            list(eval_hard.trained_answers(sets["twin-clean"], run, "cpu", 1))
+        (run / "summary.json").unlink()
+        with self.assertRaises(SystemExit):
+            list(eval_hard.trained_answers(sets["twin-clean"], run, "cpu", 1))
 
 
 if __name__ == "__main__":
