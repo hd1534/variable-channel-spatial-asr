@@ -69,8 +69,8 @@ def draw(rng: random.Random, corpus: Any, rooms: Rooms, cfg: MeetingConfig, *, s
     """
     from training.scenes import DRY_RMS, _active_rms, _TalkerReader
 
-    # make_reader (trackc2): readers that cut at words and tell them; a turn is then never cut short, nobody
-    # talks over themselves, and the result has "turns" of (seat, first sample, last sample, words)
+    # make_reader (trackc2): readers that cut at words and tell them; a turn is then never cut short,
+    # and the result has "turns" of (seat, first sample, last sample, words)
     room = rng.randrange(len(rooms))
     positions = rng.sample(range(N_POSITIONS), n_talkers)
     if same_place:
@@ -108,8 +108,7 @@ def draw(rng: random.Random, corpus: Any, rooms: Rooms, cfg: MeetingConfig, *, s
         talker = order[i] if i < n_talkers else rng.choices(range(n_talkers), [1.0 / (1 + c) for c in spoken])[0]
         # everyone speaks at least once: the first round is cut short enough to fit the session
         length = rng.uniform(min(TURN_SEC[0], turn_max), min(turn_max, max(TURN_SEC[0] + 0.1, budget)) if i < n_talkers else turn_max)
-        if make_reader is not None:
-            t = max(t, free_at[talker])
+        t = max(t, free_at[talker])  # nobody talks over themselves
         if t + length > seconds - 0.5:
             break
         readers[talker].utt = None
@@ -121,8 +120,8 @@ def draw(rng: random.Random, corpus: Any, rooms: Rooms, cfg: MeetingConfig, *, s
             if a + len(seg) > n_samples:
                 break
             turns_said.append((talker, a, a + len(seg), readers[talker].last_text))
-            free_at[talker] = (a + len(seg)) / SR + GAP_SEC[0]
         b = min(n_samples, a + len(seg))
+        free_at[talker] = b / SR + GAP_SEC[0]
         seat = rng.randrange(n_talkers) if swap else talker
         dry[seat, a:b] += seg[: b - a].astype(np.float32)
         if swap:

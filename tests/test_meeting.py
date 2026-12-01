@@ -69,6 +69,21 @@ class TestMeeting(unittest.TestCase):
         share = [float((self.draw(i, seconds=30.0, overlap=True)["activity"].sum(0) > 1).mean()) for i in range(6)]
         self.assertGreater(max(share), 0.02)
 
+    def test_nobody_talks_over_themselves(self) -> None:
+        from training.scenes import _TalkerReader
+
+        class Reader(_TalkerReader):
+            last_text = ""
+
+        turns = 0
+        for seed in range(20):
+            said = self.draw(seed, seconds=30.0, n_talkers=2, overlap=True, turn_max=3.0, make_reader=Reader)["turns"]
+            turns += len(said)
+            for seat in (0, 1):
+                mine = sorted((a, b) for k, a, b, _ in said if k == seat)
+                self.assertTrue(all(x[1] <= y[0] for x, y in zip(mine, mine[1:])), seed)
+        self.assertGreater(turns, 100)
+
     def test_talkers_stand_at_different_places_and_only_move_when_asked(self) -> None:
         still = self.draw(1)
         self.assertEqual(int(still["variant"].max()), 0)
