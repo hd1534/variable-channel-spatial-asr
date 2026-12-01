@@ -332,13 +332,21 @@ def run_cluster(set_dir: Path, system: str, count: str, window_sec: float, limit
     return results
 
 
-def run_trained(set_dir: Path, run_dir: Path, device: str, limit: int = 0, ecapa_dir: str | None = None) -> list[dict[str, Any]]:
-    """A trained ``meeting`` run on every case; it estimates the number of talkers itself."""
+def truth_activity(row: Mapping[str, Any]):  # noqa: ANN201
+    """``[N, windows]``: who speaks in each window, several where they overlap."""
+    import numpy as np
+
+    return np.array([[c == "1" for c in row["active"][f"spk_{k}"]] for k in range(len(row["active"]))])
+
+
+def trained_answers(set_dir: Path, run_dir: Path, device: str, limit: int = 0, ecapa_dir: str | None = None,
+                    masks: Sequence[str] | None = None):  # noqa: ANN201
+    """``(truth row, meta row, answer)`` of a trained ``meeting`` run for every case; it estimates the number of talkers itself."""
     import soundfile as sf
     import torch
 
     from meeting.model import VoiceEncoder, decode, features
-    from meeting.train import autocast, azimuth_error, load_best, run_model
+    from meeting.train import autocast, load_best, run_model
 
     model, cfg, _ = load_best(run_dir, device)
     try:  # chosen on validation sessions by the finished run
@@ -346,12 +354,11 @@ def run_trained(set_dir: Path, run_dir: Path, device: str, limit: int = 0, ecapa
         cut = {"exist_at": cut["exist_at"], "speak_at": cut["speak_at"]}
     except (OSError, ValueError, KeyError):
         cut = {}
-    encoder = VoiceEncoder(cfg.voice, device, ecapa_dir) if cfg.use_voice else None
+    encoder = VoiceEncoder(cfg.voice, device, ecapa_dir, cfg.asr) if cfg.use_voice else None
     truth, meta = read_set(set_dir)
     keep = set(list(dict.fromkeys(r["session_id"] for r in truth))[: limit or None])
-    results = []
     for row in truth:
-        if row["session_id"] not in keep:
+        if row["session_id"] not in keep or (masks and row["mask_bits"] not in masks):
             continue
         m = meta[row["case_id"]]
         audio = torch.from_numpy(sf.read(set_dir / m["audio"]["path"], dtype="float32", always_2d=True)[0].T)[None].to(device)
@@ -362,9 +369,23 @@ def run_trained(set_dir: Path, run_dir: Path, device: str, limit: int = 0, ecapa
             b = {**features(audio * mask[..., None], mask, encoder), "mic_xy": mic_xy, "mask": mask}
             with autocast(device):
                 got = decode(run_model(model, b), **cut)[0]
+        yield row, m, got
+
+
+def run_trained(set_dir: Path, run_dir: Path, device: str, limit: int = 0, ecapa_dir: str | None = None) -> list[dict[str, Any]]:
+    from meeting.train import azimuth_error
+
+    results = []
+    for row, m, got in trained_answers(set_dir, run_dir, device, limit, ecapa_dir):
         labels = truth_labels(row, m["n_grid_points"])[: len(got["talkers"])]
         result = {"case_id": row["case_id"], "M": len(m["active_channels"]), "n_talkers": row["n_talkers"],
                   "spk_acc": speaker_accuracy(labels, got["talkers"]), "found": got["n"]}
+        if "active" in row:
+            ref = truth_activity(row)[:, : got["speaking"].shape[1]]
+            result["der"] = diarization_error(ref, got["speaking"])
+            both = ref.sum(0) >= 2
+            if both.any():
+                result["der_overlap"] = diarization_error(ref[:, both], got["speaking"][:, both])
         if result["M"] >= 2:
             import numpy as np
 
@@ -444,6 +465,10 @@ def summarise(results: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         az = [r["azimuth"] for r in rows if r.get("azimuth") is not None]
         if az:
             out["azimuth_mae_deg"] = round(float(np.mean(az)), 2)
+        for key in ("der", "der_overlap"):
+            values = [r[key] for r in rows if r.get(key) is not None]
+            if values:
+                out[key] = round(float(np.mean(values)), 4)
         words = sum(r.get("words", 0) for r in rows)
         if words:
             out["cpwer"] = round(sum(r.get("errors", 0) for r in rows) / words, 4)

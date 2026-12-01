@@ -8,7 +8,7 @@ Usage::
 
 Separate from the official two-talker, 20 s contract of ``spec.py``: sessions last
 60 s, hold 2, 3, 4, 5 or 6 talkers (evenly), nobody moves, one person speaks at a
-time, and every turn is one whole utterance, so each reference transcript is exact.
+time (except in ``overlap``), and every turn is one whole utterance, so each reference transcript is exact.
 Score with ``eval_hard.py``.
 
 Rooms, arrays, positions, the order in which talkers are called and the noise level
@@ -23,6 +23,9 @@ timing of turns follow the utterances, which differ):
 
 ``together``  the first two talkers are different people on the *same* seat (two remote
              participants on one loudspeaker, say): only the voice separates them.
+
+``overlap``   the people and utterances of ``easy``, but many turns start before the last one ended
+             (never more than two at once).
 
 Every pair type is written clean and with diffuse pink noise (5, 10 or 20 dB):
 ``<out>-<pair>-clean`` and ``<out>-<pair>-noisy``.  Positions are 0.5-3 m from the
@@ -49,7 +52,7 @@ import make_eval_t2 as t2  # noqa: E402
 import simulate  # noqa: E402
 import spec  # noqa: E402
 
-PAIRS = ("easy", "similar", "twin", "together")
+PAIRS = ("easy", "similar", "twin", "together", "overlap")
 NOISES = ("clean", "noisy")
 TALKER_COUNTS = (2, 3, 4, 5, 6)
 SESSION_SEC = 60.0
@@ -57,12 +60,14 @@ N_FRAMES = int(round(SESSION_SEC / spec.DELTA_T_SEC))
 TURN_SEC = (1.5, 6.0)
 DISTANCE_M = (0.5, 3.0)
 MIN_AZIMUTH_GAP_DEG = 20.0
+OVERLAP_PROB = 0.5
+OVERLAP_SEC = (0.5, 2.0)
 UTTERANCES_PER_SPEAKER = 8
 """Utterances averaged into one speaker embedding when ranking similar voices."""
 
 SYNTHETIC_TURN_SEC = 3.0
 
-VERSION = 2
+VERSION = 3
 """Raised whenever the same seed would give other sessions."""
 
 Row = tuple  # (utterance id, path, transcript)
@@ -189,7 +194,7 @@ def voices_for(plan: Plan, pair: str, index: dict[str, list[Row]], similarity: d
     if pair == "similar":
         names = [plan.first_speaker, *closest_same_sex(plan.first_speaker, similarity, sex, plan.n_talkers - 1)]
         return [(s, list(index[s])) for s in names]
-    if pair in ("easy", "together"):
+    if pair in ("easy", "together", "overlap"):
         return [(s, list(index[s])) for s in plan.speakers]
     first, second = split_twin(index[plan.first_speaker], plan.first_speaker, seed)
     return [(plan.first_speaker, first), (plan.first_speaker, second)] + [(s, list(index[s])) for s in plan.speakers[2:]]
@@ -198,7 +203,8 @@ def voices_for(plan: Plan, pair: str, index: dict[str, list[Row]], similarity: d
 def schedule(plan: Plan, voices: Sequence[tuple[str, list[Row]]], duration, seed: int, pair: str) -> list[dict[str, Any]]:  # noqa: ANN001
     """Turns ``{talker, row, start_sample}`` filling the session, one whole utterance each."""
     # easy and together are the same recording of the same people, but for where the second one sits
-    rng = random.Random(f"{seed}:hard-turns:{'easy' if pair == 'together' else pair}:{plan.index}")
+    rng = random.Random(f"{seed}:hard-turns:{'easy' if pair in ('together', 'overlap') else pair}:{plan.index}")
+    lap = random.Random(f"{seed}:hard-overlap:{plan.index}")
     pools = []
     for _, rows in voices:
         fit = [r for r in rows if TURN_SEC[0] <= duration(r[1]) <= TURN_SEC[1]]
@@ -207,6 +213,8 @@ def schedule(plan: Plan, voices: Sequence[tuple[str, list[Row]]], duration, seed
     sr, grid = spec.SAMPLE_RATE_HZ, int(round(spec.DELTA_T_SEC * spec.SAMPLE_RATE_HZ))
     limit = int(round((SESSION_SEC - t2.TAIL_SEC) * sr))
     turns: list[dict[str, Any]] = []
+    ends: list[int] = []
+    own_end: dict[int, int] = {}
     cursor = simulate._dither_off_grid(int(round(plan.lead_in_sec * sr)), grid, limit)
     for i, talker in enumerate(plan.call_order):
         if not pools[talker]:
@@ -215,12 +223,21 @@ def schedule(plan: Plan, voices: Sequence[tuple[str, list[Row]]], duration, seed
             continue
         row = pools[talker].pop()
         length = int(math.ceil(duration(row[1]) * sr))
+        if cursor < own_end.get(talker, 0):  # nobody talks over themselves
+            cursor = simulate._dither_off_grid(own_end[talker], grid, limit)
         if cursor + length > limit:
             if i < plan.n_talkers:
                 raise RuntimeError(f"{plan.session_id}: not everyone fits")
             break
         turns.append({"talker": talker, "row": row, "start_sample": cursor})
-        cursor = simulate._dither_off_grid(cursor + length + int(round(plan.gaps_sec[i] * sr)), grid, limit)
+        before = max(ends, default=0)
+        ends.append(cursor + length)
+        own_end[talker] = cursor + length
+        if pair == "overlap" and plan.call_order[i + 1 : i + 2] != (talker,) and lap.random() < OVERLAP_PROB:
+            back = int(lap.uniform(*OVERLAP_SEC) * sr)
+            cursor = simulate._dither_off_grid(max(cursor + sr // 2, cursor + length - back, before + grid), grid, limit)
+            continue
+        cursor = simulate._dither_off_grid(max(ends) + int(round(plan.gaps_sec[i] * sr)), grid, limit)
     return turns
 
 
@@ -255,6 +272,14 @@ def frame_truth(dry) -> Any:  # noqa: ANN001
     """
     import numpy as np
 
+    active, rms = frame_active(dry)
+    return np.where(active.any(0), np.argmax(np.where(active, rms, -1.0), axis=0), -1)
+
+
+def frame_active(dry) -> tuple[Any, Any]:  # noqa: ANN001
+    """Who speaks in each window, ``[N, windows]`` booleans (several may), and their levels."""
+    import numpy as np
+
     grid = int(round(spec.DELTA_T_SEC * spec.SAMPLE_RATE_HZ))
     k = dry.shape[1] // grid
     rms = np.sqrt((dry[:, : k * grid].reshape(dry.shape[0], k, grid) ** 2).mean(-1))
@@ -263,7 +288,7 @@ def frame_truth(dry) -> Any:  # noqa: ANN001
         voiced = rms[j][rms[j] > 0]
         if voiced.size:
             active[j] = rms[j] > np.percentile(voiced, spec.VAD_REF_PERCENTILE) * 10 ** (spec.VAD_REL_THRESHOLD_DB / 20)
-    return np.where(active.any(0), np.argmax(np.where(active, rms, -1.0), axis=0), -1)
+    return active, rms
 
 
 def _session_job(args: tuple[Any, ...]) -> dict[str, Any]:
@@ -304,6 +329,8 @@ def _session_job(args: tuple[Any, ...]) -> dict[str, Any]:
     frames = [{"eval_time_sec": k * spec.DELTA_T_SEC, "speaker": slot[int(t)]}
               for k, t in enumerate(frame_truth(dry)) if t >= 0]
     texts = {slot[t]: " ".join(x["row"][2] for x in turns if x["talker"] == t) for t in first}
+    heard = frame_active(dry)[0]
+    active = {slot[t]: "".join("01"[int(v)] for v in heard[t]) for t in first}
     rows: dict[str, Any] = {}
     for kind, out in outs.items():
         rel = f"audio/{plan.session_id}.wav"
@@ -320,7 +347,7 @@ def _session_job(args: tuple[Any, ...]) -> dict[str, Any]:
             truth.append({**case, "pair": pair, "noise": kind, "n_talkers": n,
                           "snr_db": plan.snr_db if kind == "noisy" else None,
                           "rt60_requested_s": plan.rt60_requested_s, "room_dims_xyz_m": list(plan.dims_xyz_m),
-                          "final_transcripts_reference": texts, "frames": frames,
+                          "final_transcripts_reference": texts, "frames": frames, "active": active,
                           "talkers": {slot[t]: {"speaker_id": names[t], "sex": sex.get(names[t]),
                                                 "position": plan.positions[t].position_id,
                                                 "azimuth_deg": plan.positions[t].azimuth_deg,

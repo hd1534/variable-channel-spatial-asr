@@ -15,7 +15,7 @@
 | `track_a` | 처음부터 학습한 Conformer | causal + full_audio | 완료 | **아직** | 안 됨 |
 | `track_a_spatial` | Track A에서 Log-Mel 제외 | causal + full_audio | **16,100 / 20,000** | 아직 | 안 됨 |
 | `track_c`, `track_c_mono` | Qwen3-ASR + 공간 어댑터 + LoRA | full_audio | **학습 전** | 아직 | 안 됨 |
-| `meeting_b` / `meeting_b12` / `meeting_b_nolevel` (`_a`, `_c`) | 위치·목소리 토큰 + 화자 질의(어텐션, 약 1,088만). `nolevel`은 마이크 절대 크기를 뺀 버전. `b12`는 마이크 1·2개만 학습 | full_audio | **학습 전** | 안 됨 | `eval_hard.py model` |
+| `meeting_b` / `meeting_b12` / `meeting_b_nolevel` / `meeting_h` (`_a`, `_c`) | 위치·목소리 토큰 + 화자 질의(어텐션, 약 1,088만). `nolevel`은 마이크 절대 크기를 뺀 버전. `b12`는 마이크 1·2개만 학습 | full_audio | **학습 전** | 안 됨 | `eval_hard.py model` |
 | `meeting_voice` | 위 구조에서 위치를 뺀 대조군 | full_audio | **학습 전** | 안 됨 | `eval_hard.py model` |
 | `offline-voice` | ECAPA + 전체 군집 | full_audio | 없음 | 직접 계산만 | `eval_hard.py` |
 | `offline-space` | SRP-PHAT + 전체 군집 | full_audio | 없음 | 직접 계산만 | `eval_hard.py` |

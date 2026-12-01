@@ -1,0 +1,1 @@
+{"name": "c3_smoke", "mix_layers": [7, 14, 21], "max_steps": 20, "warmup_steps": 5, "val_every": 20, "ckpt_every": 10, "log_every": 5, "n_val": 4, "n_rooms_train": 40, "n_rooms_val": 20}

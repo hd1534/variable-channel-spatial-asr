@@ -220,8 +220,13 @@ def token_energy(wave: torch.Tensor) -> torch.Tensor:
 class VoiceEncoder:
     """Frozen voice embeddings every ``VOICE_HOP_SEC``; not a module, so never trained or checkpointed."""
 
-    def __init__(self, kind: str, device: str, savedir: str | None = None) -> None:
+    def __init__(self, kind: str, device: str, savedir: str | None = None, asr: str = "") -> None:
         self.kind, self.device = kind, device
+        self.asr = None
+        if asr:
+            from meeting.asr import AsrEncoder
+
+            self.asr = AsrEncoder(asr, device)
         if kind == "ecapa":
             from models.common import FrozenECAPA
 
@@ -281,6 +286,14 @@ class MeetingModel(nn.Module):
         self.mel_in = nn.Sequential(nn.Linear(FRAMES_PER_TOKEN * N_MELS, d), nn.LayerNorm(d))
         self.voice_in = nn.Sequential(nn.GELU(), nn.Linear(d, d))
         self.voice_hidden = nn.Parameter(torch.randn(d) * 0.02)
+        if cfg.asr:
+            from meeting.asr import ASR_DIM, ASR_LAYERS
+
+            width, states = (ASR_DIM, len(ASR_LAYERS)) if cfg.asr == "qwen" else (32, 3)
+            self.asr_mix = nn.Parameter(torch.zeros(states))
+            self.asr_in = nn.Sequential(nn.LayerNorm(width), nn.Linear(width, d))
+            nn.init.zeros_(self.asr_in[1].weight)  # starts as the model without it
+            nn.init.zeros_(self.asr_in[1].bias)
         self.voice_layers = nn.ModuleList([Block(d, h, drop, rope=True) for _ in range(cfg.n_voice_layers)])
         self.space_norm, self.voice_norm = nn.LayerNorm(d), nn.LayerNorm(d)
         self.energy_in = nn.Linear(1, d)
@@ -347,7 +360,8 @@ class MeetingModel(nn.Module):
 
     def forward(self, gcc: torch.Tensor, mic_xy: torch.Tensor, mask: torch.Tensor, voice: torch.Tensor,
                 mel: torch.Tensor, energy: torch.Tensor, voice_hidden: torch.Tensor | None = None,
-                raw: torch.Tensor | None = None, raw_hidden: dict[str, torch.Tensor] | None = None) -> dict[str, Any]:
+                raw: torch.Tensor | None = None, raw_hidden: dict[str, torch.Tensor] | None = None,
+                asr: torch.Tensor | None = None) -> dict[str, Any]:
         if voice_hidden is not None:  # the microphones' levels hold the voice too: hidden with it
             raw_hidden = dict(raw_hidden or {})
             level = raw_hidden.get("level")
@@ -355,6 +369,10 @@ class MeetingModel(nn.Module):
         s = self.position_tokens(gcc, mic_xy, mask, raw, raw_hidden)
         v = self.voice_tokens(voice, mel, voice_hidden)
         frames = s + v + self.energy_in(energy.to(s.dtype))
+        if self.cfg.asr and asr is not None:
+            mixed = torch.einsum("bktd,k->btd", asr.float(), self.asr_mix.float().softmax(0))
+            heard = self.asr_in(mixed.to(self.asr_mix.dtype))
+            frames = frames + (heard if voice_hidden is None else heard * ~voice_hidden[..., None])  # it holds the voice
         for layer in self.fusion_layers:
             frames = layer(frames)
         frames = self.fusion_norm(frames)
@@ -383,7 +401,8 @@ def features(audio: torch.Tensor, mask: torch.Tensor, encoder: VoiceEncoder | No
     mel = log_mel(wave)
     windows = max(1, -(-audio.shape[-1] // int(VOICE_HOP_SEC * SR)))
     voice = encoder(wave) if encoder is not None else mel.new_zeros(len(audio), windows, VOICE_DIM)
-    return {"gcc": pair_delays(audio), "raw": pair_raw(audio), "mel": mel, "energy": token_energy(wave), "voice": voice}
+    return {"gcc": pair_delays(audio), "raw": pair_raw(audio), "mel": mel, "energy": token_energy(wave), "voice": voice,
+            **({"asr": encoder.asr(wave, mel.shape[1])} if encoder is not None and encoder.asr is not None else {})}
 
 
 def circular_peak(p: torch.Tensor, around: int = 2) -> torch.Tensor:

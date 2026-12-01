@@ -1,0 +1,302 @@
+"""Track C2/C3: states, word scenes, and the stream model on a tiny random Qwen3-ASR (the Qwen venv)."""
+
+from __future__ import annotations
+
+import doctest
+import importlib.util
+import json
+import random
+import tempfile
+import unittest
+from pathlib import Path
+
+try:
+    import numpy as np
+    import scipy  # noqa: F401
+    import soundfile  # noqa: F401
+    import torch
+except ImportError:
+    raise unittest.SkipTest("numpy, scipy, soundfile and torch are required") from None
+
+import make_eval_hard
+import meeting_asr
+from meeting.bank import MeetingBank, Rooms, build
+from trackc.scenes import AlignedReader, aligned_corpus
+from trackc2 import scenes as sc
+from trackc2.config import StreamConfig
+from training.corpus import synthetic_corpus
+
+HAS_QWEN = all(importlib.util.find_spec(m) is not None for m in ("qwen_asr", "peft"))
+REPO = Path(__file__).resolve().parent.parent
+SMALL = {"synthetic": True, "seconds": 16.0, "n_talkers": [2, 3], "n_rooms_train": 2, "n_rooms_val": 2, "rir_engine": "fallback_ism",
+         "num_workers": 0, "n_val": 2, "max_steps": 4, "val_every": 2, "ckpt_every": 2, "log_every": 2, "warmup_steps": 1, "grad_accum": 1,
+         "batch_size": 2, "lora_r": 2, "lora_alpha": 4, "lora_dropout": 0.0, "d_mix": 8, "max_new_tokens": 3, "fddt_layers": 1}
+
+
+def alignments(*tags: str) -> dict:
+    out = {}
+    for tag in tags:
+        corpus = synthetic_corpus(12 if tag == "train" else 8, 8, tag)
+        for utts in corpus.by_speaker.values():
+            for u in utts:
+                total, t, words, k = corpus.n_samples(u) / 16000, 0.2, [], 0
+                while t + 0.35 < total - 0.1:
+                    words.append((f"w{k}", t, t + 0.3))
+                    t += 0.45
+                    k += 1
+                out[u.utt_id] = words
+    return out
+
+
+class TestStates(unittest.TestCase):
+    def test_disturbed_activity_is_close_to_the_truth_and_never_the_same_object(self) -> None:
+        a = torch.zeros(3, 320, dtype=torch.bool)
+        a[0, 10:60], a[1, 70:150], a[2, 140:200] = True, True, True
+        wrong = []
+        for seed in range(20):
+            d = sc.disturb(a, random.Random(seed))
+            self.assertEqual(d.shape, a.shape)
+            wrong.append(float((d != a).float().mean()))
+        self.assertGreater(np.mean(wrong), 0.003)
+        self.assertLess(max(wrong), 0.15)
+        self.assertEqual(int(a.sum()), 190)
+
+    def test_states_at_audio_tokens_stand_at_the_right_time(self) -> None:
+        a = torch.zeros(2, 80, dtype=torch.bool)
+        a[0, 16:48] = True  # 2 s to 6 s
+        tokens = sc.to_audio_tokens(sc.states(a), 130)
+        t = (torch.arange(130) + 0.5) / 13
+        self.assertTrue(bool((tokens[0] == ((t >= 2) & (t < 6)).long()).all()))
+        self.assertTrue(bool((tokens[1] == 2 * ((t >= 2) & (t < 6)).long()).all()))
+
+
+class TestWordScenes(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.cfg = StreamConfig("x", **{**SMALL, "n_talkers": (2, 4), "seconds": 24.0})
+        cls.align = alignments("train")
+        cls.corpus = aligned_corpus(synthetic_corpus(12, 8, "train"), cls.align)
+        cls.bank = str(build(MeetingBank(11, 2, "fallback_ism"), Path(cls.tmp.name), log=lambda *_: None))
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.tmp.cleanup()
+
+    def draw(self, seed: int, **how):  # noqa: ANN003, ANN201
+        how = {"n_talkers": 3, "overlap": True, "snr_db": 10.0, **how}
+        return sc.draw_words(random.Random(seed), self.corpus, Rooms(self.bank), self.cfg, AlignedReader(self.align), **how)
+
+    def test_everybody_has_words_and_the_batch_has_one_open_microphone(self) -> None:
+        for seed in range(6):
+            it = self.draw(seed)
+            self.assertEqual(len(it["words"]), 3)
+            self.assertTrue(all(it["words"]))
+            self.assertEqual(int(it["mask"].sum()), 1)
+        batch = sc.collate([self.draw(0), self.draw(1, n_talkers=2)])
+        self.assertEqual([len(w) for w in batch["words"]], [3, 2])
+
+    def test_words_are_those_of_whole_turns_and_nobody_talks_over_themselves(self) -> None:
+        from meeting.scenes import draw
+
+        for seed in range(6):
+            it = draw(random.Random(seed), self.corpus, Rooms(self.bank), sc.scene_config(self.cfg), seconds=24.0, n_talkers=3, twin=False,
+                      noisy=False, snr_db=0.0, move=False, overlap=True, turn_max=4.0, make_reader=AlignedReader(self.align))
+            for seat in range(3):
+                mine = sorted((a, b) for k, a, b, _ in it["turns"] if k == seat)
+                self.assertTrue(all(x[1] <= y[0] for x, y in zip(mine, mine[1:])))
+            self.assertTrue(all(b <= 24 * 16000 for _, _, b, _ in it["turns"]))
+
+    def test_without_a_reader_the_scenes_are_as_before(self) -> None:
+        from meeting.scenes import draw
+
+        it = draw(random.Random(0), self.corpus, Rooms(self.bank), sc.scene_config(self.cfg), seconds=24.0, n_talkers=3, twin=False,
+                  noisy=False, snr_db=0.0, move=False, overlap=True)
+        self.assertNotIn("turns", it)
+
+    def test_activity_files_hold_every_case_and_drop_silent_streams(self) -> None:
+        root = Path(self.tmp.name)
+        sets = make_eval_hard.generate(root / "hard", 2, 5, None, "fallback_ism", True, 1, pairs=["overlap"], counts=(2, 3), log=lambda *_: None)
+        n = meeting_asr.write_activity(sets["overlap-clean"], root / "act.jsonl", None, "cpu", 1, masks=["1000", "1111"])
+        rows = [json.loads(x) for x in (root / "act.jsonl").read_text().splitlines()]
+        self.assertEqual((n, len(rows)), (2, 2))
+        self.assertTrue(all("1" in a and len(a) == 240 for r in rows for a in r["active"]))
+
+
+class TinyTokenizer:
+    eos_token, pad_token_id = "~", 0
+
+    def __call__(self, texts, return_tensors=None, padding=False, padding_side="right"):  # noqa: ANN001, ANN204
+        rows = [[150 if ch == "@" else 10 + ord(ch) % 100 for ch in t] for t in texts]
+        if return_tensors is None:
+            return {"input_ids": rows}
+        width = max(map(len, rows))
+        ids = torch.tensor([r + [0] * (width - len(r)) for r in rows])
+        return {"input_ids": ids, "attention_mask": torch.tensor([[1] * len(r) + [0] * (width - len(r)) for r in rows])}
+
+
+class TinyProcessor:
+    audio_token = "@"
+
+    def __init__(self) -> None:
+        self.tokenizer = TinyTokenizer()
+
+    def apply_chat_template(self, conversations, **_):  # noqa: ANN001, ANN003, ANN201
+        return ["<a>@<b>"] * len(conversations)
+
+    def batch_decode(self, sequences, **_):  # noqa: ANN001, ANN003, ANN201
+        return [" ".join(str(int(x)) for x in row) for row in sequences]
+
+
+def tiny(cfg: StreamConfig, device: str = "cpu"):  # noqa: ANN201
+    from qwen_asr.core.transformers_backend.configuration_qwen3_asr import (Qwen3ASRAudioEncoderConfig, Qwen3ASRConfig, Qwen3ASRTextConfig,
+                                                                            Qwen3ASRThinkerConfig)
+    from qwen_asr.core.transformers_backend.modeling_qwen3_asr import Qwen3ASRForConditionalGeneration
+
+    from trackc2.model import StreamASR
+
+    torch.manual_seed(0)
+    audio = Qwen3ASRAudioEncoderConfig(num_mel_bins=128, encoder_layers=2, encoder_attention_heads=2, encoder_ffn_dim=32, d_model=16,
+                                       output_dim=24, downsample_hidden_size=8, n_window=50, n_window_infer=800)
+    text = Qwen3ASRTextConfig(vocab_size=160, hidden_size=24, intermediate_size=48, num_hidden_layers=2, num_attention_heads=2,
+                              num_key_value_heads=1, head_dim=12, rope_scaling={"mrope_section": [2, 2, 2], "rope_type": "default", "interleaved": True})
+    thinker = Qwen3ASRThinkerConfig(audio_config=audio.to_dict(), text_config=text.to_dict(), audio_token_id=150, audio_start_token_id=151)
+    return StreamASR(Qwen3ASRForConditionalGeneration(Qwen3ASRConfig(thinker_config=thinker.to_dict())), TinyProcessor(), cfg)
+
+
+def rows(seed: int = 0):  # noqa: ANN201
+    g = torch.Generator().manual_seed(seed)
+    return {"wave": torch.randn(2, 16000 * 3, generator=g) * 0.1, "owner": torch.tensor([0, 0, 1, 1, 1]),
+            "state": torch.randint(0, 4, (5, 39), generator=g), "true_state": torch.randint(0, 4, (5, 39), generator=g),
+            "words": ["ab c", "d", "efgh", "i j", "k"]}
+
+
+@unittest.skipUnless(HAS_QWEN, "qwen-asr and peft (the Qwen venv) not installed")
+class TestStreamModel(unittest.TestCase):
+    def setUp(self) -> None:
+        self.c2 = StreamConfig("c2", **SMALL)
+        self.c3 = StreamConfig("c3", **{**SMALL, "mix_layers": (1,)})
+
+    def test_the_encoder_is_the_librarys(self) -> None:
+        from qwen_asr.core.transformers_backend.modeling_qwen3_asr import Qwen3ASRAudioEncoder
+        from trackc2.model import whole_seconds
+        from meeting.asr import whisper_log_mel
+
+        model = tiny(self.c2).eval()
+        lib = Qwen3ASRAudioEncoder._from_config(model.thinker.config.audio_config).eval()
+        lib.load_state_dict(model.tower.state_dict())
+        wave, n = whole_seconds(torch.randn(2, 16000 * 2 + 5) * 0.1)
+        ours = model.audio_tokens(wave, torch.tensor([0, 1]), torch.zeros(2, n, dtype=torch.long))
+        mel = whisper_log_mel(wave)
+        for k in range(2):
+            torch.testing.assert_close(ours[k], lib(mel[k], feature_lens=torch.tensor([mel.shape[-1]])).last_hidden_state, atol=1e-5, rtol=1e-4)
+
+    def test_training_reaches_the_new_parts_and_lora_but_not_the_frozen_model(self) -> None:
+        model = tiny(self.c3).train()
+        torch.nn.init.normal_(model.mix["1"].up.weight, std=0.1)
+        loss, stats = model.loss(**rows())
+        loss.backward()
+        got = {n for n, p in model.named_parameters() if p.grad is not None and float(p.grad.abs().sum()) > 0}
+        for part in ("lora_", "encoder_states.", "token_states.", "mix.", "state_head."):
+            self.assertTrue(any(part in n for n in got), part)
+        self.assertFalse(any(n.startswith("tower.") or (".embed_tokens" in n) for n in got))
+        self.assertEqual(set(stats), {"text", "states"})
+
+    def test_the_state_changes_what_a_row_hears(self) -> None:
+        model = tiny(self.c2).eval()
+        for p in (model.token_states.shift, model.encoder_states[0].shift):
+            torch.nn.init.normal_(p)
+        b = rows()
+        a = model.audio_tokens(b["wave"], b["owner"], b["state"])
+        c = model.audio_tokens(b["wave"], b["owner"], torch.zeros_like(b["state"]))
+        self.assertGreater(float((a - c).detach().abs().max()), 1e-3)
+
+    def test_c3_starts_as_c2_and_continues_its_checkpoint(self) -> None:
+        b = rows()
+        c2, c3 = tiny(self.c2).eval(), tiny(self.c3).eval()
+        with self.assertRaises(ValueError):
+            c3.load_trainable(c2.trainable_state())
+        c3.load_trainable(c2.trainable_state(), allow_new_mix=True)
+        self.assertAlmostEqual(float(c2.loss(**b)[0].detach()), float(c3.loss(**b)[0].detach()), places=5)
+        self.assertEqual(c2.transcribe(b["wave"], b["owner"], b["state"]), c3.transcribe(b["wave"], b["owner"], b["state"]))
+
+    def test_streams_of_one_meeting_mix_and_other_meetings_do_not(self) -> None:
+        model = tiny(self.c3).eval()
+        torch.nn.init.normal_(model.mix["1"].up.weight, std=0.5)
+        torch.nn.init.normal_(model.token_states.shift)
+
+        def hidden(state):  # noqa: ANN001, ANN202
+            b = rows()
+            enc = model.encode(5, 39, b["words"], "cpu")
+            audio = model._prepare(b["wave"], b["owner"], state, enc["input_ids"])
+            e = model.thinker.get_input_embeddings()(enc["input_ids"])
+            e = e.masked_scatter((enc["input_ids"] == 150)[..., None].expand_as(e), audio)
+            pos, _ = model.thinker.get_rope_index(enc["attention_mask"])
+            out = model.thinker.model(inputs_embeds=e, attention_mask=enc["attention_mask"], position_ids=pos.long(), use_cache=False)[0]
+            model._streams = None
+            return out.detach()
+
+        state = rows()["state"]
+        other = state.clone()
+        other[1] = (other[1] + 1) % 4  # the second stream of the first meeting
+        d = (hidden(state) - hidden(other)).abs().amax((1, 2))
+        self.assertGreater(float(d[0]), 1e-4)  # its sister stream hears about it
+        self.assertLess(float(d[2:].max()), 1e-5)  # the other meeting does not
+
+    def test_checkpointed_layers_mix_again_when_they_are_recomputed(self) -> None:
+        grads = []
+        for again in (False, True):
+            model = tiny(self.c3)
+            torch.nn.init.normal_(model.mix["1"].up.weight, std=0.3)
+            if again:
+                model.thinker.model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+            model.train()
+            model.loss(**rows())[0].backward()
+            grads.append({n: p.grad.clone() for n, p in model.named_parameters() if p.grad is not None})
+        self.assertEqual(set(grads[0]), set(grads[1]))
+        for n, g in grads[0].items():
+            torch.testing.assert_close(g, grads[1][n], atol=1e-5, rtol=1e-3, msg=n)
+
+    def test_transcribing_one_row_or_many_gives_the_same_words(self) -> None:
+        model = tiny(self.c2).eval()
+        b = rows()
+        together = model.transcribe(b["wave"], b["owner"], b["state"])
+        alone = model.transcribe(b["wave"][1:], torch.zeros(1, dtype=torch.long), b["state"][2:3])
+        self.assertEqual(together[2], alone[0])
+        self.assertIsNone(model._streams)
+
+    def test_train_resume_c3_and_score_a_hard_set(self) -> None:
+        from trackc2 import train as t2
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "a.jsonl").write_text("".join(json.dumps({"utt_id": u, "words": w}) + "\n" for u, w in alignments("train", "val").items()))
+            run = lambda cfg, name, **k: t2.train(cfg, root, root / name, root / "banks", [root / "a.jsonl"], "cpu", make_model=tiny,  # noqa: E731
+                                                  log=lambda *_: None, **k)
+            half = StreamConfig("c2", **{**SMALL, "max_steps": 2})
+            run(half, "c2")
+            self.assertFalse(t2.run_is_complete(root / "c2", self.c2))
+            summary = run(self.c2, "c2")
+            self.assertEqual(summary["trained_steps"], 4)
+            self.assertTrue(t2.run_is_complete(root / "c2", self.c2))
+            self.assertTrue({"reference", "disturbed", "disturbed_overlap", "reference_plain"} <= set(summary["val"]))
+            with self.assertRaises(SystemExit):
+                run(StreamConfig("c2", **{**SMALL, "lr": 1.0}), "c2")
+            c3 = run(StreamConfig("c3", **{**SMALL, "mix_layers": (1,)}), "c3", start_from=root / "c2" / "best.pt")
+            self.assertEqual(c3["trained_steps"], 4)
+            kept = torch.load(root / "c2" / "best.pt", weights_only=False)
+            self.assertFalse(any(k.startswith("tower.") for k in kept["model"]))
+            sets = make_eval_hard.generate(root / "hard", 2, 5, None, "fallback_ism", True, 1, pairs=["overlap"], counts=(2, 3), log=lambda *_: None)
+            meeting_asr.write_activity(sets["overlap-clean"], root / "act.jsonl", None, "cpu", 1, masks=["1000", "1111"])
+            report = t2.evaluate_set(tiny(self.c2), sets["overlap-clean"], root / "act.jsonl", "cpu", log=lambda *a, **k: None)
+            self.assertEqual(set(report["summary"]["by_mask"]), {"1000", "1111"})
+            self.assertGreater(report["summary"]["all"]["cpwer"], 0)
+
+
+def load_tests(loader, tests, pattern):  # noqa: ANN001, ANN201
+    tests.addTests(doctest.DocTestSuite(sc))
+    return tests
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -79,6 +79,8 @@ class MeetingConfig:
     """Raw microphone features: phase and level differences per band, and each microphone's own level."""
     use_srp: bool = True
     use_voice: bool = True
+    asr: str = ""
+    """``"qwen"`` adds hidden states of the frozen Qwen3-ASR encoder to the voice (``"stub"`` for tests)."""
     voice: str = "ecapa"
     d_model: int = 256
     d_pair: int = 128
@@ -129,7 +131,8 @@ class MeetingConfig:
         >>> a.fingerprint() == b.fingerprint(), a.fingerprint() == c.fingerprint()
         (True, False)
         """
-        fields = {k: v for k, v in dataclasses.asdict(self).items() if k not in DATA_FIELDS_OUTSIDE_FINGERPRINT}
+        fields = {k: v for k, v in dataclasses.asdict(self).items() if k not in DATA_FIELDS_OUTSIDE_FINGERPRINT
+                  and not (k == "asr" and v == "")}  # newer than the first runs, which must keep their fingerprint
         return hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()[:16]
 
 

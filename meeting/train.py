@@ -119,10 +119,12 @@ def prepare(batch: dict[str, torch.Tensor], encoder: VoiceEncoder | None, device
 
 def run_model(model: MeetingModel, b: dict[str, torch.Tensor], hidden: torch.Tensor | None = None,
               raw_hidden: dict[str, torch.Tensor] | None = None) -> dict[str, Any]:
-    return model(b["gcc"], b["mic_xy"], b["mask"], b["voice"], b["mel"], b["energy"], hidden, b.get("raw"), raw_hidden)
+    return model(b["gcc"], b["mic_xy"], b["mask"], b["voice"], b["mel"], b["energy"], hidden, b.get("raw"), raw_hidden, b.get("asr"))
 
 
 WITHOUT = ("nothing", "voice", "phase", "difference", "level", "space", "both", "everything", "coordinates")
+WITHOUT_ASR = ("asr",)
+"""Asked only of models that read an ASR encoder."""
 
 
 def run_without(model: MeetingModel, b: dict[str, torch.Tensor], without: str) -> dict[str, Any]:
@@ -134,6 +136,8 @@ def run_without(model: MeetingModel, b: dict[str, torch.Tensor], without: str) -
     everything, loudness is flat as well.  ``coordinates`` keeps all sound but gives the microphones
     each other's coordinates: an answer that rests on geometry must get worse.
     """
+    if without == "asr":
+        return run_model(model, {**b, "asr": None})
     if without in RAW_KINDS:
         return run_model(model, b, None, {without: torch.ones(b["mel"].shape[:2], dtype=torch.bool, device=b["mel"].device)})
     if without == "coordinates":
@@ -318,10 +322,11 @@ def final_report(model: MeetingModel, cfg: MeetingConfig, corpus: Any, bank: str
     cut = tuned["exist_at"], tuned["speak_at"]
     answers = collect(model, cfg, corpus, bank, encoder, device, tuple(KINDS))
     default, report = report_of(answers, cfg, tuple(KINDS)), report_of(answers, cfg, tuple(KINDS), *cut)
+    asked = WITHOUT + (WITHOUT_ASR if cfg.asr else ())
     rows = score_rows(collect(model, cfg, corpus, bank, encoder, device, ("easy", "twin"),
-                              masks=[m for m in VAL_MASKS if m.count("1") >= 2], without=WITHOUT), *cut)
+                              masks=[m for m in VAL_MASKS if m.count("1") >= 2], without=asked), *cut)
     without = {w: {k: summarise([r for r in rows if r["without"] == w and r["kind"] == k])["by_M"] for k in ("easy", "twin")}
-               for w in WITHOUT}
+               for w in asked}
     swapped = followed(collect(model, cfg, corpus, bank, encoder, device, ("swap",)), *cut)
     return {"thresholds": tuned, "followed": swapped, "val": report, "val_default_thresholds": default, "without": without}
 
@@ -376,7 +381,7 @@ def train(cfg: MeetingConfig, data_root: Path, run_dir: Path, bank_root: Path, d
     train_corpus, val_corpus = corpora(cfg, data_root)
     banks = [str(build(MeetingBank(seed, n, cfg.rir_engine), bank_root, log=log))
              for seed, n in ((11, cfg.n_rooms_train), (12, cfg.n_rooms_val))]
-    encoder = VoiceEncoder(cfg.voice, device, ecapa_dir) if cfg.use_voice else None
+    encoder = VoiceEncoder(cfg.voice, device, ecapa_dir, cfg.asr) if cfg.use_voice else None
     model = MeetingModel(cfg).to(device)
     decay = [p for p in model.parameters() if p.ndim >= 2]
     rest = [p for p in model.parameters() if p.ndim < 2]

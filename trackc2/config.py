@@ -1,0 +1,72 @@
+"""Configuration of a Track C2/C3 run."""
+
+from __future__ import annotations
+
+import dataclasses
+import hashlib
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+OUTSIDE_FINGERPRINT = ("name", "max_steps", "num_workers", "val_every", "ckpt_every", "log_every", "n_val", "max_new_tokens")
+
+
+@dataclass
+class StreamConfig:
+    name: str
+    synthetic: bool = False
+    train_root: str = "LibriSpeech/train-clean-100"
+    val_root: str = "LibriSpeech/dev-clean"
+    n_rooms_train: int = 800
+    n_rooms_val: int = 64
+    rir_engine: str = "pyroomacoustics"
+    seconds: float = 40.0
+    n_talkers: tuple[int, int] = (2, 4)
+    overlap_prob: float = 0.6
+    noise_prob: float = 0.8
+    snr_db: tuple[float, float] = (3.0, 25.0)
+    disturb_prob: float = 0.5
+    """Share of training meetings whose talker states carry a diarizer's mistakes."""
+    mix_layers: tuple[int, ...] = ()
+    """C3: decoder layers after which the streams of one meeting attend to each other at the audio tokens."""
+    d_mix: int = 256
+    fddt_layers: int = 6
+    """State-dependent scale and shift before the last encoder layers and after the projection."""
+    lora_r: int = 16
+    lora_alpha: int = 32
+    lora_dropout: float = 0.05
+    state_weight: float = 0.2
+    """Weight of telling the true states from the decoder's last hidden state at the audio tokens."""
+    lr: float = 1e-4
+    lr_new: float = 3e-4
+    weight_decay: float = 0.01
+    batch_size: int = 2
+    """Meetings; each gives one row per talker."""
+    grad_accum: int = 2
+    max_steps: int = 6000
+    warmup_steps: int = 200
+    grad_clip: float = 1.0
+    max_new_tokens: int = 300
+    val_every: int = 500
+    n_val: int = 24
+    ckpt_every: int = 100
+    log_every: int = 10
+    num_workers: int = 8
+    seed: int = 1
+
+    def __post_init__(self) -> None:
+        for key in ("n_talkers", "snr_db", "mix_layers"):
+            setattr(self, key, tuple(getattr(self, key)))
+
+    @classmethod
+    def load(cls, path: str | Path, overrides: dict[str, Any] | None = None) -> "StreamConfig":
+        raw = {**json.loads(Path(path).read_text(encoding="utf-8")), **(overrides or {})}
+        unknown = set(raw) - {f.name for f in dataclasses.fields(cls)}
+        if unknown:
+            raise ValueError(f"unknown settings {sorted(unknown)}")
+        return cls(**raw)
+
+    def fingerprint(self) -> str:
+        fields = {k: v for k, v in dataclasses.asdict(self).items() if k not in OUTSIDE_FINGERPRINT}
+        return hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()[:16]

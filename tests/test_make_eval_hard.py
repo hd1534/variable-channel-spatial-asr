@@ -59,9 +59,10 @@ class TestHardSets(unittest.TestCase):
                                     hard.MIN_AZIMUTH_GAP_DEG)
 
     def test_turns_do_not_overlap_and_reuse_no_utterance(self) -> None:
-        for rows in self.truth.values():
+        for name, rows in self.truth.items():
             for r in rows:
-                self.assertTrue(all(a["end_sec"] <= b["start_sec"] for a, b in zip(r["turns"], r["turns"][1:])))
+                if not name.startswith("overlap"):
+                    self.assertTrue(all(a["end_sec"] <= b["start_sec"] for a, b in zip(r["turns"], r["turns"][1:])))
                 utts = [t["utt_id"] for t in r["turns"]]
                 self.assertEqual(len(utts), len(set(utts)))
 
@@ -83,6 +84,20 @@ class TestHardSets(unittest.TestCase):
         for easy, r in zip(self.truth["easy-clean"], self.truth["together-clean"]):
             self.assertEqual(easy["turns"], r["turns"])
             self.assertEqual(easy["final_transcripts_reference"], r["final_transcripts_reference"])
+
+    def test_overlap_is_two_talkers_at_most_and_never_one_over_themselves(self) -> None:
+        both = 0
+        for r in self.truth["overlap-clean"]:
+            activity = eval_hard.truth_activity(r)
+            self.assertLessEqual(int(activity.sum(0).max()), 2)
+            both += int((activity.sum(0) == 2).sum())
+            self.assertEqual(len(activity), r["n_talkers"])
+            for who in {t["speaker"] for t in r["turns"]}:
+                mine = sorted((t["start_sec"], t["end_sec"]) for t in r["turns"] if t["speaker"] == who)
+                self.assertTrue(all(a[1] <= b[0] for a, b in zip(mine, mine[1:])))
+        self.assertGreater(both, 20)
+        for r in self.truth["easy-clean"]:
+            self.assertLessEqual(int((eval_hard.truth_activity(r).sum(0) > 1).sum()), 0)
 
     def test_similar_talkers_have_one_sex(self) -> None:
         for r in self.truth["similar-clean"]:

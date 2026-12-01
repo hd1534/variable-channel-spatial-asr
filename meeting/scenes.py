@@ -56,7 +56,7 @@ def sample_mask(rng: random.Random, weights: tuple[float, ...]) -> np.ndarray:
 
 def draw(rng: random.Random, corpus: Any, rooms: Rooms, cfg: MeetingConfig, *, seconds: float, n_talkers: int,
          twin: bool, noisy: bool, snr_db: float, move: bool, overlap: bool, same_sex: bool = False, turn_max: float = TURN_SEC[1],
-         same_place: bool = False, swap: bool = False, gain_jitter_db: float = 0.0) -> dict[str, Any]:
+         same_place: bool = False, swap: bool = False, gain_jitter_db: float = 0.0, make_reader: Any = None) -> dict[str, Any]:
     """One meeting as :func:`training.render.render_batch` input plus its labels.
 
     ``same_place`` puts the second talker on the first one's seat (the opposite of a twin: only the
@@ -69,6 +69,8 @@ def draw(rng: random.Random, corpus: Any, rooms: Rooms, cfg: MeetingConfig, *, s
     """
     from training.scenes import DRY_RMS, _active_rms, _TalkerReader
 
+    # make_reader (trackc2): readers that cut at words and tell them; a turn is then never cut short, nobody
+    # talks over themselves, and the result has "turns" of (seat, first sample, last sample, words)
     room = rng.randrange(len(rooms))
     positions = rng.sample(range(N_POSITIONS), n_talkers)
     if same_place:
@@ -86,7 +88,9 @@ def draw(rng: random.Random, corpus: Any, rooms: Rooms, cfg: MeetingConfig, *, s
         rng.shuffle(utts[0])
         half = max(1, len(utts[0]) // 2)
         utts[0], utts[1] = utts[0][:half], utts[0][half:] or utts[0][:half]
-    readers = [_TalkerReader(rng, corpus, u) for u in utts]
+    readers = [(make_reader or _TalkerReader)(rng, corpus, u) for u in utts]
+    turns_said: list[tuple[int, int, int, str]] = []
+    free_at = [0.0] * n_talkers
     gains = [10 ** (rng.uniform(-SPEAKER_GAIN_DB, SPEAKER_GAIN_DB) / 20) for _ in range(n_talkers)]
     if twin and same_place:  # nothing may tell these two apart, loudness included
         gains[1] = gains[0]
@@ -104,6 +108,8 @@ def draw(rng: random.Random, corpus: Any, rooms: Rooms, cfg: MeetingConfig, *, s
         talker = order[i] if i < n_talkers else rng.choices(range(n_talkers), [1.0 / (1 + c) for c in spoken])[0]
         # everyone speaks at least once: the first round is cut short enough to fit the session
         length = rng.uniform(min(TURN_SEC[0], turn_max), min(turn_max, max(TURN_SEC[0] + 0.1, budget)) if i < n_talkers else turn_max)
+        if make_reader is not None:
+            t = max(t, free_at[talker])
         if t + length > seconds - 0.5:
             break
         readers[talker].utt = None
@@ -111,6 +117,11 @@ def draw(rng: random.Random, corpus: Any, rooms: Rooms, cfg: MeetingConfig, *, s
         jitter = 10 ** (rng.uniform(-gain_jitter_db, gain_jitter_db) / 20)
         seg = seg / _active_rms(seg) * DRY_RMS * gains[talker] * jitter
         a = int(t * SR)
+        if make_reader is not None:
+            if a + len(seg) > n_samples:
+                break
+            turns_said.append((talker, a, a + len(seg), readers[talker].last_text))
+            free_at[talker] = (a + len(seg)) / SR + GAP_SEC[0]
         b = min(n_samples, a + len(seg))
         seat = rng.randrange(n_talkers) if swap else talker
         dry[seat, a:b] += seg[: b - a].astype(np.float32)
@@ -139,7 +150,8 @@ def draw(rng: random.Random, corpus: Any, rooms: Rooms, cfg: MeetingConfig, *, s
         seat_xy[seat, a // SAMPLES_PER_TOKEN : -(-b // SAMPLES_PER_TOKEN)] = meta["xy_m"][positions[seat]][c]
     token_xy = seat_xy[activity.argmax(0), np.arange(activity.shape[1])]  # of whoever is heard, also near an overlap
     present = activity.any(1)
-    return {"dry": dry, "variant": variant, "rir": rir,
+    said = {} if make_reader is None else {"turns": turns_said}
+    return {**said, "dry": dry, "variant": variant, "rir": rir,
             "target_rms": np.float32(10 ** (rng.uniform(*simulate.SESSION_GAIN_DBFS_RANGE) / 20)),
             "channel_gain": np.asarray([10 ** (rng.uniform(-simulate.CHANNEL_GAIN_MISMATCH_DB,
                                                            simulate.CHANNEL_GAIN_MISMATCH_DB) / 20)
