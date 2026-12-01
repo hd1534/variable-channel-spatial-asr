@@ -109,8 +109,11 @@ def train(cfg: StreamConfig, data_root: Path, run_dir: Path, bank_root: Path, al
     banks = [str(build(MeetingBank(seed, n, cfg.rir_engine), bank_root, log=log)) for seed, n in ((11, cfg.n_rooms_train), (12, cfg.n_rooms_val))]
     model = make_model(cfg, device)
     lora = [p for n, p in model.named_parameters() if p.requires_grad and "lora_" in n]
-    new = [p for n, p in model.named_parameters() if p.requires_grad and "lora_" not in n]
-    opt = torch.optim.AdamW([{"params": lora, "base": cfg.lr}, {"params": new, "base": cfg.lr_new}], lr=cfg.lr, weight_decay=cfg.weight_decay)
+    # states start at scale one and shift zero, which decay would pull towards zero; biases and norms are not decayed either
+    still = [p for n, p in model.named_parameters() if p.requires_grad and "lora_" not in n and (p.ndim < 2 or "_states." in n)]
+    new = [p for n, p in model.named_parameters() if p.requires_grad and "lora_" not in n and not (p.ndim < 2 or "_states." in n)]
+    opt = torch.optim.AdamW([{"params": lora, "base": cfg.lr}, {"params": new, "base": cfg.lr_new},
+                             {"params": still, "base": cfg.lr_new, "weight_decay": 0.0}], lr=cfg.lr, weight_decay=cfg.weight_decay)
     step, best, checked, spent, commits = 0, float("inf"), -1, 0.0, [commit()]
     ckpt = run_dir / "ckpt.pt"
     if ckpt.is_file():
@@ -168,7 +171,7 @@ def train(cfg: StreamConfig, data_root: Path, run_dir: Path, bank_root: Path, al
                     sums.setdefault(k, []).append(v)
             for group in opt.param_groups:
                 group["lr"] = group["base"] * lr_at(step, cfg)
-            norm = torch.nn.utils.clip_grad_norm_(lora + new, cfg.grad_clip)
+            norm = torch.nn.utils.clip_grad_norm_(lora + new + still, cfg.grad_clip)
             if bool(torch.isfinite(norm)):
                 opt.step()
             else:
@@ -189,7 +192,7 @@ def train(cfg: StreamConfig, data_root: Path, run_dir: Path, bank_root: Path, al
         check()
     kept = torch.load(run_dir / "best.pt", map_location="cpu", weights_only=False)
     summary = {"run": cfg.name, "fingerprint": cfg.fingerprint(), "trained_steps": step, "best_step": kept["step"], "val": kept["val"],
-               "commits": commits, "trainable": sum(p.numel() for p in lora + new), "observation_mode": "full_audio",
+               "commits": commits, "trainable": sum(p.numel() for p in lora + new + still), "observation_mode": "full_audio",
                "gpu": torch.cuda.get_device_name(0) if device.startswith("cuda") else None, "wall_sec": round(spent + time.time() - started, 1)}
     write_json(summary, run_dir / "summary.json")
     return summary
@@ -241,7 +244,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     cfg = StreamConfig.load(args.config, {k: json.loads(v) for k, _, v in (o.partition("=") for o in args.override)})
     if args.eval_set is not None:
-        model = load(cfg, args.device)
+        model = load(cfg, args.device, verify=False)
         kept = torch.load(args.run_dir / "best.pt", map_location="cpu", weights_only=False)
         if kept["fingerprint"] != cfg.fingerprint():
             raise SystemExit("best.pt belongs to other settings")

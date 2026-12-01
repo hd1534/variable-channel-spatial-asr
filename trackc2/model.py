@@ -52,7 +52,8 @@ class LoRALinear(nn.Module):
     def __init__(self, base: nn.Linear, r: int) -> None:
         super().__init__()
         self.base = base
-        self.lora_a, self.lora_b = nn.Parameter(torch.randn(r, base.in_features) / r**0.5), nn.Parameter(torch.zeros(base.out_features, r))
+        self.lora_a = nn.Parameter(torch.randn(r, base.in_features) / base.in_features**0.5)  # x keeps its size, so steps stay small
+        self.lora_b = nn.Parameter(torch.zeros(base.out_features, r))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.base(x) + F.linear(F.linear(x.float(), self.lora_a), self.lora_b).to(x.dtype)
@@ -231,7 +232,7 @@ def whole_seconds(wave: torch.Tensor) -> tuple[torch.Tensor, int]:
     return F.pad(wave, (0, seconds * SR - wave.shape[-1])), seconds * TOKENS_PER_SEC
 
 
-def load(cfg: StreamConfig, device: str) -> StreamASR:
+def load(cfg: StreamConfig, device: str, verify: bool = True) -> StreamASR:
     """The pinned Qwen3-ASR-1.7B in bf16 with C2's trainable parts in float32."""
     from qwen_asr import Qwen3ASRModel
 
@@ -239,7 +240,7 @@ def load(cfg: StreamConfig, device: str) -> StreamASR:
 
     asr = Qwen3ASRModel.from_pretrained(model_snapshot(QWEN_MODEL, QWEN_REVISION), dtype=torch.bfloat16 if device.startswith("cuda") else torch.float32,
                                         device_map=device, attn_implementation="sdpa")
-    model = StreamASR(asr.model, asr.processor, cfg, verify=True)
+    model = StreamASR(asr.model, asr.processor, cfg, verify=verify)
     for part in (model.encoder_states, model.token_states, model.mix, model.state_head):
         part.to(device=device, dtype=torch.float32)
     for layer in model.tower.layers[model.first_state_layer :]:

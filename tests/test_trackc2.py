@@ -225,6 +225,15 @@ class TestStreamModel(unittest.TestCase):
         self.assertFalse(any((n.startswith("tower.") and "lora_" not in n) or ".embed_tokens" in n for n in got))
         self.assertEqual(set(stats), {"text", "states"})
 
+    def test_encoder_lora_starts_at_zero_and_at_the_size_of_its_input(self) -> None:
+        from trackc2.model import LoRALinear
+
+        torch.manual_seed(0)
+        lora = LoRALinear(torch.nn.Linear(1024, 1024), 8)
+        x = torch.randn(4, 1024)
+        torch.testing.assert_close(lora(x), lora.base(x))
+        self.assertAlmostEqual(float(lora.lora_a.detach().std()), 1 / 32, delta=0.003)
+
     def test_the_state_changes_what_a_row_hears(self) -> None:
         model = tiny(self.c2).eval()
         for p in (model.token_states.shift, model.encoder_states[0].shift):
