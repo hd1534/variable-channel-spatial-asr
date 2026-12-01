@@ -1710,6 +1710,7 @@ tr.group-row td {
 .arch { background: #fff; color: #1b1b1b; }
 .arch figcaption { color: #4b4f57; }
 .arch-scroll { overflow-x: auto; }
+.page-shell:has(#models:not([hidden])) { max-inline-size: 98rem; }
 .arch svg { display: block; inline-size: 100%; block-size: auto; }
 .arch svg text { fill: #1b1b1b; white-space: pre; font-family: var(--font-sans); }
 .arch svg text.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
@@ -1843,6 +1844,22 @@ tr.group-row td {
               <li><strong>누가 · 언제 · 어디서</strong>: 마이크 쌍의 지연 무늬와 좌표로 방향을 직접 배우고 목소리와 합치는 <code>meeting_b</code>. 핵심 질문은 <strong>“마이크 여러 개로 배우면 2개에서도 나아지는가”</strong>이며, 1·2개로만 배운 <code>meeting_b12</code>, 위치를 뺀 <code>meeting_voice</code>와 비교합니다.</li>
               <li><strong>무슨 말을</strong>: 그 결과를 안내로 겹친 말을 나눠(GSS) 동결 Qwen3-ASR로 전사하거나, 화자마다 한 줄로 전사하는 C2·C3를 학습합니다.</li>
             </ul>
+            <p><strong>옮긴 근거</strong>: 같은 20초 세션에서 학습 없이 위치만 쓰는 시스템(<code>M = 4</code>)을 실시간 대신 녹음 전체로 돌리면 주 조건의 <code>Spk Acc</code>가 0.869에서 <strong>0.950</strong>으로 오릅니다. 정지 조건에서는 0.997로 Nemotron(0.991)·MOSS(0.985)보다 높지만, <strong>주 조건에서는 0.950으로 Nemotron(0.983)·MOSS(0.979)에 아직 집니다.</strong> 공식 채점기가 아니라 직접 계산한 값이고, 화자가 2명이라고 알려 주었습니다.</p>
+            <div tabindex="0" role="region" aria-labelledby="cap-stages" class="table-wrap" style="margin-block-start: 1.25rem;">
+              <table style="min-inline-size: 36rem;">
+                <caption id="cap-stages">1단계와 2단계</caption>
+                <thead><tr><th scope="col" style="width: 5rem;">항목</th><th scope="col">1단계</th><th scope="col">2단계</th></tr></thead>
+                <tbody>
+                  <tr><th scope="row">세션</th><td>20초, 2명</td><td>60초, 2~6명</td></tr>
+                  <tr><th scope="row">관측</th><td>실시간(<code>causal</code>). 공개 모델 행은 녹음 전체</td><td>녹음 전체(<code>full_audio</code>)</td></tr>
+                  <tr><th scope="row">겹침</th><td>없음(번갈아 말함)</td><td><code>overlap</code> 세트에서 동시에 두 명까지</td></tr>
+                  <tr><th scope="row">이동</th><td>사본 이동(주 조건)</td><td>움직이지 않음</td></tr>
+                  <tr><th scope="row">모델</th><td>TAC + ECAPA + GRU (<code>proposed_*</code>)</td><td><code>meeting_b</code> 계열, H</td></tr>
+                  <tr><th scope="row">전사</th><td>동결 Qwen3-ASR</td><td>구간 자르기·GSS + 동결 Qwen3-ASR, C2·C3</td></tr>
+                  <tr><th scope="row">상태</th><td>공식 채점 완료(6.1절)</td><td>학습 중, 점수 없음(6.4절)</td></tr>
+                </tbody>
+              </table>
+            </div>
             <p>구조는 <a href="#models" data-goto-tab="models">모델 구조</a> 탭에, 평가는 6.4절에 있습니다. <strong>학습 중이며 점수는 아직 없습니다.</strong></p>
             <p>1단계의 온디바이스 경량 트랙(Track A)과 공개 파운데이션 모델(Track B)은 2.1절에 있습니다.</p>
           </div>
@@ -2755,6 +2772,12 @@ for layer in decoder×4:
               </table>
             </div>
 
+            <ul style="margin-block-start: 1rem;">
+              <li><strong>채널 드롭아웃</strong>: 4b는 드롭 없이 배운 4c보다 <code>M = 2</code>에서 4.5%p(0.837, 0.792), <code>M = 3</code>에서 1.3%p 높고 <code>M = 4</code>에서는 0.9%p 낮습니다. 게이트를 고정하면 <code>M = 2</code>의 차이는 2.3%p입니다. 학습은 설정마다 시드 하나입니다.</li>
+              <li><strong>게이트</strong>: <code>M = 2~4</code>에서 세 모델 모두 학습한 게이트가 고정 가중치(<code>fixed_gate</code>)보다 낮습니다.</li>
+              <li><strong>공개 모델과의 거리</strong>: 실시간 시스템의 최고값은 0.891(4b <code>fixed_gate</code>, <code>M = 3</code>)이고, 녹음 전체를 듣는 Nemotron은 0.983, MOSS는 0.979입니다. 관측 범위와 학습 자료가 다르므로 같은 조건의 비교는 아닙니다.</li>
+            </ul>
+
             <div tabindex="0" role="region" aria-labelledby="cap-static-eval" class="table-wrap" style="margin-block-start: 1.25rem;">
               <table style="min-inline-size: 46rem;">
                 <caption id="cap-static-eval">
@@ -2965,6 +2988,17 @@ for layer in decoder×4:
                   <tr><th scope="row"><code>c2</code></th><td>정답 · 학습한 모델</td><td class="pending">측정 대기</td><td>화자별 전사</td></tr>
                   <tr><th scope="row"><code>c3</code></th><td>정답 · 학습한 모델</td><td class="pending">측정 대기</td><td>C2에서 이어 6,000걸음을 더 배운 시스템. C2와의 차이에는 추가 학습의 몫이 들어 있다</td></tr>
                   <tr><th scope="row">MOSS</th><td>스스로</td><td class="pending">측정 대기</td><td>공개 모델 (마이크 하나)</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div tabindex="0" role="region" aria-labelledby="cap-parts" class="table-wrap" style="margin-block-start: 1.25rem;">
+              <table style="min-inline-size: 40rem;">
+                <caption id="cap-parts">표 6.4d · 학습 전에 확인한 부품<span class="cap-sub">시스템 점수가 아닙니다. 화자 구간을 정답으로 준 합성 시험과 구현 확인입니다.</span></caption>
+                <thead><tr><th scope="col" style="width: 15rem;">부품</th><th scope="col">조건</th><th scope="col">결과</th></tr></thead>
+                <tbody>
+                  <tr><th scope="row">GSS, RT60 0.25초</th><td>세 사람, 정답 활동, 겹친 구간의 SI-SDR</td><td>분리 전 −0.9 dB → 마이크 2개 4.4 dB → 4개 8.3 dB</td></tr>
+                  <tr><th scope="row">GSS, RT60 0.50초</th><td>위와 같음</td><td>분리 전 −1.1 dB → 마이크 2개 2.4 dB → 4개 5.3 dB</td></tr>
+                  <tr><th scope="row">Qwen3-ASR 인코더 (순수 PyTorch)</th><td>실제 1.7B 가중치, 3·12·60초 입력을 라이브러리와 비교</td><td>상대 차이 0.00000</td></tr>
                 </tbody>
               </table>
             </div>
