@@ -16,7 +16,7 @@ OUTSIDE_FINGERPRINT = ("name", "max_steps", "num_workers", "val_every", "ckpt_ev
 class StreamConfig:
     name: str
     synthetic: bool = False
-    train_root: str = "LibriSpeech/train-clean-100"
+    train_roots: tuple[str, ...] = ("LibriSpeech/train-clean-100", "LibriSpeech/train-clean-360")
     val_root: str = "LibriSpeech/dev-clean"
     n_rooms_train: int = 800
     n_rooms_val: int = 64
@@ -59,7 +59,7 @@ class StreamConfig:
     seed: int = 1
 
     def __post_init__(self) -> None:
-        for key in ("n_talkers", "snr_db", "mix_layers", "overlap_sec"):
+        for key in ("train_roots", "n_talkers", "snr_db", "mix_layers", "overlap_sec"):
             setattr(self, key, tuple(getattr(self, key)))
         if any(not 1 <= k <= self.fddt_layers for k in self.mix_layers):
             raise ValueError("mix_layers count the last fddt_layers encoder layers")

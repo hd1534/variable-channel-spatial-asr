@@ -131,6 +131,20 @@ class TestWordScenes(unittest.TestCase):
         self.assertTrue(all("1" in a and len(a) == 240 for r in rows for a in r["active"]))
 
 
+class TestAlignments(unittest.TestCase):
+    def test_every_training_corpus_is_aligned_beside_the_first_file(self) -> None:
+        try:
+            from trackc2 import train as t2
+        except ImportError:
+            self.skipTest("peft is not installed")
+        calls = []
+        files = [Path("/a/train-clean-100.jsonl"), Path("/a/dev-clean.jsonl")]
+        out = t2.ensure_alignments(StreamConfig("c2"), Path("/d"), files, "cuda", run=lambda c, check: calls.append(c))
+        self.assertEqual([str(p) for p in out], ["/a/train-clean-100.jsonl", "/a/dev-clean.jsonl", "/a/train-clean-360.jsonl"])
+        self.assertEqual([c[c.index("--corpus") + 1] for c in calls], ["/d/LibriSpeech/train-clean-100", "/d/LibriSpeech/train-clean-360"])
+        self.assertEqual(t2.ensure_alignments(StreamConfig("x", synthetic=True), Path("/d"), files, "cuda", run=self.fail), files)
+
+
 class TinyTokenizer:
     eos_token, pad_token_id = "~", 0
 

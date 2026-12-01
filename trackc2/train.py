@@ -15,6 +15,7 @@ import argparse
 import dataclasses
 import json
 import random
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -35,16 +36,35 @@ from trackc2.scenes import WordSessions, WordStream, collate, disturb, states, t
 
 
 def corpora(cfg: StreamConfig, data_root: Path, alignments: dict[str, Any]) -> tuple[Any, Any]:
-    from training.corpus import eval_t2_speakers, librispeech_corpus, synthetic_corpus
+    from training.corpus import SpeechCorpus, eval_t2_speakers, librispeech_corpus, synthetic_corpus
 
     if cfg.synthetic:
         train, val = synthetic_corpus(12, 8, "train"), synthetic_corpus(8, 8, "val")
     else:
-        train = librispeech_corpus(data_root / cfg.train_root)
+        by_speaker: dict[str, Any] = {}
+        sex: dict[str, str] = {}
+        for root in cfg.train_roots:
+            part = librispeech_corpus(data_root / root)
+            by_speaker.update(part.by_speaker)
+            sex.update(part.sex)
+        train = SpeechCorpus(by_speaker, sex=sex)
         val = librispeech_corpus(data_root / cfg.val_root, exclude_eval_split=True)
         if set(train.speakers) & set(val.speakers) or (set(train.speakers) | set(val.speakers)) & eval_t2_speakers():
             raise ValueError("training, validation and evaluation must not share speakers")
     return aligned_corpus(train, alignments), aligned_corpus(val, alignments)
+
+
+def ensure_alignments(cfg: StreamConfig, data_root: Path, files: Sequence[Path], device: str, run=subprocess.run) -> list[Path]:  # noqa: ANN001
+    """Word times of every training corpus beside the first file; a corpus without them, or half done, is aligned first."""
+    if cfg.synthetic or not files:
+        return list(files)
+    out = list(files)
+    for root in cfg.train_roots:
+        path = files[0].parent / f"{Path(root).name}.jsonl"
+        run([sys.executable, "-m", "trackc.align", "--corpus", str(data_root / root), "--out", str(path), "--device", device], check=True)
+        if path not in out:
+            out.append(path)
+    return out
 
 
 def rows_of(batch: dict[str, Any], device: str, rng: random.Random | None, disturb_prob: float) -> dict[str, Any]:
@@ -260,7 +280,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.device.startswith("cuda") and torch.cuda.get_device_properties(0).total_memory < 38e9:
         raise SystemExit("Track C2/C3 is trained on an A100 (40 GB) or larger")
     random.seed(cfg.seed)
-    print(json.dumps(train(cfg, args.data_root, args.run_dir, args.bank_root, args.alignments, args.device, args.start_from), indent=1))
+    alignments = ensure_alignments(cfg, args.data_root, args.alignments, args.device)
+    print(json.dumps(train(cfg, args.data_root, args.run_dir, args.bank_root, alignments, args.device, args.start_from), indent=1))
     return 0
 
 
