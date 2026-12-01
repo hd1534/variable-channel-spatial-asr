@@ -196,6 +196,7 @@ def log_mel(wave: torch.Tensor) -> torch.Tensor:
         P = torch.stft(x, N_FFT, HOP, window=torch.hann_window(N_FFT, device=wave.device), center=False,
                        return_complex=True).abs().square()[..., : tokens * FRAMES_PER_TOKEN]
         mel = (mel_bank(P.device) @ P + 1e-8).log()
+        mel = torch.maximum(mel, mel.amax((1, 2), keepdim=True) - LEVEL_RANGE_DB * math.log(10) / 10)  # as in pair_raw
         mel = (mel - mel.mean((1, 2), keepdim=True)) / mel.std((1, 2), keepdim=True).clamp_min(1e-3)
     return mel.transpose(1, 2).reshape(len(wave), tokens, -1)
 
@@ -272,13 +273,14 @@ class MeetingModel(nn.Module):
         super().__init__()
         self.cfg = cfg
         d, p, h, drop = cfg.d_model, cfg.d_pair, cfg.n_heads, cfg.dropout
-        self.pair_in = nn.Sequential(nn.Linear(N_LAGS + 2, p), nn.GELU(), nn.Linear(p, p))
+        self.pair_in = nn.Sequential(nn.Linear(N_LAGS + 2, p), nn.LayerNorm(p), nn.GELU(), nn.Linear(p, p))
         used = [k for k in RAW_KINDS if getattr(cfg, f"use_{k}")]
         self.raw_in = nn.ModuleDict({k: nn.Sequential(nn.Linear(RAW_SIZE[k], p), nn.LayerNorm(p), nn.GELU(), nn.Linear(p, p))
                                      for k in used})
         self.raw_hidden = nn.ParameterDict({k: nn.Parameter(torch.randn(p) * 0.02) for k in used})
         self.srp_in = nn.Sequential(nn.Linear(cfg.n_azimuth, d), nn.LayerNorm(d), nn.GELU(), nn.Linear(d, d))
         self.pair_cls = nn.Parameter(torch.randn(p) * 0.02)
+        self.no_space = nn.Parameter(torch.randn(d) * 0.02)
         self.pair_layers = nn.ModuleList([Block(p, 4, drop) for _ in range(cfg.n_pair_layers)])
         self.pair_out = nn.Sequential(nn.LayerNorm(p), nn.Linear(p, d))
         self.space_layers = nn.ModuleList([Block(d, h, drop, rope=True) for _ in range(cfg.n_space_layers)])
@@ -318,7 +320,7 @@ class MeetingModel(nn.Module):
         """
         B, P, T, _ = gcc.shape
         if not self.cfg.use_space:
-            mask = torch.zeros_like(mask)
+            return self.no_space.expand(B, T, -1)
         active = torch.stack([mask[:, i] & mask[:, j] for i, j in PAIRS], dim=1)  # [B, 12]
         offset = pair_offsets(mic_xy)[:, :, None].expand(B, P, T, 2)
         dtype = self.pair_cls.dtype
@@ -344,7 +346,9 @@ class MeetingModel(nn.Module):
             x = x + self.srp_in(srp.to(dtype)) * some.to(dtype)
         for layer in self.space_layers:
             x = layer(x)
-        return self.space_norm(x)
+        x = self.space_norm(x)
+        # without a pair there is nothing to say: one vector, not the dropout noise of the layers above
+        return torch.where(active.any(1)[:, None, None], x, self.no_space.to(x.dtype))
 
     def voice_tokens(self, voice: torch.Tensor, mel: torch.Tensor, hidden: torch.Tensor | None) -> torch.Tensor:
         T = mel.shape[1]

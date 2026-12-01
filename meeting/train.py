@@ -476,6 +476,7 @@ def train(cfg: MeetingConfig, data_root: Path, run_dir: Path, bank_root: Path, d
     summary = {"run": cfg.name, "fingerprint": cfg.fingerprint(), "trained_steps": step, "best_step": weights["step"],
                "train_speakers": len(train_corpus), "val_speakers": len(val_corpus), "commits": commits,
                "parameters": sum(p.numel() for p in model.parameters()),
+               **({"asr_mix": [round(float(w), 4) for w in model.asr_mix.detach().softmax(0)]} if cfg.asr else {}),
                **final_report(model, cfg, val_corpus, banks[1], encoder, device), "synthetic": cfg.synthetic,
                "gpu": torch.cuda.get_device_name(0) if device == "cuda" else None,
                "gpu_max_mem_gb": round(torch.cuda.max_memory_allocated() / 1e9, 2) if device == "cuda" else None,

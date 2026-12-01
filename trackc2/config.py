@@ -22,17 +22,20 @@ class StreamConfig:
     n_rooms_val: int = 64
     rir_engine: str = "pyroomacoustics"
     seconds: float = 40.0
-    n_talkers: tuple[int, int] = (2, 4)
-    overlap_prob: float = 0.6
+    n_talkers: tuple[int, int] = (2, 6)
+    overlap_prob: float = 0.7
+    overlap_turns: float = 0.8
+    overlap_sec: tuple[float, float] = (0.5, 2.5)
     noise_prob: float = 0.8
     snr_db: tuple[float, float] = (3.0, 25.0)
     disturb_prob: float = 0.5
     """Share of training meetings whose talker states carry a diarizer's mistakes."""
     mix_layers: tuple[int, ...] = ()
-    """C3: decoder layers after which the streams of one meeting attend to each other at the audio tokens."""
+    """C3: after which of the last encoder layers (1 to ``fddt_layers``) the streams of one meeting attend to each other."""
     d_mix: int = 256
     fddt_layers: int = 6
-    """State-dependent scale and shift before the last encoder layers and after the projection."""
+    """State-dependent scale and shift before the last encoder layers and after the projection; those layers also have LoRA."""
+    encoder_lora_r: int = 8
     lora_r: int = 16
     lora_alpha: int = 32
     lora_dropout: float = 0.05
@@ -47,7 +50,7 @@ class StreamConfig:
     max_steps: int = 6000
     warmup_steps: int = 200
     grad_clip: float = 1.0
-    max_new_tokens: int = 300
+    max_new_tokens: int = 400
     val_every: int = 500
     n_val: int = 24
     ckpt_every: int = 100
@@ -56,8 +59,10 @@ class StreamConfig:
     seed: int = 1
 
     def __post_init__(self) -> None:
-        for key in ("n_talkers", "snr_db", "mix_layers"):
+        for key in ("n_talkers", "snr_db", "mix_layers", "overlap_sec"):
             setattr(self, key, tuple(getattr(self, key)))
+        if any(not 1 <= k <= self.fddt_layers for k in self.mix_layers):
+            raise ValueError("mix_layers count the last fddt_layers encoder layers")
 
     @classmethod
     def load(cls, path: str | Path, overrides: dict[str, Any] | None = None) -> "StreamConfig":

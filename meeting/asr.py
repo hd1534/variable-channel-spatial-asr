@@ -17,8 +17,8 @@ from torch import nn
 ASR_MODEL, ASR_REVISION = "Qwen/Qwen3-ASR-1.7B", "7278e1e70fe206f11671096ffdd38061171dd6e5"
 ASR_SHARD = "model-00001-of-00002.safetensors"
 PREFIX = "thinker.audio_tower."
-ASR_LAYERS = (4, 8, 12, 16, 20, 24)
-"""After which encoder layers the state is taken; the mixture of them is learned."""
+ASR_LAYERS = (2, 4, 8, 12, 18, 24)
+"""After which encoder layers the state is taken (denser early, where the voice is expected); the mixture is learned."""
 ASR_DIM = 1024
 MEL, N_FFT, HOP = 128, 400, 160
 SR = 16000

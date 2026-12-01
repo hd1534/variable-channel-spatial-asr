@@ -16,6 +16,8 @@ HOP = 250
 FRAMES_PER_TOKEN = 8
 N_FFT = 512
 MAX_TALKERS = 6
+MODEL_VERSION = 2
+"""Raised whenever the same settings would build another model; runs of an older one are refused."""
 DATA_FIELDS_OUTSIDE_FINGERPRINT = ("name", "max_steps", "num_workers", "val_every", "ckpt_every", "log_every")
 
 
@@ -38,7 +40,7 @@ class MeetingConfig:
     """Longest turn of a training session, drawn per session.  Short turns make talkers come back
     often; where everyone speaks once, the order in time alone answers "who" and nothing
     about voice or position is learned."""
-    overlap_prob: float = 0.2
+    overlap_prob: float = 0.3
     """Share of training sessions in which some turns start before the last one ended."""
     noise_prob: float = 0.8
     snr_db: tuple[float, float] = (3.0, 25.0)
@@ -133,6 +135,7 @@ class MeetingConfig:
         """
         fields = {k: v for k, v in dataclasses.asdict(self).items() if k not in DATA_FIELDS_OUTSIDE_FINGERPRINT
                   and not (k == "asr" and v == "")}  # newer than the first runs, which must keep their fingerprint
+        fields["model_version"] = MODEL_VERSION
         return hashlib.sha256(json.dumps(fields, sort_keys=True).encode()).hexdigest()[:16]
 
 

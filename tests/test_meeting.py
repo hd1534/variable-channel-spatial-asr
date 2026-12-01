@@ -141,6 +141,42 @@ class TestMeeting(unittest.TestCase):
         self.assertEqual(tokens.shape[-1], self.cfg.d_model)
         torch.testing.assert_close(s, t)
 
+    def test_without_a_pair_there_is_no_dropout_noise_in_training(self) -> None:
+        b = self.batch(["1000", "0010", "1111"])
+        model = MeetingModel(self.cfg).train()
+        s = model.position_tokens(b["gcc"], b["mic_xy"], b["mask"], b["raw"])
+        self.assertEqual(float((s[:2] - s[:2, :1]).abs().max()), 0.0)
+        torch.testing.assert_close(s[0], s[1])
+        self.assertGreater(float(s[2].std(0).mean()), 0.01)
+        voice = MeetingModel(MeetingConfig.load(SMOKE, {"use_space": False})).train()
+        s = voice.position_tokens(b["gcc"], b["mic_xy"], b["mask"], b["raw"])
+        self.assertEqual(float((s - s[:1, :1]).abs().max()), 0.0)
+
+    def test_digital_silence_does_not_set_the_log_mel_scale(self) -> None:
+        from meeting.model import log_mel
+
+        rng = np.random.default_rng(0)
+        x = torch.from_numpy(rng.normal(size=(1, 16000 * 4)).astype(np.float32)) * 0.1
+        x[:, 32000:] = 0.0
+        quiet = x.clone()
+        quiet[:, 32000:] = torch.from_numpy(rng.normal(size=(1, 32000)).astype(np.float32)) * 0.1 * 10 ** (-75 / 20)
+        self.assertLess(float((log_mel(x) - log_mel(quiet)).abs().max()), 0.1)
+
+    def test_the_delays_are_as_large_as_the_raw_features_at_the_start(self) -> None:
+        b = self.batch(["1111"])
+        model = MeetingModel(MeetingConfig.load(REPO / "configs" / "meeting" / "meeting_b.json"))
+        offset = torch.zeros(*b["gcc"].shape[:3], 2)
+        rms = lambda x: float(x.detach().square().mean().sqrt())  # noqa: E731
+        delays = rms(model.pair_in(torch.cat([b["gcc"] * 10, offset], -1)))
+        raw = rms(model.raw_in["difference"](b["raw"][..., RAW_SIZE["phase"] : RAW_SIZE["phase"] + RAW_SIZE["difference"]]))
+        self.assertGreater(delays, 0.5 * raw)
+
+    def test_the_voice_control_differs_from_the_main_model_only_where_it_must(self) -> None:
+        import dataclasses
+
+        a, b = (dataclasses.asdict(MeetingConfig.load(REPO / "configs" / "meeting" / f"{n}.json")) for n in ("meeting_b", "meeting_voice"))
+        self.assertEqual({k for k in a if a[k] != b[k]}, {"name", "use_space", "twin_prob", "voice_span_mask", "voice_full_mask_prob"})
+
     def test_any_length_runs_and_the_model_is_finite_in_every_subset(self) -> None:
         for masks in (["1000", "1111"], ["0110", "1110"]):
             b = self.batch(masks, seconds=9.0)

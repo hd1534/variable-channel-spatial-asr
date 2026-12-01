@@ -6,9 +6,10 @@ Runs in the Qwen venv (``qwen-asr==0.0.6``, ``peft``; :mod:`setup_asr_env` profi
   *state* at every audio token (silence, only this talker, only others, both), which scales and shifts the last
   encoder layers' inputs and the audio tokens (frame-level diarization-dependent transformation, after DiCoW).
   The first encoder layers run once per meeting.
-* C3: after a few decoder layers, the rows of one meeting attend to each other at the audio tokens, where all rows
-  stand at the same instant, so that overlapped sound can be shared out.  Zero at the start: C3 begins as C2.
-* LoRA on the text decoder, whose target is the words that talker says.  A small head tells the true states from the
+* C3: after a few of those last encoder layers, the rows of one meeting attend to each other, token by token, where
+  all rows stand at the same instant, so that overlapped sound can be shared out.  The encoder hears the whole
+  recording in both directions (the decoder only the past).  Zero at the start: C3 begins as C2.
+* LoRA on those last encoder layers (attention) and on the text decoder, whose target is the words that talker says.  A small head tells the true states from the
   decoder's last hidden state, so wrong ones can be noticed.
 * States come from the reference plus a diarizer's mistakes in training, and from a ``meeting`` run at inference; so
   this can be trained before that run has finished.
@@ -45,6 +46,18 @@ class StateTransform(nn.Module):
         return x * self.scale[state].to(x.dtype) + self.shift[state].to(x.dtype)
 
 
+class LoRALinear(nn.Module):
+    """A frozen linear layer plus a low-rank change, zero at the start."""
+
+    def __init__(self, base: nn.Linear, r: int) -> None:
+        super().__init__()
+        self.base = base
+        self.lora_a, self.lora_b = nn.Parameter(torch.randn(r, base.in_features) / r**0.5), nn.Parameter(torch.zeros(base.out_features, r))
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        return self.base(x) + F.linear(F.linear(x.float(), self.lora_a), self.lora_b).to(x.dtype)
+
+
 class StreamMix(nn.Module):
     """Rows of one meeting attend to each other at each audio token; adds nothing at the start."""
 
@@ -71,7 +84,7 @@ class StreamMix(nn.Module):
 class StreamASR(nn.Module):
     """Wraps a loaded ``Qwen3ASRForConditionalGeneration`` (``outer``) and its processor."""
 
-    def __init__(self, outer: Any, processor: Any, cfg: StreamConfig) -> None:
+    def __init__(self, outer: Any, processor: Any, cfg: StreamConfig, verify: bool = False) -> None:
         super().__init__()
         from peft import LoraConfig, get_peft_model
 
@@ -79,8 +92,10 @@ class StreamASR(nn.Module):
         a = self.thinker.config.audio_config
         tower = AudioTower(a.d_model, a.encoder_attention_heads, a.encoder_ffn_dim, a.encoder_layers, a.downsample_hidden_size, a.output_dim)
         tower.load_state_dict(self.thinker.audio_tower.state_dict())
-        self.thinker.audio_tower = None
         self.tower = tower.to(next(outer.parameters()).device, next(outer.parameters()).dtype).eval()
+        if verify:
+            check_encoder(self.tower, self.thinker.audio_tower)
+        self.thinker.audio_tower = None
         for p in self.parameters():
             p.requires_grad_(False)
         self.thinker.model = get_peft_model(self.thinker.model, LoraConfig(
@@ -90,29 +105,14 @@ class StreamASR(nn.Module):
         self.first_state_layer = a.encoder_layers - n
         self.encoder_states = nn.ModuleList([StateTransform(a.d_model) for _ in range(n)])
         self.token_states = StateTransform(a.output_dim)
-        self.mix = nn.ModuleDict({str(k): StreamMix(width, cfg.d_mix) for k in cfg.mix_layers})
+        self.mix = nn.ModuleDict({str(k): StreamMix(a.d_model, cfg.d_mix) for k in cfg.mix_layers if k <= n})
+        for layer in self.tower.layers[self.first_state_layer :]:
+            layer.self_attn.q_proj = LoRALinear(layer.self_attn.q_proj, cfg.encoder_lora_r)
+            layer.self_attn.v_proj = LoRALinear(layer.self_attn.v_proj, cfg.encoder_lora_r)
         self.state_head = nn.Linear(width, N_STATES)
         self.audio_token_id = int(self.thinker.config.audio_token_id)
         self._audio: torch.Tensor | None = None
-        self._streams: tuple[torch.Tensor, int, int] | None = None  # owner of each row, first audio position, count
         self.thinker.get_audio_features = lambda *a, **k: self._audio
-        layers = self.thinker.model.base_model.model.layers
-        for k in cfg.mix_layers:
-            layers[k - 1].register_forward_hook(self._mix_hook(str(k)))
-
-    def _mix_hook(self, name: str):  # noqa: ANN202
-        def hook(module: nn.Module, args: Any, output: Any) -> Any:
-            hidden = output[0] if isinstance(output, tuple) else output
-            if self._streams is None:
-                return output
-            owner, first, count = self._streams
-            if hidden.shape[1] < first + count:
-                return output  # one word at a time: the audio is already in the cache
-            mixed = self.mix[name](hidden[:, first : first + count], owner)
-            hidden = torch.cat([hidden[:, :first], mixed, hidden[:, first + count :]], dim=1)
-            return (hidden, *output[1:]) if isinstance(output, tuple) else hidden
-
-        return hook
 
     # -- state that training owns
     def trainable_state(self) -> dict[str, torch.Tensor]:
@@ -137,8 +137,13 @@ class StreamASR(nn.Module):
             for layer in self.tower.layers[: self.first_state_layer]:
                 x = layer(x)
         x = x[owner]
-        for t, layer in zip(self.encoder_states, self.tower.layers[self.first_state_layer :]):
-            step = lambda x, t=t, layer=layer: layer(t(x, state))  # noqa: E731
+        for k, (t, layer) in enumerate(zip(self.encoder_states, self.tower.layers[self.first_state_layer :]), 1):
+            mix = self.mix[str(k)] if str(k) in self.mix else None
+
+            def step(x: torch.Tensor, t: nn.Module = t, layer: nn.Module = layer, mix: nn.Module | None = mix) -> torch.Tensor:
+                x = layer(t(x, state))
+                return x if mix is None else mix(x, owner)
+
             x = checkpoint(step, x, use_reentrant=False) if self.training and torch.is_grad_enabled() else step(x)
         return self.token_states(self.tower.project(x), state)
 
@@ -163,14 +168,13 @@ class StreamASR(nn.Module):
         first = int(positions[0].float().argmax())
         if not bool(positions[:, first : first + count].all()) or int(positions.sum()) != count * len(ids):
             raise ValueError("every row needs its audio placeholders at the same place")
-        self._streams = (owner, first, count)
         return self.audio_tokens(wave, owner, state)
 
     # -- training
     def loss(self, wave: torch.Tensor, owner: torch.Tensor, state: torch.Tensor, true_state: torch.Tensor,
              words: Sequence[str]) -> tuple[torch.Tensor, dict[str, float]]:
         b = self.encode(len(owner), state.shape[1], words, wave.device)
-        audio = self._prepare(wave, owner, state, b["input_ids"])  # stays set: checkpointed layers run again in backward()
+        audio = self._prepare(wave, owner, state, b["input_ids"])
         embeds = self.thinker.get_input_embeddings()(b["input_ids"])
         place = b["input_ids"] == self.audio_token_id
         embeds = embeds.masked_scatter(place[..., None].expand_as(embeds), audio.to(embeds.dtype))
@@ -199,9 +203,26 @@ class StreamASR(nn.Module):
                 feature_attention_mask=torch.ones(len(owner), n_mel, dtype=torch.long, device=wave.device),
                 max_new_tokens=self.cfg.max_new_tokens, do_sample=False, eos_token_id=list(EOS))
         finally:
-            self._audio = self._streams = None
+            self._audio = None
         new = out[:, b["input_ids"].shape[1] :]
         return [t.strip() for t in self.processor.batch_decode(new, skip_special_tokens=True, clean_up_tokenization_spaces=False)]
+
+
+@torch.no_grad()
+def check_encoder(ours: AudioTower, library: nn.Module, seconds: Sequence[int] = (3, 12, 60)) -> None:
+    """Refuse to start unless our encoder gives what the library's gives, also for long recordings."""
+    weight = ours.conv_out.weight
+    for s in seconds:
+        mel = whisper_log_mel(torch.randn(1, s * SR, device=weight.device) * 0.1).to(weight.dtype)
+        x = ours.embed(mel)
+        for layer in ours.layers:
+            x = layer(x)
+        mine = ours.project(x)[0].float()
+        theirs = library(mel[0], feature_lens=torch.tensor([mel.shape[-1]], device=weight.device)).last_hidden_state.float()
+        gap = float((mine - theirs).square().mean().sqrt() / theirs.square().mean().sqrt())
+        print(f"[trackc2] encoder against the library, {s} s: relative difference {gap:.5f}", flush=True)
+        if gap > 0.05:
+            raise RuntimeError(f"the encoder differs from the library's at {s} s ({gap:.3f})")
 
 
 def whole_seconds(wave: torch.Tensor) -> tuple[torch.Tensor, int]:
@@ -218,8 +239,11 @@ def load(cfg: StreamConfig, device: str) -> StreamASR:
 
     asr = Qwen3ASRModel.from_pretrained(model_snapshot(QWEN_MODEL, QWEN_REVISION), dtype=torch.bfloat16 if device.startswith("cuda") else torch.float32,
                                         device_map=device, attn_implementation="sdpa")
-    model = StreamASR(asr.model, asr.processor, cfg)
+    model = StreamASR(asr.model, asr.processor, cfg, verify=True)
     for part in (model.encoder_states, model.token_states, model.mix, model.state_head):
         part.to(device=device, dtype=torch.float32)
+    for layer in model.tower.layers[model.first_state_layer :]:
+        for lora in (layer.self_attn.q_proj, layer.self_attn.v_proj):
+            lora.lora_a.data, lora.lora_b.data = lora.lora_a.data.to(device), lora.lora_b.data.to(device)
     model.thinker.model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     return model

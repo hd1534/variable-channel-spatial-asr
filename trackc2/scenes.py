@@ -31,7 +31,8 @@ def draw_words(rng: random.Random, corpus: Any, rooms: Rooms, cfg: StreamConfig,
     """One meeting in which every talker says something, with ``words`` per talker."""
     for _ in range(attempts):
         item = draw(rng, corpus, rooms, scene_config(cfg), seconds=cfg.seconds, n_talkers=n_talkers, twin=False, noisy=noisy,
-                    snr_db=snr_db, move=False, overlap=overlap, turn_max=rng.uniform(2.0, 6.0), gain_jitter_db=2.0, make_reader=reader)
+                    snr_db=snr_db, move=False, overlap=overlap, turn_max=rng.uniform(2.0, 6.0), gain_jitter_db=2.0, make_reader=reader,
+                    overlap_sec=cfg.overlap_sec, overlap_turns=cfg.overlap_turns)
         turns = item.pop("turns")
         words = [" ".join(normalise(w) for k, _, _, w in sorted(turns, key=lambda t: t[1]) if k == j and w.strip()) for j in range(n_talkers)]
         if all(words) and item["present"][:n_talkers].all():

@@ -24,7 +24,9 @@ from meeting.config import MAX_TALKERS, SAMPLES_PER_TOKEN, MeetingConfig
 SR = spec.SAMPLE_RATE_HZ
 TURN_SEC = (1.0, 6.0)
 GAP_SEC = (0.2, 0.9)
-OVERLAP_SEC = (0.2, 1.2)
+OVERLAP_SEC = (0.3, 2.0)
+OVERLAP_TURNS = 0.5
+"""Share of turns in an overlapping meeting that start before the last one ended (never more than two at once)."""
 SPEAKER_GAIN_DB = 3.0
 SWAP_TURN_SEC = 2.0
 """Short turns in seat-swapping sessions: a talker heard once has one seat and one voice, and tells nothing."""
@@ -56,7 +58,8 @@ def sample_mask(rng: random.Random, weights: tuple[float, ...]) -> np.ndarray:
 
 def draw(rng: random.Random, corpus: Any, rooms: Rooms, cfg: MeetingConfig, *, seconds: float, n_talkers: int,
          twin: bool, noisy: bool, snr_db: float, move: bool, overlap: bool, same_sex: bool = False, turn_max: float = TURN_SEC[1],
-         same_place: bool = False, swap: bool = False, gain_jitter_db: float = 0.0, make_reader: Any = None) -> dict[str, Any]:
+         same_place: bool = False, swap: bool = False, gain_jitter_db: float = 0.0, make_reader: Any = None,
+         overlap_sec: tuple[float, float] = OVERLAP_SEC, overlap_turns: float = OVERLAP_TURNS) -> dict[str, Any]:
     """One meeting as :func:`training.render.render_batch` input plus its labels.
 
     ``same_place`` puts the second talker on the first one's seat (the opposite of a twin: only the
@@ -91,6 +94,7 @@ def draw(rng: random.Random, corpus: Any, rooms: Rooms, cfg: MeetingConfig, *, s
     readers = [(make_reader or _TalkerReader)(rng, corpus, u) for u in utts]
     turns_said: list[tuple[int, int, int, str]] = []
     free_at = [0.0] * n_talkers
+    ends: list[float] = []
     gains = [10 ** (rng.uniform(-SPEAKER_GAIN_DB, SPEAKER_GAIN_DB) / 20) for _ in range(n_talkers)]
     if twin and same_place:  # nothing may tell these two apart, loudness included
         gains[1] = gains[0]
@@ -101,7 +105,7 @@ def draw(rng: random.Random, corpus: Any, rooms: Rooms, cfg: MeetingConfig, *, s
     order = rng.sample(range(n_talkers), n_talkers)
     spoken = [0] * n_talkers
     placed: list[tuple[int, int, int, int]] = []  # seat, copy, first and last sample
-    t, last, i = rng.uniform(0.2, 1.0), -1, 0
+    t, i = rng.uniform(0.2, 1.0), 0
     budget = (seconds - 0.5 - t) / n_talkers - GAP_SEC[1]
     while True:
         # later turns favour whoever has spoken least, so that few talkers are heard only once
@@ -131,11 +135,13 @@ def draw(rng: random.Random, corpus: Any, rooms: Rooms, cfg: MeetingConfig, *, s
         placed.append((seat, copy, a, b))
         spoken[talker] += 1
         end = b / SR
-        if overlap and i + 1 >= n_talkers and rng.random() < 0.4 and talker != last:
-            t = max(end - rng.uniform(*OVERLAP_SEC), a / SR + 0.5)
+        before = max(ends, default=0.0)
+        ends.append(end)
+        if overlap and rng.random() < overlap_turns:
+            t = max(end - rng.uniform(*overlap_sec), a / SR + 0.5, before)
         else:
-            t = end + rng.uniform(*GAP_SEC)
-        last, i = talker, i + 1
+            t = max(ends) + rng.uniform(*GAP_SEC)
+        i += 1
     meta = rooms.meta[room]
     rir = np.zeros((MAX_TALKERS, *rooms.rirs(room, positions).shape[1:]), dtype=np.float16)
     rir[:n_talkers] = rooms.rirs(room, positions)
