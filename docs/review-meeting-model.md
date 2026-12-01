@@ -184,4 +184,4 @@ python3 -m unittest tests.test_meeting tests.test_make_eval_hard
 python3 -m meeting.train --config configs/meeting/smoke.json --run-dir runs/meeting-smoke --bank-root runs/rirbanks --device cpu
 ```
 
-Colab: `notebooks/meeting.ipynb`(`CONFIG="smoke_real"`부터). Colab은 푸시된 코드를 받는다.
+Colab: `notebooks/meeting.ipynb`(`CONFIG="meeting_smoke"`부터). Colab은 푸시된 코드를 받는다.

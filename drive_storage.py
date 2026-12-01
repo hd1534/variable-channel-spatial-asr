@@ -50,7 +50,7 @@ PUBLIC_WEIGHT_DIRS: tuple[str, ...] = ("models/asr", "models/huggingface")
 MOSS, ...).  The Hub serves the same files far faster than a Drive round trip, so a workspace never backs
 them up; entries an older backup already holds are carried forward unchanged, never re-read or deleted."""
 # Result folders are merged as a unit so a run's checkpoints, summary and scores always come from one history.
-GROUP_DEPTH: tuple[tuple[str, int], ...] = (("mono_baselines/runtimes/", 3), ("models/", 3))
+GROUP_DEPTH: tuple[tuple[str, int], ...] = (("mono_baselines/runtimes/", 3), ("models/", 3), ("hard/", 3))
 # A transcript cache folder (<ASR_CACHE_NAME>/<backend>.jsonl, <backend>.inputs.json, qwen-runtime.json) is one unit.
 CACHE_NAME: re.Pattern[str] = re.compile(r"[^/]+(?:\.jsonl|\.inputs\.json|-runtime\.json)\Z")
 FREE_SPACE_MARGIN: int = 512 * 1024 * 1024

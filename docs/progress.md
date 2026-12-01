@@ -59,7 +59,7 @@
 1. LibriSpeech `test-clean`으로 실제 `eval-hard` 세트 만들기(이 맥에 없음)
 2. MOSS·Nemotron·VibeVoice를 `eval-hard`에서 돌리기(Colab)
 3. `track_a_spatial` 남은 4,000걸음(체크포인트 16,000), Track A 본 평가
-4. 새 모델 학습(Colab A100·H100, `smoke_real`부터)
+4. 새 모델 학습(Colab A100·H100, `meeting_smoke`부터)
 5. `docs/index.html`과 제출 HTML 갱신(실시간 기준으로 남아 있음), README의 오래된 상태 문구 정리
 6. 선행 연구에서 옮길 것([related-work.md](related-work.md) §4)
 7. 제출에서 causal을 빼도 되는지 과제 기준 확인
