@@ -37,11 +37,38 @@ def draw_words(rng: random.Random, corpus: Any, rooms: Rooms, cfg: StreamConfig,
         words = [" ".join(normalise(w) for k, _, _, w in sorted(turns, key=lambda t: t[1]) if k == j and w.strip()) for j in range(n_talkers)]
         if all(words) and item["present"][:n_talkers].all():
             item["words"] = words
-            mask = np.zeros(spec.N_CHANNELS_MAX, dtype=bool)
-            mask[rng.randrange(spec.N_CHANNELS_MAX)] = True  # the transcriber reads one microphone
-            item["mask"] = mask
+            item["mask"] = draw_mask(rng, cfg.m_weights)
             return item
     raise RuntimeError("could not draw a meeting in which everyone speaks")
+
+
+def draw_mask(rng: random.Random, weights: tuple[float, ...]) -> np.ndarray:
+    """Which microphones are given; with C2's weights (one microphone) drawn exactly as C2 drew them.
+
+    >>> int(draw_mask(random.Random(0), (1.0, 0.0, 0.0, 0.0)).sum()), int(draw_mask(random.Random(0), (0.0, 0.0, 0.0, 1.0)).sum())
+    (1, 4)
+    """
+    mask = np.zeros(spec.N_CHANNELS_MAX, dtype=bool)
+    if tuple(weights) == (1.0, 0.0, 0.0, 0.0):
+        mask[rng.randrange(spec.N_CHANNELS_MAX)] = True
+    else:
+        m = rng.choices(range(1, spec.N_CHANNELS_MAX + 1), weights=weights)[0]
+        mask[rng.sample(range(spec.N_CHANNELS_MAX), m)] = True
+    return mask
+
+
+def with_microphones(mask: np.ndarray, m: int, rng: random.Random) -> np.ndarray:
+    """``m`` microphones that include the first one of ``mask`` (so one microphone is the one C2 was validated on).
+
+    >>> with_microphones(np.array([False, False, True, False]), 2, random.Random(0)).nonzero()[0].tolist()
+    [1, 2]
+    """
+    first = int(np.flatnonzero(mask)[0])
+    rest = rng.sample([c for c in range(spec.N_CHANNELS_MAX) if c != first], m - 1)
+    out = np.zeros_like(mask)
+    out[[first, *rest]] = True
+    return out
+
 
 
 class WordStream(IterableDataset):
@@ -126,4 +153,4 @@ def to_audio_tokens(state: torch.Tensor, n_tokens: int, step_sec: float = STATE_
     return state[:, (centre / step_sec).long().clamp(max=state.shape[1] - 1)]
 
 
-__all__ = ["WordStream", "WordSessions", "collate", "states", "disturb", "to_audio_tokens", "MAX_TALKERS"]
+__all__ = ["WordStream", "WordSessions", "collate", "draw_mask", "with_microphones", "states", "disturb", "to_audio_tokens", "MAX_TALKERS"]

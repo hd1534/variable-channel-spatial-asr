@@ -1,0 +1,1 @@
+{"name": "c4_smoke", "space_layers": [1, 4], "enroll_layers": [1, 4], "m_weights": [0.25, 0.3, 0.15, 0.3], "val_ms": [1, 4], "max_steps": 20, "warmup_steps": 5, "val_every": 20, "ckpt_every": 10, "log_every": 5, "n_val": 4, "n_rooms_train": 40, "n_rooms_val": 20, "train_roots": ["LibriSpeech/train-clean-100"]}

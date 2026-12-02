@@ -183,7 +183,41 @@ def tiny(cfg: StreamConfig, device: str = "cpu"):  # noqa: ANN201
     text = Qwen3ASRTextConfig(vocab_size=160, hidden_size=24, intermediate_size=48, num_hidden_layers=2, num_attention_heads=2,
                               num_key_value_heads=1, head_dim=12, rope_scaling={"mrope_section": [2, 2, 2], "rope_type": "default", "interleaved": True})
     thinker = Qwen3ASRThinkerConfig(audio_config=audio.to_dict(), text_config=text.to_dict(), audio_token_id=150, audio_start_token_id=151)
-    return StreamASR(Qwen3ASRForConditionalGeneration(Qwen3ASRConfig(thinker_config=thinker.to_dict())), TinyProcessor(), cfg)
+    model = StreamASR(Qwen3ASRForConditionalGeneration(Qwen3ASRConfig(thinker_config=thinker.to_dict())), TinyProcessor(), cfg)
+    if cfg.space_layers:
+        model.attach_pairs(tiny_pairs(cfg.d_pair))
+    return model
+
+
+def tiny_pairs(d_pair: int = 8):  # noqa: ANN201
+    from meeting.config import MeetingConfig
+    from meeting.model import MeetingModel
+    from trackc2.space import PairEncoder
+
+    torch.manual_seed(1)
+    return PairEncoder(MeetingModel(MeetingConfig("t", d_pair=d_pair, n_pair_layers=1, d_model=16, n_heads=2)))
+
+
+def scene(seconds: int = 3, mics: int = 4, seed: int = 0):  # noqa: ANN201
+    """Four microphones, three talkers at whole-sample delays who never speak alone, and a little noise."""
+    g = torch.Generator().manual_seed(seed)
+    T = seconds * 8
+    S = T * 2000
+    delays = [[0, 3, 6, 3], [5, 0, 1, 6], [2, 2, 0, 7]]
+    act = torch.zeros(3, T, dtype=torch.bool)
+    third = T // 3
+    act[0, : 2 * third] = act[1, :third] = act[2, third:] = True
+    act[1, 2 * third :] = True
+    audio = torch.randn(4, S, generator=g) * 0.01
+    for k, d in enumerate(delays):
+        s = torch.randn(S + 20, generator=g)
+        s[:S] *= act[k].repeat_interleave(2000).float()
+        for m in range(4):
+            audio[m] += s[10 - d[m] : 10 - d[m] + S]
+    mask = torch.zeros(4, dtype=torch.bool)
+    mask[:mics] = True
+    mic_xy = torch.tensor([[0.1, 0.0], [0.0, 0.1], [-0.1, 0.0], [0.0, -0.1]])
+    return {"audio": audio * mask[:, None], "act": act, "delays": delays, "mask": mask, "mic_xy": mic_xy}
 
 
 def rows(seed: int = 0):  # noqa: ANN201
@@ -191,6 +225,87 @@ def rows(seed: int = 0):  # noqa: ANN201
     return {"wave": torch.randn(2, 16000 * 3, generator=g) * 0.1, "owner": torch.tensor([0, 0, 1, 1, 1]),
             "state": torch.randint(0, 4, (5, 39), generator=g), "true_state": torch.randint(0, 4, (5, 39), generator=g),
             "words": ["ab c", "d", "efgh", "i j", "k"]}
+
+
+class TestSpace(unittest.TestCase):
+    """C4's spatial parts, without Qwen."""
+
+    def test_each_talkers_delays_come_out_although_nobody_speaks_alone(self) -> None:
+        from meeting.model import LAG_STEP, MAX_LAG, PAIRS
+        from trackc2.space import signature_features, solvable, talker_covariances
+
+        sc4 = scene(6)
+        self.assertTrue(solvable(sc4["act"]).all())
+        gcc, _ = signature_features(talker_covariances(sc4["audio"], sc4["act"]))
+        for k, d in enumerate(sc4["delays"]):
+            for p, (i, j) in enumerate(PAIRS):
+                self.assertEqual(float(gcc[p, k].argmax()) * LAG_STEP - MAX_LAG, d[i] - d[j], (k, i, j))
+
+    def test_two_talkers_who_always_speak_together_are_not_solved(self) -> None:
+        from trackc2.space import solvable
+
+        a = torch.zeros(3, 40, dtype=torch.bool)
+        a[0, :20] = a[1, :20] = True
+        a[2, 10:30] = True
+        self.assertEqual(solvable(a).tolist(), [False, False, True])
+
+    def test_the_reference_avoids_a_broken_microphone(self) -> None:
+        from trackc2.space import choose_reference, fault
+
+        sc4 = scene(3)
+        given = torch.ones(1, 4, dtype=torch.bool)
+        speech = sc4["audio"] * 0.3
+        for kind in ("noise", "clip"):
+            bad = fault(speech, 0, kind)
+            self.assertNotEqual(int(choose_reference(bad[None], given)[0]), 0, kind)
+        self.assertEqual(int(choose_reference(fault(speech, 0, "noise")[None], torch.tensor([[True, False, False, False]]))[0]), 0)
+
+    def test_pairs_say_nothing_with_one_microphone_and_do_not_care_about_microphone_order(self) -> None:
+        from trackc2.model import SpaceMix
+        from trackc2.space import spatial_inputs
+
+        pairs = tiny_pairs()
+        mix = SpaceMix(16, 8, 12, heads=2).eval()
+        torch.nn.init.normal_(mix.up.weight, std=0.5)
+        x = torch.randn(3, 39, 16)
+        owner = torch.zeros(3, dtype=torch.long)
+
+        def heard(sc4, order):  # noqa: ANN001, ANN202
+            sp = spatial_inputs(pairs, sc4["audio"][order][None], sc4["mic_xy"][order][None], sc4["mask"][order][None], [sc4["act"]], 39)
+            return mix(x, owner, sp)
+
+        one = scene(3, mics=1)
+        torch.testing.assert_close(heard(one, [0, 1, 2, 3]), x)
+        four = scene(3)
+        a, b = heard(four, [0, 1, 2, 3]), heard(four, [2, 0, 3, 1])
+        self.assertGreater(float((a - x).abs().max()), 1e-3)
+        torch.testing.assert_close(a, b, atol=1e-4, rtol=1e-4)
+
+    def test_enrollment_reads_only_where_its_talker_speaks_and_only_its_meeting(self) -> None:
+        from trackc2.model import VoiceEnroll
+
+        torch.manual_seed(0)
+        e = VoiceEnroll(16, 12, heads=2).eval()
+        torch.nn.init.normal_(e.up.weight, std=0.5)
+        x, shared = torch.randn(3, 20, 16), torch.randn(2, 20, 16)
+        owner = torch.tensor([0, 0, 1])
+        state = torch.zeros(3, 20, dtype=torch.long)
+        state[0, :5], state[1, 5:10] = 1, 3  # row 2 never speaks
+        out = e(x, shared, owner, state)
+        torch.testing.assert_close(out[2], x[2])
+        other = shared.clone()
+        other[0, 10:] += torch.randn(10, 16)  # where nobody of meeting 0 speaks
+        other[1] += torch.randn(20, 16)
+        torch.testing.assert_close(e(x, other, owner, state)[:2], out[:2])
+        other[0, 7] += torch.randn(16)  # where row 1 speaks (overlapped)
+        moved = e(x, other, owner, state)
+        self.assertGreater(float((moved[1] - out[1]).abs().max()), 1e-4)
+        torch.testing.assert_close(moved[0], out[0])
+
+    def test_c2_and_c3_keep_their_fingerprints(self) -> None:
+        self.assertEqual(StreamConfig.load(REPO / "configs/trackc2/c2.json").fingerprint(), "b54042e48fa45a46")
+        self.assertEqual(StreamConfig.load(REPO / "configs/trackc2/c3.json").fingerprint(), "9416c31a2ec6a94b")
+        self.assertEqual(sc.draw_mask(random.Random(3), (1.0, 0.0, 0.0, 0.0)).nonzero()[0].tolist(), [random.Random(3).randrange(4)])
 
 
 @unittest.skipUnless(HAS_QWEN, "qwen-asr and peft (the Qwen venv) not installed")
@@ -303,6 +418,35 @@ class TestStreamModel(unittest.TestCase):
         alone = model.transcribe(b["wave"][1:], torch.zeros(1, dtype=torch.long), b["state"][2:3])
         self.assertEqual(together[2], alone[0])
 
+    def c4(self, **k):  # noqa: ANN001, ANN003, ANN201
+        return StreamConfig("c4", **{**SMALL, "space_layers": (1,), "enroll_layers": (1,), "d_pair": 8, "d_space": 12,
+                                     "m_weights": (0.25, 0.25, 0.25, 0.25), "val_ms": (1, 4), **k})
+
+    def space_rows(self):  # noqa: ANN201
+        sc4 = scene(3)
+        b = rows()
+        b["space"] = {"audio": torch.stack([sc4["audio"], sc4["audio"]]), "mic_xy": torch.stack([sc4["mic_xy"]] * 2),
+                      "mask": torch.stack([sc4["mask"], sc4["mask"]]), "told": [sc4["act"][:2], sc4["act"]]}
+        return b
+
+    def test_c4_starts_as_c2_and_its_checkpoint_holds_what_it_froze(self) -> None:
+        b = self.space_rows()
+        c2, c4 = tiny(self.c2).eval(), tiny(self.c4()).eval()
+        c4.load_trainable(c2.trainable_state(), allow_new_mix=True)
+        self.assertAlmostEqual(float(c2.loss(**{k: v for k, v in b.items() if k != "space"})[0].detach()), float(c4.loss(**b)[0].detach()), places=5)
+        frozen = tiny(self.c4(freeze_base=True))
+        self.assertTrue(all(n.startswith(("space.", "enroll.")) for n, p in frozen.named_parameters() if p.requires_grad))
+        self.assertTrue(set(c2.trainable_state()) <= set(frozen.trainable_state()))
+
+    def test_c4_training_reaches_both_new_parts(self) -> None:
+        model = tiny(self.c4()).train()
+        for part in (model.space["1"], model.enroll["1"]):
+            torch.nn.init.normal_(part.up.weight, std=0.1)
+        model.loss(**self.space_rows())[0].backward()
+        got = {n for n, p in model.named_parameters() if p.grad is not None and float(p.grad.abs().sum()) > 0}
+        for part in ("space.1.kv", "space.1.q", "enroll.1.kv", "enroll.1.q", "lora_"):
+            self.assertTrue(any(part in n for n in got), part)
+
     def test_train_resume_c3_and_score_a_hard_set(self) -> None:
         from trackc2 import train as t2
 
@@ -328,6 +472,15 @@ class TestStreamModel(unittest.TestCase):
             meeting_asr.write_activity(sets["overlap-clean"], root / "act.jsonl", None, "cpu", 1, masks=["1000", "1111"])
             report = t2.evaluate_set(tiny(self.c2), sets["overlap-clean"], root / "act.jsonl", "cpu", log=lambda *a, **k: None)
             self.assertEqual(set(report["summary"]["by_mask"]), {"1000", "1111"})
+            c4cfg = self.c4()
+            c4 = run(c4cfg, "c4", start_from=root / "c2" / "best.pt")
+            self.assertTrue({"m1_disturbed", "m4_disturbed", "m4_reference_overlap"} <= set(c4["val"]))
+            model = tiny(c4cfg)
+            model.load_trainable(torch.load(root / "c4" / "best.pt", weights_only=False)["model"])
+            model.without = {"space"}
+            report = t2.evaluate_set(model, sets["overlap-clean"], root / "act.jsonl", "cpu", log=lambda *a, **k: None, ref="first", broken="clip")
+            self.assertEqual((report["fault"], report["ref"], report["without"]), ("clip", "first", ["space"]))
+            self.assertTrue(all(c["heard"] == 0 for c in report["cases"]))
             self.assertGreater(report["summary"]["all"]["cpwer"], 0)
 
 

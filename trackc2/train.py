@@ -5,6 +5,9 @@
         --alignments ALIGN/train-clean-100.jsonl ALIGN/dev-clean.jsonl
     python3 -m trackc2.train ... --config configs/trackc2/c3.json --run-dir RUNS/c3 --start-from RUNS/c2/best.pt
     python3 -m trackc2.train ... --eval-set DATA/eval-hard-overlap-noisy --activity ACT.jsonl --out SCORE.json
+    python3 -m trackc2.train --config configs/trackc2/c4.json --override 'pair_from="RUNS/meeting_h/best.pt"' ... --start-from RUNS/c2/best.pt
+    python3 -m trackc2.train ... --eval-set ... --without space          # C4 with the pairs switched off
+    python3 -m trackc2.train ... --eval-set ... --fault noise --ref first  # a bad microphone 0, read anyway
 
 ``--activity`` is who spoke when, written by ``meeting_asr.py activity`` from a ``meeting`` run (or the reference).
 """
@@ -32,7 +35,8 @@ from meeting.train import atomic_save, commit, lr_at, write_json  # noqa: E402
 from trackc.scenes import aligned_corpus, load_alignments  # noqa: E402
 from trackc2.config import StreamConfig  # noqa: E402
 from trackc2.model import StreamASR, load, whole_seconds  # noqa: E402
-from trackc2.scenes import WordSessions, WordStream, collate, disturb, states, to_audio_tokens  # noqa: E402
+from trackc2.scenes import WordSessions, WordStream, collate, disturb, states, to_audio_tokens, with_microphones  # noqa: E402
+from trackc2.space import choose_reference, fault  # noqa: E402
 
 
 def corpora(cfg: StreamConfig, data_root: Path, alignments: dict[str, Any]) -> tuple[Any, Any]:
@@ -67,25 +71,37 @@ def ensure_alignments(cfg: StreamConfig, data_root: Path, files: Sequence[Path],
     return out
 
 
-def rows_of(batch: dict[str, Any], device: str, rng: random.Random | None, disturb_prob: float) -> dict[str, Any]:
-    """One row per talker: the sound of its meeting, its states (with mistakes if ``rng``) and its words."""
+def rows_of(batch: dict[str, Any], device: str, rng: random.Random | None, disturb_prob: float, spatial: bool = False) -> dict[str, Any]:
+    """One row per talker: the sound of its meeting (the given microphone that sounds best), its states (with mistakes if
+    ``rng``) and its words; with ``spatial`` also all given microphones and who speaks, for C4."""
     from training.render import render_batch
 
     moved = {k: v.to(device, non_blocking=True) for k, v in batch.items() if torch.is_tensor(v)}
     with torch.no_grad():
-        audio = render_batch(moved)["audio"]
-    ref = moved["mask"].float().argmax(1)
+        audio = render_batch(moved)["audio"]  # silent where a microphone is not given
+    ref = choose_reference(audio, moved["mask"])
     wave, n_tokens = whole_seconds(audio[torch.arange(len(audio), device=audio.device), ref])
-    owner, given, truth, words = [], [], [], []
+    owner, given, truth, words, told_all = [], [], [], [], []
     for b, spoken in enumerate(batch["words"]):
         activity = batch["activity"][b, : len(spoken)].bool()
         told = disturb(activity, rng) if rng is not None and rng.random() < disturb_prob else activity
         owner += [b] * len(spoken)
         given.append(to_audio_tokens(states(told), n_tokens))
         truth.append(to_audio_tokens(states(activity), n_tokens))
+        told_all.append(told.to(device))
         words += spoken
-    return {"wave": wave, "owner": torch.tensor(owner, device=device), "state": torch.cat(given).to(device),
-            "true_state": torch.cat(truth).to(device), "words": words}
+    out = {"wave": wave, "owner": torch.tensor(owner, device=device), "state": torch.cat(given).to(device),
+           "true_state": torch.cat(truth).to(device), "words": words}
+    if spatial:
+        out["space"] = {"audio": whole_seconds(audio)[0], "mic_xy": moved["mic_xy"], "mask": moved["mask"].bool(), "told": told_all}
+    return out
+
+
+def criterion(val: dict[str, float]) -> float:
+    """What picks ``best.pt``: WER with a diarizer's mistakes, averaged over the validated numbers of microphones."""
+    if "disturbed" in val:
+        return val["disturbed"]
+    return float(np.mean([v for k, v in val.items() if k.endswith("_disturbed") and k.startswith("m")]))
 
 
 def validate(model: StreamASR, cfg: StreamConfig, corpus: Any, bank: str, alignments: dict[str, Any], device: str) -> dict[str, float]:
@@ -96,16 +112,21 @@ def validate(model: StreamASR, cfg: StreamConfig, corpus: Any, bank: str, alignm
     sums: dict[str, list[int]] = {}
     data = WordSessions(cfg, corpus, bank, alignments)
     for i in range(len(data)):
-        batch = collate([data[i]])
-        for kind, rng in (("reference", None), ("disturbed", random.Random(f"val:{i}"))):
-            r = rows_of(batch, device, rng, 1.0)
-            said = model.transcribe(r["wave"], r["owner"], r["state"])
-            errors = sum(levenshtein(tokenise(w), tokenise(h)) for w, h in zip(r["words"], said))
-            total = sum(len(tokenise(w)) for w in r["words"])
-            for key in (kind, f"{kind}_{'overlap' if batch['overlapped'][0] else 'plain'}"):
-                e = sums.setdefault(key, [0, 0])
-                e[0] += errors
-                e[1] += total
+        item = data[i]
+        for m in cfg.val_ms or (None,):  # None: as drawn (one microphone, as C2 and C3 were validated)
+            if m is not None:
+                item = {**item, "mask": with_microphones(item["mask"], m, random.Random(f"val-mics:{i}:{m}"))}
+            batch = collate([item])
+            for kind, rng in (("reference", None), ("disturbed", random.Random(f"val:{i}"))):
+                r = rows_of(batch, device, rng, 1.0, spatial=cfg.spatial)
+                said = model.transcribe(r["wave"], r["owner"], r["state"], r.get("space"))
+                errors = sum(levenshtein(tokenise(w), tokenise(h)) for w, h in zip(r["words"], said))
+                total = sum(len(tokenise(w)) for w in r["words"])
+                name = kind if m is None else f"m{m}_{kind}"
+                for key in (name, f"{name}_{'overlap' if batch['overlapped'][0] else 'plain'}"):
+                    e = sums.setdefault(key, [0, 0])
+                    e[0] += errors
+                    e[1] += total
     model.train()
     return {k: round(e / max(1, n), 4) for k, (e, n) in sums.items()}
 
@@ -128,6 +149,8 @@ def train(cfg: StreamConfig, data_root: Path, run_dir: Path, bank_root: Path, al
     train_corpus, val_corpus = corpora(cfg, data_root, alignments)
     banks = [str(build(MeetingBank(seed, n, cfg.rir_engine), bank_root, log=log)) for seed, n in ((11, cfg.n_rooms_train), (12, cfg.n_rooms_val))]
     model = make_model(cfg, device)
+    if cfg.spatial and model.pairs is None:
+        raise ValueError("C4 needs the pair encoder of a meeting run (pair_from)")
     lora = [p for n, p in model.named_parameters() if p.requires_grad and "lora_" in n]
     # states start at scale one and shift zero, which decay would pull towards zero; biases and norms are not decayed either
     still = [p for n, p in model.named_parameters() if p.requires_grad and "lora_" not in n and (p.ndim < 2 or "_states." in n)]
@@ -145,12 +168,13 @@ def train(cfg: StreamConfig, data_root: Path, run_dir: Path, bank_root: Path, al
         step, best, checked, spent = state["step"], state["best"], state["checked"], state["spent"]
         commits = list(dict.fromkeys(state["commits"] + commits))
         if (run_dir / "best.pt").is_file():  # may be newer than the checkpoint
-            best = min(best, torch.load(run_dir / "best.pt", map_location="cpu", weights_only=False)["val"]["disturbed"])
+            best = min(best, criterion(torch.load(run_dir / "best.pt", map_location="cpu", weights_only=False)["val"]))
         log(f"[trackc2] resumed at step {step}")
     elif start_from is not None:
         model.load_trainable(torch.load(start_from, map_location="cpu", weights_only=False)["model"], allow_new_mix=True)
         log(f"[trackc2] started from {start_from}")
-    write_json({**dataclasses.asdict(cfg), "fingerprint": cfg.fingerprint(), "started_from": str(start_from or "")}, run_dir / "config.json")
+    write_json({**dataclasses.asdict(cfg), "fingerprint": cfg.fingerprint(), "started_from": str(start_from or ""),
+                "trainable_now": sum(p.numel() for p in model.parameters() if p.requires_grad)}, run_dir / "config.json")
     started = time.time()
 
     def event(**row: Any) -> None:
@@ -166,8 +190,8 @@ def train(cfg: StreamConfig, data_root: Path, run_dir: Path, bank_root: Path, al
         val = validate(model, cfg, val_corpus, banks[1], alignments, device)
         event(kind="val", **val)
         log(f"[trackc2] step {step} WER {val}")
-        if val["disturbed"] < best:
-            best = val["disturbed"]
+        if criterion(val) < best:
+            best = criterion(val)
             atomic_save({"model": model.trainable_state(), "step": step, "val": val, "fingerprint": cfg.fingerprint(),
                          "config": dataclasses.asdict(cfg)}, run_dir / "best.pt")
         checked = step
@@ -185,7 +209,7 @@ def train(cfg: StreamConfig, data_root: Path, run_dir: Path, bank_root: Path, al
         while step < cfg.max_steps:
             opt.zero_grad(set_to_none=True)
             for _ in range(cfg.grad_accum):
-                loss, stats = model.loss(**rows_of(next(stream), device, rng, cfg.disturb_prob))
+                loss, stats = model.loss(**rows_of(next(stream), device, rng, cfg.disturb_prob, spatial=cfg.spatial))
                 (loss / cfg.grad_accum).backward()
                 for k, v in stats.items():
                     sums.setdefault(k, []).append(v)
@@ -218,8 +242,13 @@ def train(cfg: StreamConfig, data_root: Path, run_dir: Path, bank_root: Path, al
     return summary
 
 
-def evaluate_set(model: StreamASR, set_dir: Path, activity_file: Path, device: str, log=print) -> dict[str, Any]:  # noqa: ANN001
-    """cpWER on an ``eval-hard`` set, with the states of ``activity_file`` (a row per case)."""
+def evaluate_set(model: StreamASR, set_dir: Path, activity_file: Path, device: str, log=print, ref: str = "quality",  # noqa: ANN001
+                 broken: str | None = None, broken_channel: int = 0) -> dict[str, Any]:
+    """cpWER on an ``eval-hard`` set, with the states of ``activity_file`` (a row per case).
+
+    ``ref``: the transcriber hears the given microphone that sounds best (``quality``) or the lowest-numbered one
+    (``first``, as before C4).  ``broken``: a :func:`trackc2.space.fault` put into ``broken_channel`` when it is given.
+    """
     import soundfile as sf
 
     from eval_hard import cp_word_errors, read_set, summarise
@@ -232,20 +261,32 @@ def evaluate_set(model: StreamASR, set_dir: Path, activity_file: Path, device: s
     for i, line in enumerate(lines, 1):
         row = json.loads(line)
         m = meta[row["case_id"]]
-        x = sf.read(set_dir / m["audio"]["path"], dtype="float32", always_2d=True)[0].T[min(m["active_channels"])]
-        wave, n_tokens = whole_seconds(torch.from_numpy(x)[None].to(device))
+        audio = torch.from_numpy(sf.read(set_dir / m["audio"]["path"], dtype="float32", always_2d=True)[0].T.copy())
+        given = torch.zeros(len(audio), dtype=torch.bool)
+        given[list(m["active_channels"])] = True
+        if broken is not None and given[broken_channel]:
+            audio = fault(audio, broken_channel, broken, seed=i)
+        audio = (audio * given[:, None]).to(device)
+        channel = min(m["active_channels"]) if ref == "first" else int(choose_reference(audio[None], given[None].to(device))[0])
+        wave, n_tokens = whole_seconds(audio[channel][None])
         said: dict[str, str] = {}
         if row["active"]:
             activity = torch.tensor([[c == "1" for c in a] for a in row["active"]], device=device)
             state = to_audio_tokens(states(activity), n_tokens, 0.25)
-            texts = model.transcribe(wave, torch.zeros(len(activity), dtype=torch.long, device=device), state)
+            space = None
+            if model.cfg.spatial:
+                told = activity.repeat_interleave(int(round(0.25 / 0.125)), dim=1)  # windows of 0.25 s -> steps of 0.125 s
+                space = {"audio": whole_seconds(audio[None])[0], "mic_xy": torch.tensor([m["mic_positions_xy_m"]], dtype=torch.float32, device=device),
+                         "mask": given[None].to(device), "told": [told]}
+            texts = model.transcribe(wave, torch.zeros(len(activity), dtype=torch.long, device=device), state, space)
             said = {str(k): t for k, t in enumerate(texts)}
         errors, words = cp_word_errors(truth[row["case_id"]]["final_transcripts_reference"], said)
-        cases.append({"case_id": row["case_id"], "M": len(m["active_channels"]), "n_talkers": truth[row["case_id"]]["n_talkers"],
+        cases.append({"case_id": row["case_id"], "M": len(m["active_channels"]), "n_talkers": truth[row["case_id"]]["n_talkers"], "heard": channel,
                       "spk_acc": None, "found": len(row["active"]), "errors": errors, "words": words})
         if i % 20 == 0 or i == len(lines):
             log(f"[trackc2] {set_dir.name} {i}/{len(lines)}", flush=True)
-    return {"set": set_dir.name, "observation_mode": "full_audio", "official": False, "summary": summarise(cases), "cases": cases}
+    return {"set": set_dir.name, "observation_mode": "full_audio", "official": False, "ref": ref, "fault": broken,
+            "fault_channel": broken_channel if broken else None, "without": sorted(model.without), "summary": summarise(cases), "cases": cases}
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -261,6 +302,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--eval-set", type=Path, default=None)
     parser.add_argument("--activity", type=Path, default=None)
     parser.add_argument("--out", type=Path, default=None)
+    parser.add_argument("--ref", choices=("quality", "first"), default="quality", help="which given microphone the transcriber hears")
+    parser.add_argument("--fault", choices=("noise", "clip"), default=None, help="make one given microphone bad (evaluation only)")
+    parser.add_argument("--fault-channel", type=int, default=0)
+    parser.add_argument("--without", nargs="*", choices=("space", "enroll"), default=[], help="switch C4 parts off (evaluation only)")
     args = parser.parse_args(argv)
     cfg = StreamConfig.load(args.config, {k: json.loads(v) for k, _, v in (o.partition("=") for o in args.override)})
     if args.eval_set is not None:
@@ -269,7 +314,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         if kept["fingerprint"] != cfg.fingerprint():
             raise SystemExit("best.pt belongs to other settings")
         model.load_trainable(kept["model"])
-        report = {"system": cfg.name, "best_step": kept["step"], "activity": str(args.activity), **evaluate_set(model, args.eval_set, args.activity, args.device)}
+        model.without = set(args.without)
+        report = {"system": cfg.name, "best_step": kept["step"], "activity": str(args.activity),
+                  **evaluate_set(model, args.eval_set, args.activity, args.device, ref=args.ref, broken=args.fault, broken_channel=args.fault_channel)}
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
         print(json.dumps(report["summary"]["by_mask"]))
