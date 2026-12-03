@@ -447,6 +447,20 @@ class TestStreamModel(unittest.TestCase):
         for part in ("space.1.kv", "space.1.q", "enroll.1.kv", "enroll.1.q", "lora_"):
             self.assertTrue(any(part in n for n in got), part)
 
+    def test_the_planned_c4_trains_only_the_pairs_and_with_one_microphone_is_c2(self) -> None:
+        cfg = StreamConfig.load(REPO / "configs/trackc2/c4.json", {**SMALL, "d_pair": 8, "d_space": 12, "space_layers": [1]})
+        self.assertEqual((cfg.enroll_layers, cfg.freeze_base, cfg.m_weights[0]), ((), True, 0.0))
+        c2, c4 = tiny(self.c2).eval(), tiny(cfg).eval()
+        c4.load_trainable(c2.trainable_state(), allow_new_mix=True)
+        self.assertTrue(all(n.startswith("space.") for n, p in c4.named_parameters() if p.requires_grad))
+        torch.nn.init.normal_(c4.space["1"].up.weight, std=0.5)  # as if trained
+        b = self.space_rows()
+        one = scene(3, mics=1)
+        b["space"] = {**b["space"], "audio": torch.stack([one["audio"]] * 2), "mask": torch.stack([one["mask"]] * 2)}
+        plain = {k: v for k, v in b.items() if k != "space"}
+        self.assertAlmostEqual(float(c2.loss(**plain)[0].detach()), float(c4.loss(**b)[0].detach()), places=5)
+        self.assertEqual(c2.transcribe(b["wave"], b["owner"], b["state"]), c4.transcribe(b["wave"], b["owner"], b["state"], b["space"]))
+
     def test_train_resume_c3_and_score_a_hard_set(self) -> None:
         from trackc2 import train as t2
 

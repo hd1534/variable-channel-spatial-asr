@@ -1,4 +1,4 @@
-"""Draw the architecture figures of the meeting model and of H, C2, C3 and GSS.
+"""Draw the architecture figures of the meeting model and of H, C2, C3, GSS and C4 (C4 on this page only).
 
     python3 docs/make_architecture.py
 
@@ -377,6 +377,106 @@ for i,(l,c) in enumerate(((['활동 [K, T]','meeting 모델 / 정답'],'att'),([
     if i: g.line((cx-163,460),(cx-128,460))
 more.append(('GSS와 전사 경로: 학습 없이 겹친 말을 나눈다','같은 화자 구분 결과에 소리만 바꿔(자르기 / 분리) 마이크가 늘 때 전사가 좋아지는지 본다.',g))
 
+# ---------- C4 overall (page only, not index.html)
+c4figs=[]
+g=G(1560,1250,'C4')
+X1,X2,X3,XD=230,640,1000,1370
+g.txt(20,28,'C4: 마이크 1~4개를 한 가중치로. C2를 얼리고, 화자 줄(row)마다 마이크 쌍을 읽는 층만 배운다.',14.5,c='b')
+for i,l in enumerate(('학습하는 것: SpaceMix 2개 1,515,776개뿐 (c4.json, freeze_base)',
+                      '얼린 것: Qwen3-ASR-1.7B, C2가 배운 17,702,916개(C2 best.pt), meeting_h의 쌍 인코더 492,672개(pair_from)',
+                      'SpaceMix의 up은 0에서 시작 → 첫 걸음은 C2와 같고, 마이크 1개면 끝까지 C2와 같다',
+                      '마이크 수 2:3:4 = 0.4 : 0.2 : 0.4 (1개는 배울 것이 없다) · 3,000걸음 · 검증 M=4',
+                      '손실은 C2와 같다: 글자 CE + 0.2 × 상태 CE (기울기는 SpaceMix로만 흐른다)')):
+    g.txt(20,62+i*24,l,13,c='mono' if i<2 else '')
+lift=len(g.o)  # the diagram below is drawn on its own grid and moved up under the text
+# inputs
+g.box(435,1180,560,52,['마이크 1~4개 (켜진 것만)','audio [회의, 4, S] · mask [회의, 4] · 좌표 [회의, 4, 2]'],'fix',13)
+g.box(X3,1180,320,52,['활동 [K, T] (0.125초)','meeting 모델 / 학습 때 정답 + 오류'],'att',13)
+# column 1: reference and shared encoder
+g.line((X1,1154),(X1,1120)); g.box(X1,1070,330,50,['기준 마이크 고르기','0.125초 dB의 80%−20%가 최대 · 클리핑 제외'],'fix',12.5)
+g.line((X1,1070),(X1,1046)); g.box(X1,990,330,56,['log-mel + Encoder 1~18층 ❄','회의마다 한 번 → 공유 h [회의, 13n, 1024]'],'frz',12.5)
+g.line((X1,990),(X1,966)); g.box(X1,916,330,50,['x[owner]: 줄 수만큼 복사','[줄, 13n, 1024]'],'fix',12.5)
+# column 2: pair tokens
+g.line((X2,1154),(X2,1120)); g.box(X2,1070,330,50,['쌍 특징 (meeting과 같은 계산)','PHAT 57 + 좌표차 2 · 위상 80 · 차 40'],'fix',12.5)
+g.line((X2,1070),(X2,1046)); g.box(X2,990,330,56,['쌍 인코더 ❄ (meeting_h)','pair_in · raw_in(크기는 가림 벡터) · Pair 2층'],'frz',12.5)
+g.line((X2,990),(X2,966)); g.box(X2,916,330,50,['0.125초 → 1/13초 격자','쌍 토큰 [회의, 13n, 13, 128]'],'pos',12.5)
+# column 3: signatures
+g.line((715,1196),(790,1196),(790,1095),(X3-165,1095)); g.line((X3,1154),(X3,1120))
+g.box(X3,1070,330,50,['화자별 공간 공분산 (최소제곱)','R(t) ≈ Σ a_k(t) R_k + N  →  R_k [K, F, 4, 4]'],'dec',12.5)
+g.line((X3,1070),(X3,1046)); g.box(X3,990,330,56,['혼자 말할 때의 쌍 특징','R_k에서 지연 무늬 · 위상 · 차'],'fix',12.5)
+g.line((X3,990),(X3,966)); g.box(X3,916,330,50,['같은 쌍 인코더 ❄','서명 [줄, 13, 128] · 풀림 [줄]'],'pos',12.5)
+# states
+g.line((1160,1180),(XD,1180),(XD,1120)); g.box(XD,1070,300,50,['줄 k가 보는 상태 [줄, 13n]','0 무음 · 1 나만 · 2 남만 · 3 겹침'],'dec',12.5)
+# encoder stack
+top=520; g.frame(X1-205,top,410,370); g.txt(X1+193,top+22,'6× (19~24층)',13.5,'end','b')
+g.frame(X1-190,708,380,174,'1·4번째 층 앞만','fr')
+g.line((X1,916),(X1,872))
+g.box(X1,822,330,50,['(선택) VoiceEnroll  Q = 줄 x','c4_enroll에서만 · K·V = 그 화자가 말한 공유 h'],'msk',12.5)
+g.line((X1-165,1018),(40,1018),(40,847),(X1-165,847)); g.txt(48,1010,'공유 h',12,c='mono')
+g.line((X1,822),(X1,792))
+g.box(X1,742,330,50,['SpaceMix  Q = 줄 x','K·V = MLP[쌍, 서명, 쌍⊙서명], 열린 쌍'],'att2',12.5)
+g.line((X2,916),(X2,778),(X1+165,778)); g.txt(X2+8,800,'쌍 토큰',12,c='mono')
+g.line((X3,916),(X3,754),(X1+165,754)); g.txt(X3+8,800,'서명',12,c='mono')
+g.line((X1,742),(X1,706))
+g.box(X1,660,330,46,['StateTransform (C2 ❄)','a[상태] ⊙ x + b[상태]'],'dec',12.5)
+g.line((XD,1070),(XD,683),(X1+165,683)); g.txt(XD-8,676,'상태',12.5,'end')
+g.line((X1,660),(X1,636))
+g.box(X1,580,330,56,['Encoder 층 ❄ (자기 어텐션 + FFN)','q, v의 LoRA r=8도 C2 것 ❄'],'frz',12.5)
+g.line((X1,580),(X1,496))
+g.box(X1,440,360,56,['ln_post → 투영 ❄ → StateTransform','오디오 토큰 [줄, 13n, 2048]'],'dec',12.5)
+# decoder
+g.line((X1+180,468),(XD-170,468))
+g.box(XD,438,340,60,['Qwen3 디코더 28층 ❄','LoRA r=16도 C2 것 ❄ · 프롬프트는 Fig. 9'],'frz',12.5)
+g.line((XD,438),(XD,416),arrow=False); g.line((XD,416),(XD-85,416),(XD-85,402)); g.line((XD,416),(XD+90,416),(XD+90,402))
+g.box(XD-85,356,170,46,['lm_head ❄','화자 k의 글자'],'frz',12.5); g.box(XD+90,356,170,46,['state_head','진짜 상태 (손실만)'],'loss',12.5)
+# notes
+for i,l in enumerate(('· 마이크 1개: 열린 쌍이 없어 SpaceMix는 0을 더한다 → C2와 정확히 같다',
+                      '· VoiceEnroll은 마이크 1개에서도 바꾸므로 본 비교에서는 끈다 (c4_enroll에서 --without으로 몫을 잰다)',
+                      '· 기준 마이크: --ref quality(기본) / first(가장 작은 번호, C2·C3의 이전 평가)',
+                      '· 고장 시험: --fault noise|clip 으로 0번 마이크를 망가뜨린다(평가만)')):
+    g.txt(470,548+i*24,l,13)
+g.o.insert(lift,'<g transform="translate(0,-170)">'); g.o.append('</g>'); g.h-=170
+c4figs.append(('모델 C4 (trackc2): 마이크 쌍을 읽는 화자 줄','얼린 C2 위에 SpaceMix 두 층만 배운다. 마이크 쌍 특징은 meeting_h에서 검증한 쌍 인코더를 얼려 쓰고, 화자 서명은 활동으로 공간 공분산을 풀어 만든다. 점선 상자(목소리 등록)는 따로 돌리는 선택 실행이다. 학습 전이다.',g))
+# ---------- C4 inside
+g=G(1500,780,'C4 inside')
+g.txt(20,28,'① 서명: 아무도 혼자 말하지 않아도 풀린다',14,c='b')
+g.txt(20,70,'화자 1',12.5); bar(110,52,300,'pos','')
+g.txt(20,106,'화자 2',12.5); bar(110,88,150,'voi',''); bar(410,88,150,'voi','')
+g.txt(20,142,'화자 3',12.5); bar(260,124,300,'dec','')
+for x,t in ((185,'{1, 2}'),(335,'{1, 3}'),(485,'{2, 3}')): g.txt(x,172,t,12.5,'middle','mono')
+for i,l in enumerate(('시각 t의 공간 공분산(주파수마다 4×4):  R(t) ≈ a_1(t) R_1 + a_2(t) R_2 + a_3(t) R_3 + N',
+                      'a_k(t) = 화자 k가 말하나(0/1), N = 늘 켜진 잡음.  미지수 R_1, R_2, R_3, N을 최소제곱으로 푼다',
+                      'R_k의 쌍 위상·지연 = 그 화자가 혼자 말할 때의 무늬 → 토큰과 같은 쌍 인코더에 넣어 서명으로',
+                      '못 푸는 경우: 두 화자의 활동이 늘 같거나, 0.5초 미만만 다를 때 → 학습 벡터 하나로 대신',
+                      '시험: 이 그림의 장면(소리 지연이 다른 세 화자)에서 12쌍 × 3명의 지연을 모두 맞혔다')):
+    g.txt(640,62+i*26,l,13,c='mono' if i<2 else '')
+g.txt(20,250,'② SpaceMix: 시각마다 열린 쌍에 어텐션 (1·4번째 층 앞)',14,c='b')
+items=[(['쌍 토큰 p','[줄, T, 13, 128]'],'pos'),(['서명 s','[줄, 13, 128]'],'pos'),(['[p, s, p⊙s]','384'],'fix'),(['K·V MLP','384→256→512'],'dec'),(['Q: LN → Linear','1024→256'],'dec'),(['어텐션','4 heads, 13개 중 열린 것'],'att2'),(['GELU → up','256→1024 (0에서)'],'dec'),(['× 열린 쌍이 있나','M=1이면 0'],'msk')]
+for i,(l,c) in enumerate(items):
+    cx=90+i*176; g.box(cx,280,156,50,l,c,12.5)
+    if i: g.line((cx-98,305),(cx-80,305))
+g.plus(1450,305); g.line((1400,305),(1438,305)); g.txt(1450,270,'+ x',12.5,'middle','mono')
+g.txt(20,370,'열린 쌍 (예: 마이크 0과 2만 켜짐)',12.5)
+labels=['CLS']+[f'{i}{j}' for i in range(4) for j in range(4) if i!=j]
+for k,l in enumerate(labels):
+    open_=k==0 or l in ('02','20')
+    g.raw(f'<rect x="{250+k*52}" y="352" width="46" height="28" fill="{"#f9a78b" if open_ else "#eeeeee"}"/>'); g.txt(273+k*52,371,l,12,'middle','mono')
+g.txt(950,371,'회색은 가린다 · 마이크 순서를 바꿔도 결과가 같다(시험함)',12.5)
+g.txt(20,440,'③ (선택, c4_enroll) VoiceEnroll: 그 화자가 말하는 토큰의 공유 h를 읽는다 (1·4번째 층 앞)',14,c='b')
+items=[(['공유 h','[회의, T, 1024] (18층)'],'frz'),(['LN + 표시','혼자 / 겹침 학습 벡터'],'dec'),(['K·V','1024→512'],'dec'),(['Q: LN → Linear','줄 x 1024→256'],'dec'),(['어텐션 [줄, 4, T, T]','상태 1·3인 토큰만'],'att2'),(['GELU → up','256→1024 (0에서)'],'dec')]
+for i,(l,c) in enumerate(items):
+    cx=110+i*230; g.box(cx,470,200,50,l,c,12.5)
+    if i: g.line((cx-130,495),(cx-102,495))
+g.plus(1470,495); g.line((1310,495),(1458,495)); g.txt(1470,460,'+ x',12.5,'middle','mono')
+g.txt(20,560,'완전히 겹친 순간에는 두 줄이 같은 소리·같은 상태를 받는다(C2·C3의 한계). 서명(마이크 2개 이상)과 등록한 목소리가 두 줄을 다르게 만든다.',13)
+g.txt(20,610,'④ 기준 마이크와 고장 시험 (trackc2/space.py)',14,c='b')
+for i,l in enumerate(('choose_reference: 켜진 마이크마다 0.125초 dB의 80% − 20%(음성 대비 잡음 추정)가 가장 큰 것. |x| ≥ 0.99가 0.1% 넘으면 제외(모두 그렇지 않으면)',
+                      'fault noise: 그 마이크에 같은 세기의 백색 잡음(SNR 0 dB) · fault clip: 10배 키워 ±1에서 자름. 단순 감쇠는 SNR이 그대로라 쓰지 않는다',
+                      '평가: C2(first) · C2(quality) · C4(quality)를 정답 활동에서 비교 → 품질 규칙이 고장 마이크를 피하는지',
+                      '시뮬레이션에서는 마이크 품질이 같아 고장이 없을 때는 차이가 거의 없을 것으로 본다(측정 전)')):
+    g.txt(20,640+i*26,l,13)
+c4figs.append(('C4의 부품','서명을 푸는 법, 새 층의 크기, 기준 마이크 고르기. 새 층은 처음에는 아무것도 바꾸지 않는다.',g))
+
 css='''body{margin:0;background:#fff;color:#1b1b1b;font-family:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;line-height:1.55}main{max-width:1560px;margin:0 auto;padding:28px 20px 60px}h1{font-size:26px;margin:0 0 6px}h2{font-size:19px;margin:40px 0 4px}p{margin:0 0 12px;max-width:95ch}.s{overflow-x:auto;border:1px solid #ccc;border-radius:8px;padding:10px}svg{display:block;width:100%;height:auto}
 svg text{white-space:pre;font-family:inherit;fill:#1b1b1b}.mono,code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}svg text.mono{font-family:ui-monospace,Menlo,monospace}svg text.b{font-weight:600}
 rect{stroke:#555;stroke-width:1.2}.op{fill:#eee}.fix{fill:#f2f2f2}.frz{fill:#dfeaf7}.pos{fill:#cfe8d5}.voi{fill:#f6d3e0}.fus{fill:#fbeccb}.dec{fill:#ded3f2}.att{fill:#ffcfa8}.att2{fill:#f9a78b}.ffn{fill:#bfe3f2}.ln0{fill:#fdf6b2}.msk{fill:#e3e0da;stroke-dasharray:4 3}.loss{fill:#fff;stroke:#c0392b}.fr{fill:none;stroke:#888;stroke-dasharray:5 4}
@@ -388,7 +488,9 @@ def figures(items, start=1):
 
 
 def page():
-    body = figures(figs) + '<h1 style="margin-top:56px">A100에서 학습하는 모델과 전사</h1><p>H는 학습 중이고 C2·C3는 실제 가중치로 짧은 시험을 마쳤다.</p>' + figures(more, len(figs) + 1)
+    body = (figures(figs) + '<h1 style="margin-top:56px">A100에서 학습하는 모델과 전사</h1><p>H·C2·C3는 학습을 마쳤다.</p>' + figures(more, len(figs) + 1)
+            + '<h1 style="margin-top:56px">C4: 마이크 여러 개를 전사에 직접 쓴다 (학습 전)</h1><p>제출 페이지(index.html)에는 아직 넣지 않았다.</p>'
+            + figures(c4figs, len(figs) + len(more) + 1))
     return (f'<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<title>회의 모델 구조</title><style>{css}</style></head><body><main><h1>회의 모델 meeting_b의 구조</h1><p>meeting/model.py(MODEL_VERSION 2)를 '
             f'실제로 흘려 본 크기다. 그림은 한 녹음의 순전파를 따른다.</p>{body}<h2>PyTorch 코드 흐름</h2><pre>{code}</pre><h2>파라미터 (meeting_b)</h2>'
