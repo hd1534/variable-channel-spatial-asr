@@ -60,6 +60,40 @@ class G:
 
 figs=[]
 # ---------- Fig 1
+def head_card(i,x,w,y):
+    """What one output head answers, as a picture (interactive page only): ``y`` is the card's top, 76 high."""
+    import math
+    C=('#3b7dd8','#e07b39','#3aa66a'); x0=x-w/2; o=[f'<rect x="{x0}" y="{y}" width="{w}" height="76" rx="6" style="fill:#fff;stroke:#bbb;stroke-width:1"/>']
+    def tx(xx,yy,t,fs=11,c='#555',a='middle',wt=400): o.append(f'<text x="{xx}" y="{yy}" font-size="{fs}" text-anchor="{a}" fill="{c}" font-weight="{wt}">{E(t)}</text>')
+    if i==0:  # who talks when
+        for k,segs in enumerate(([(0,.3),(.65,.9)],[(.25,.55)],[(.5,.75)])):
+            yy=y+14+k*13; tx(x0+12,yy+4,'ABC'[k],11,C[k],wt=700)
+            o.append(f'<line x1="{x0+22}" y1="{yy}" x2="{x0+w-10}" y2="{yy}" stroke="#e6e6e6" stroke-width="7" stroke-linecap="round"/>')
+            for a_,b_ in segs: o.append(f'<line x1="{x0+22+(w-32)*a_:.0f}" y1="{yy}" x2="{x0+22+(w-32)*b_:.0f}" y2="{yy}" stroke="{C[k]}" stroke-width="7" stroke-linecap="round"/>')
+        tx(x,y+68,'누가 언제 말하나 (0.125초마다)')
+    elif i==1:  # is this query a real talker
+        for q in range(8):
+            cx=x0+12+q*(w-24)/7; on=q<3
+            o.append(f'<circle cx="{cx:.1f}" cy="{y+22}" r="5" fill="{C[q] if on else "#fff"}" stroke="{C[q] if on else "#bbb"}" stroke-width="1.2"/>')
+            tx(cx,y+40,'✓' if on else '×',11,'#2e7d32' if on else '#aaa')
+        tx(x,y+58,'진짜 사람인가',10.5); tx(x,y+71,'→ 인원 수',10.5)
+    elif i==2:  # which way
+        cx,cy,r=x,y+28,20; a=math.radians(50)
+        o.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="#bbb" stroke-width="1"/>')
+        for k in range(36): kk=math.radians(k*10); o.append(f'<line x1="{cx+(r-3)*math.cos(kk):.1f}" y1="{cy-(r-3)*math.sin(kk):.1f}" x2="{cx+r*math.cos(kk):.1f}" y2="{cy-r*math.sin(kk):.1f}" stroke="#ccc" stroke-width="1"/>')
+        o.append(f'<line x1="{cx}" y1="{cy}" x2="{cx+(r-4)*math.cos(a):.1f}" y2="{cy-(r-4)*math.sin(a):.1f}" stroke="{C[0]}" stroke-width="2"/><circle cx="{cx+(r+5)*math.cos(a):.1f}" cy="{cy-(r+5)*math.sin(a):.1f}" r="4" fill="{C[0]}"/>')
+        o.append(f'<circle cx="{cx}" cy="{cy}" r="2.5" fill="#333"/>')
+        tx(x,y+70,'어느 방향 (10° 칸 36개)',10.5)
+    else:  # how far
+        bx0,bx1,yy=x0+10,x0+w-10,y+30
+        for k in range(9): xx=bx0+(bx1-bx0)*k/8; o.append(f'<line x1="{xx:.1f}" y1="{yy-4}" x2="{xx:.1f}" y2="{yy+4}" stroke="#bbb" stroke-width="1"/>')
+        o.append(f'<line x1="{bx0}" y1="{yy}" x2="{bx1}" y2="{yy}" stroke="#bbb" stroke-width="1"/><circle cx="{bx0}" cy="{yy}" r="3" fill="#333"/>')
+        xx=bx0+(bx1-bx0)*4.5/8; o.append(f'<rect x="{bx0+(bx1-bx0)*4/8:.1f}" y="{yy-5}" width="{(bx1-bx0)/8:.1f}" height="10" style="fill:{C[0]};fill-opacity:.35;stroke:none"/><circle cx="{xx:.1f}" cy="{yy-12}" r="4" fill="{C[0]}"/>')
+        tx(bx0,yy+16,'0.4',9.5,'#888'); tx(bx1,yy+16,'5 m',9.5,'#888')
+        tx(x,y+70,'얼마나 먼가 (8칸)',10.5)
+    return ''.join(o)
+
+
 def overview(live=False, summaries=None):
     """Fig. 1.  With ``live`` (the interactive architecture.html only) every part is wrapped in a group carrying the id
     the page explains it by, each tower can be folded into one box that the page moves into place, and the lines between
@@ -148,7 +182,10 @@ def overview(live=False, summaries=None):
     outs=['[B, 8, T]','[B, 8]','[B, 8, 36]','[B, 8, 8]']
     for (x,w,_),o in zip(heads,outs):
         g.line((x,hy2),(x,hy2-16)); g.txt(x,hy2-22,o,12,'middle','mono')
-    ly=hy2-95
+    ly=hy2-95-(84 if live else 0)  # the interactive page puts a small picture of what each head answers between head and loss
+    if live:
+        for i,(x,w,_) in enumerate(heads):
+            g.on('hit',hk[i]); g.raw(head_card(i,x,w,hy2-114)); g.off()
     lk=('loss.act','loss.exist','loss.az','loss.dist')
     for i,((x,w,_),l) in enumerate(zip(heads,(['2·BCE + dice'],['BCE'],['0.3·CE'],['0.1·CE']))):
         g.on('tr hit',lk[i]); g.line((x,hy2-38),(x,ly+36)); g.box(x,ly-62,w,30,l,'loss',12.5); g.off()
@@ -166,17 +203,22 @@ def overview(live=False, summaries=None):
     g.txt(lx,ly0+104,'학습 파라미터 10,879,371개  ·  동결 ECAPA 20,767,552개(따로)',12.5,c='b')
     if live: g.raw('</g>')
     if live:  # each tower folded into one box; the page puts it in place (drawn at the origin here)
-        L['fold']={'pos':(340,200),'voi':(280,200),'fus':(240,200),'dec':(240,200)}
+        L['fold']={'pos':(380,200),'voi':(330,200),'fus':(240,200),'dec':(240,200)}
         L['gap']={'pos':14,'voi':47,'fus':86}; L['base']=1206; L['order']=['pos','voi','fus','dec']
         for name,(x0,y0,x1,y1) in L['full'].items():
-            title,lines,cls=(summaries or {}).get(name,(name,[],'fix'))
+            title,lines,cls,*art=(summaries or {}).get(name,(name,[],'fix'))
             w,h=L['fold'][name]
             g.raw(f'<g class="colbox" data-col="{name}" data-id="col.{name}" tabindex="0" role="button" aria-label="{E(title)} 펼치기">')
             g.raw(f'<rect x="0" y="0" width="{w}" height="{h}" rx="12" class="{cls} cb"/>')
             mid=w/2; top=32
             g.txt(mid,top,title,18,'middle','b')
-            for i,l in enumerate(lines): g.txt(mid,top+30+i*23,l,12.5,'middle')
-            g.txt(mid,top+30+len(lines)*23+12,'▾ 눌러서 펼치기',12.5,'middle','hintt')
+            if art:  # a small picture of what the tower does, drawn in the box's own coordinates; the lines go under it
+                g.raw(art[0])
+                for i,l in enumerate(lines): g.txt(mid,h-38-(len(lines)-1-i)*20,l,12.5,'middle')
+                g.txt(mid,h-14,'▾ 눌러서 펼치기',12.5,'middle','hintt')
+            else:
+                for i,l in enumerate(lines): g.txt(mid,top+30+i*23,l,12.5,'middle')
+                g.txt(mid,top+30+len(lines)*23+12,'▾ 눌러서 펼치기',12.5,'middle','hintt')
             g.raw('</g>')
             g.raw(f'<g class="fold" data-col="{name}" role="button" tabindex="0" aria-label="접기"><rect x="{x0+2}" y="{y1+12}" width="62" height="24" rx="5" class="foldr"/>')
             g.txt(x0+33,y1+29,'▴ 접기',12.5,'middle','b'); g.raw('</g>')
@@ -377,7 +419,7 @@ g.txt(20,28,'C2 · C3: 화자마다 한 줄(row). 한 회의의 화자가 K명�
 g.box(M,1230,330,50,['마이크 1~4개','meeting 모델 (따로 학습)'],'att',13); g.line((M,1230),(M,1206))
 g.box(M,1150,330,56,['활동 [K, T]  (누가 언제)','학습 때: 정답에 화자 구분 오류를 섞음'],'fix',13); g.line((M,1150),(M,1126))
 g.box(M,1060,330,66,['화자 k가 보는 상태 [K, 토큰]','0 무음 · 1 나만 · 2 남만 · 3 겹침'],'dec',13)
-g.box(Z,1230,340,50,['기준 마이크 하나 [회의, S]','→ log-mel 128 (Fig. 8과 같음)'],'fix',13); g.line((Z,1230),(Z,1206))
+g.box(Z,1230,340,50,['기준 마이크 하나 [회의, S]','→ log-mel 128 (H와 같음)'],'fix',13); g.line((Z,1230),(Z,1206))
 g.box(Z,1146,340,60,['임베딩 + Encoder 1~18층 ❄','회의마다 한 번만 [회의, 13n, 1024]'],'frz',13); g.line((Z,1146),(Z,1126))
 g.box(Z,1076,340,50,['x[owner]: 줄 수만큼 복사','[줄, 13n, 1024]'],'fix',13); g.line((Z,1076),(Z,1052),arrow=False)
 top=578; g.frame(Z-240,top,480,474); g.txt(Z+228,top+22,'6× (19~24층)',13.5,'end','b')
@@ -547,6 +589,91 @@ svg text{white-space:pre;font-family:inherit;fill:#1b1b1b}.mono,code,pre{font-fa
 rect{stroke:#555;stroke-width:1.2}.op{fill:#eee}.fix{fill:#f2f2f2}.frz{fill:#dfeaf7}.pos{fill:#cfe8d5}.voi{fill:#f6d3e0}.fus{fill:#fbeccb}.dec{fill:#ded3f2}.att{fill:#ffcfa8}.att2{fill:#f9a78b}.ffn{fill:#bfe3f2}.ln0{fill:#fdf6b2}.msk{fill:#e3e0da;stroke-dasharray:4 3}.loss{fill:#fff;stroke:#c0392b}.fr{fill:none;stroke:#888;stroke-dasharray:5 4}
 .ln{fill:none;stroke:#333;stroke-width:1.5}.res{fill:none;stroke:#333;stroke-width:1.4;stroke-dasharray:5 3}.plus{fill:#fff;stroke:#333;stroke-width:1.4}pre{background:#f6f6f6;border:1px solid #ddd;border-radius:8px;padding:14px;overflow-x:auto;font-size:13px}.c{color:#6a7}.s1,.s2{}pre .s{overflow:visible;border:0;padding:0;color:#06c}table{border-collapse:collapse;font-size:14px}td,th{border-bottom:1px solid #ddd;padding:5px 14px;text-align:left}.n{text-align:right;font-family:ui-monospace,Menlo,monospace}'''
 
+# ---------- index.html only: short figures that draw just what a model adds to meeting_b
+def flow(g,x,y,items,h=56,gap=34,tags=None):
+    """Boxes left to right with arrows; returns the (left, right, centre) of each box."""
+    out=[]
+    for i,(l,c,w) in enumerate(items):
+        if i: g.line((x-gap,y+h/2),(x-2,y+h/2))
+        g.box(x+w/2,y,w,h,l,c,12.5); out.append((x,x+w,x+w/2)); x+=w+gap
+    for i,t in (tags or {}).items():
+        a,b,cx=out[i]; g.box(cx,y+h+6,b-a-16,24,t,'dec',11.5)
+    return out
+
+g=G(1500,400,'meeting_h 요약')
+g.txt(20,32,'H가 더한 것: 동결 ASR 인코더의 은닉층 (보라색만 새로 학습, ❄ 동결, 회색은 meeting_b 그대로)',14,c='b')
+r=flow(g,20,62,[(['기준 마이크','[B, S]'],'fix',140),(['log-mel 128','100프레임/초'],'fix',150),(['Qwen3-ASR 인코더 ❄','24층 · 317,477,504개'],'frz',220),
+              (['6개 층을 읽음','2·4·8·12·18·24층'],'frz',190),(['층 가중합','softmax(w), w 6개'],'dec',190),(['asr_in','LN → Linear 1024→256'],'dec',210)])
+g.txt(r[-1][1]+14,96,'a  [B,T,256]',13,c='mono')
+g.frame(10,200,560,96,'meeting_b와 같음 (Fig. 1)')
+for x,(l,w) in zip((30,215,400),((['위치 탑','s [B,T,256]'],165),(['목소리 탑','v [B,T,256]'],165),(['토큰 음량','e [B,T,256]'],150))): g.box(x+w/2,228,w,50,l,'fix',12.5)
+g.plus(700,253); g.line((570,253),(688,253)); g.txt(600,244,'s + v + e',12.5,c='mono')
+g.line((r[-1][2],118),(r[-1][2],170),(700,170),(700,241)); g.txt(712,190,'+ a',13,c='mono')
+g.line((712,253),(758,253)); g.box(900,228,280,50,['융합 3층 + 디코더 4층','meeting_b와 같은 구조'],'fix',12.5); g.line((1040,253),(1078,253)); g.txt(1088,258,'누가 · 언제 · 어디서',13.5,c='b')
+g.txt(20,340,'새로 배우는 것 264,454개 (w 6개 + LN 2,048 + Linear 262,400) · 전체 11,143,825개',13)
+g.txt(20,366,'asr_in이 0에서 시작하므로 첫 걸음은 meeting_b와 같다. 인코더 안쪽은 아래 Fig. 9에 있다.',13)
+h_brief=('모델 H (meeting_h): ASR 인코더 은닉층을 더한다','meeting_b에 ASR 인코더 여섯 층의 상태를 더한 것만 그렸다. 층 안쪽과 크기는 접힌 그림에 있다.',g)
+
+g=G(1560,520,'C2 C3 요약')
+g.txt(20,32,'C2 · C3: 화자마다 한 줄이 같은 소리를 듣고 자기 말만 쓴다 (보라색·주황색만 새로 학습, ❄ 동결)',14,c='b')
+g.txt(20,60,'① 누가 언제',13,c='b')
+r1=flow(g,20,72,[(['마이크 1~4개',''],'fix',140),(['meeting 모델','Fig. 1, 따로 학습'],'fix',180),(['활동 [K, T]','누가 언제'],'fix',160),(['화자 k가 보는 상태','0 무음 · 1 나만 · 2 남만 · 3 겹침'],'fix',260)])
+g.txt(20,190,'② 소리 (기준 마이크 하나)',13,c='b')
+r2=flow(g,20,202,[(['기준 마이크','→ log-mel 128'],'fix',160),(['인코더 1~18층 ❄','회의마다 한 번'],'frz',180),(['줄 수만큼 복사','[줄, 13n, 1024]'],'fix',160),
+                  (['인코더 19~24층 ❄',''],'frz',250),(['C3만: StreamMix','2·4·6번째 층 뒤, 줄끼리'],'att2',230),(['투영 ❄','오디오 토큰 [줄, 13n, 2048]'],'frz',230)],
+         tags={3:'층마다 StateTransform · LoRA(q, v) r=8',5:'StateTransform (2048)'})
+g.line((r1[3][2],128),(r1[3][2],160),(r2[3][2],160),(r2[3][2],200)); g.txt(r1[3][2]+10,152,'상태',12.5)
+g.txt(20,330,'③ 글자',13,c='b')
+r3=flow(g,20,342,[(['프롬프트 + 오디오 토큰','오디오 자리에 끼움'],'fix',220),(['Qwen3 디코더 28층 ❄','Qwen3-ASR-1.7B'],'frz',240),(['lm_head ❄','2048→151,936'],'frz',170)],tags={1:'LoRA r=16 (q k v o gate up down)'})
+g.line((r2[-1][2],290),(r2[-1][2],316),(r3[0][2],316),(r3[0][2],340)); g.txt(r3[-1][1]+14,376,'화자 k의 글자',13.5,c='b')
+g.box(r3[2][2]+330,342,190,56,['state_head','2048→4, 학습 때 상태 맞히기'],'loss',12); g.line((r3[1][2]+70,342),(r3[1][2]+70,326),(r3[2][2]+330,326),(r3[2][2]+330,340))
+g.txt(20,452,'새로 배우는 것: C2 17,702,916개, C3 19,877,892개 (StreamMix 2,174,976개를 더함) · 나머지는 모두 동결',13)
+g.txt(20,478,'손실 = 글자 교차 엔트로피(그 화자의 말) + 0.2 × 상태 교차 엔트로피. 층 안쪽은 아래 Fig. 11, 부품 크기는 Fig. 12에 있다.',13)
+c_brief=('모델 C2 · C3 (trackc2): 화자마다 한 줄로 전사한다','meeting 모델의 활동을 받아, 동결 Qwen3-ASR에 새로 배우는 부분만 끼운 모양이다.',g)
+
+# what each model uses, for the cards at the top of chapter 10: (name, params, line, parts on, figure title)
+PARTS=(('위치','pos'),('목소리','voi'),('ASR 은닉층','dec'),('글자','att'))
+CARDS=(('meeting_b','10,879,371개','주 모델. 마이크 1~4개를 무작위로 배운다',(1,1,0,0),'전체 구조'),
+       ('meeting_b12','','마이크 1·2개로만 배운다',(1,1,0,0),'전체 구조'),
+       ('meeting_voice','','위치 입력·쌍둥이·목소리 가리기 없이',(0,1,0,0),'전체 구조'),
+       ('meeting_b_nolevel','10,857,227개','마이크의 절대 크기를 뺀다',(1,1,0,0),'전체 구조'),
+       ('meeting_h','11,143,825개','ASR 인코더 은닉층을 더한다',(1,1,1,0),'모델 H'),
+       ('c2 · c3','C2 17.7M · C3 19.9M 학습','화자마다 한 줄로 전사한다',(1,1,1,1),'모델 C2'),
+       ('GSS','학습 없음','마이크 여러 개로 분리한 뒤 동결 ASR로 전사',(1,1,0,1),'GSS'))
+
+def card_svg(on):
+    cells=''.join(f'<rect x="{i*46+1}" y="1" width="42" height="18" rx="4" class="{c if v else "off"}"/>' for i,((_,c),v) in enumerate(zip(PARTS,on)))
+    return f'<svg viewBox="0 0 184 20" class="mcard-glyph" aria-hidden="true">{cells}</svg>'
+
+
+def picker(seq):
+    """Cards linking every model to its figure."""
+    num={t:i for i,(t,_,_,_) in enumerate(seq,1)}
+    def fig_of(key): return next(i for t,i in num.items() if key in t)
+    legend=''.join(f'<span><i class="{c}"></i>{E(n)}</span>' for n,c in PARTS)
+    cards=''.join(f'<a class="mcard" href="#arch-fig-{fig_of(f)}"><b><code>{E(n)}</code></b>{card_svg(on)}<span class="mcard-line">{E(l)}</span>'
+                  f'<span class="mcard-meta">{E(p)}{" · " if p else ""}Fig. {fig_of(f)}</span></a>' for n,p,l,on,f in CARDS)
+    return f'<div class="mcards-legend">쓰는 부분: {legend}</div><div class="mcards">{cards}</div>\n'
+
+
+def index_seq():
+    """Figures in the order index.html shows them; 'more' ones are folded under the one before."""
+    return ([(figs[0][0],figs[0][1],figs[0][2],'main')]+[(t,c,g,'more') for t,c,g in figs[1:]]
+            +[(*h_brief,'main'),('H의 안쪽: 동결 ASR 인코더와 층 읽기',*more[0][1:],'more'),(*c_brief,'main'),('C2 · C3의 안쪽: 인코더·디코더 층',*more[1][1:],'more'),(*more[2],'more'),(*more[3],'main')])
+
+
+def index_blocks(seq, lo, hi):
+    out=''
+    for i,(t,c,g,kind) in enumerate(seq,1):
+        if not lo<=i<=hi: continue
+        fig=f'<figure class="fig-box arch"><div class="arch-scroll">{g.svg()}</div><figcaption>{E(c)}</figcaption></figure>'
+        if kind=='main':
+            out+=(f'<div class="subtopic-block"><h3 id="arch-fig-{i}" class="subtopic-h3" data-subtopic="Fig. {i} {E(t)}"><span class="sub-num">Fig. {i}</span>{E(t)}</h3>{fig}</div>\n')
+        else:
+            out+=f'<details class="arch-more" id="arch-fig-{i}"><summary><span class="sub-num">Fig. {i}</span>{E(t)}</summary>{fig}</details>\n'
+    return out
+
+
 
 def figures(items, start=1):
     return ''.join(f'<h2>Fig. {i}. {E(t)}</h2><p>{E(c)}</p><div class="s">{g.svg()}</div>' for i, (t, c, g) in enumerate(items, start))
@@ -580,8 +707,10 @@ if __name__ == '__main__':
     text = index.read_text(encoding='utf-8')
     if '<!-- ARCH:meeting -->' in text:
         rows = ''.join(f'<tr><th scope="row"><code>{E(a)}</code></th><td>{E(b)}</td><td class="num">{c:,}</td></tr>' for a, b, c in params)
-        text = between(text, 'meeting', blocks(figs, 1, 'arch-fig-'))
-        text = between(text, 'a100', blocks(more, len(figs) + 1, 'arch-fig-'))
+        seq = index_seq()
+        text = between(text, 'meeting', index_blocks(seq, 1, len(figs)))
+        text = between(text, 'a100', index_blocks(seq, len(figs) + 1, len(seq)))
+        text = between(text, 'picker', picker(seq))
         text = between(text, 'code', f'<pre class="arch-code">{code}</pre>\n')
         text = between(text, 'params', rows + f'<tr><th scope="row">합계</th><td></td><td class="num">{tot:,}</td></tr>\n')
         index.write_text(text, encoding='utf-8')

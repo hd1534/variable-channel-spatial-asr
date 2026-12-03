@@ -1014,6 +1014,62 @@ def chart() -> str:
 # ---------------------------------------------------------------- inject
 
 
+CARRY_CSS = """
+.carry-fig { --c-space: #0c6c86; --c-voice: #96386b; --c-loss: #b23a1e; --c-ta: #8a5a00; --c-tb: #3e6f2a; --c-on: #ffffff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .carry-fig { --c-space: #5cc0dc; --c-voice: #e58fbd; --c-loss: #ff9275; --c-ta: #e0ac4c; --c-tb: #8fc873; --c-on: #10191e; } }
+:root[data-theme="dark"] .carry-fig { --c-space: #5cc0dc; --c-voice: #e58fbd; --c-loss: #ff9275; --c-ta: #e0ac4c; --c-tb: #8fc873; --c-on: #10191e; }
+.carry-fig .carry-scroll { overflow-x: auto; }
+.carry-fig svg { display: block; inline-size: 100%; min-inline-size: 860px; block-size: auto; font-family: var(--font-sans); }
+.carry-fig svg text { fill: var(--body); }
+.carry-fig svg text.m { fill: var(--muted); }
+.carry-fig svg text.cs { fill: var(--c-space); } .carry-fig svg text.cv { fill: var(--c-voice); }
+.carry-fig svg text.cl { fill: var(--c-loss); } .carry-fig svg text.on { fill: var(--c-on); }
+.carry-fig .b { fill: var(--bg); stroke: var(--muted); } .carry-fig .b.sp { stroke: var(--c-space); }
+.carry-fig .b.vo { stroke: var(--c-voice); } .carry-fig .b.gt { stroke: var(--c-loss); }
+.carry-fig .el { stroke: var(--c-loss); stroke-width: 1.5; stroke-dasharray: 6 4; fill: none; }
+.carry-fig .fi { fill: var(--muted); } .carry-fig .fl { fill: var(--c-loss); }
+.carry-fig .ws { stroke: var(--c-space); } .carry-fig .wv { stroke: var(--c-voice); }
+.carry-fig .ds { fill: var(--c-space); } .carry-fig .dv { fill: var(--c-voice); } .carry-fig .do { fill: var(--ink); }
+.carry-fig .mic { fill: var(--ink); } .carry-fig .ta { fill: var(--c-ta); } .carry-fig .tb { fill: var(--c-tb); }
+.carry-fig .e { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+"""
+
+
+ARCH_UI_CSS = """
+details.arch-more { margin-block: 0.5rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+details.arch-more > summary { cursor: pointer; padding: 0.6rem 0.9rem; font-weight: 600; color: var(--ink); }
+details.arch-more > summary .sub-num { margin-inline-end: 0.5rem; color: var(--muted); }
+details.arch-more[open] > summary { border-block-end: 1px solid var(--line); }
+details.arch-more > :not(summary) { margin: 0.75rem; }
+.mcards-legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; font-size: 0.85rem; color: var(--muted); margin-block: 0.5rem; }
+.mcards-legend i { display: inline-block; inline-size: 0.9rem; block-size: 0.6rem; border-radius: 2px; margin-inline-end: 0.3rem; border: 1px solid #555; }
+.mcards { display: grid; grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); gap: 0.6rem; margin-block-end: 1rem; }
+.mcard { display: grid; gap: 0.35rem; padding: 0.7rem 0.8rem; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--body); text-decoration: none; }
+.mcard:hover { border-color: var(--accent); }
+.mcard b { color: var(--ink); }
+.mcard-glyph { inline-size: 100%; max-inline-size: 11.5rem; block-size: auto; }
+.mcard-glyph rect { stroke: #555; stroke-width: 1; }
+.mcard-line { font-size: 0.9rem; }
+.mcard-meta { font-size: 0.8rem; color: var(--muted); }
+.mcards .pos, .mcards-legend .pos { fill: #cfe8d5; background: #cfe8d5; }
+.mcards .voi, .mcards-legend .voi { fill: #f6d3e0; background: #f6d3e0; }
+.mcards .dec, .mcards-legend .dec { fill: #ded3f2; background: #ded3f2; }
+.mcards .att, .mcards-legend .att { fill: #ffcfa8; background: #ffcfa8; }
+.mcards .off { fill: none; stroke-dasharray: 3 2; opacity: 0.6; }
+.arch svg .off { fill: none; stroke-dasharray: 3 2; }
+"""
+
+
+def carry() -> str:
+    """The earlier proposed model (TAC + ECAPA + gated GRU), drawn once in docs/arch_static/proposed_carry.html."""
+    src = (Path(__file__).parent / "docs" / "arch_static" / "proposed_carry.html").read_text(encoding="utf-8").strip()
+    head = '<figure><h2>이전 모델 (proposed_carry / reset)</h2><div class="scroll">'
+    assert src.startswith(head), "proposed_carry.html changed shape"
+    src = src[len(head):]
+    src = src.replace("<figcaption>", '<figcaption><strong>4번 Proposed의 구조 (proposed_carry / reset).</strong> ', 1)
+    return '<figure class="fig-box carry-fig"><div class="carry-scroll">' + src
+
+
 def put(html: str, name: str, body: str, anchor: str, before: bool = True, replace_div_from: str | None = None) -> str:
     start, end = f"<!-- fig:{name} -->", f"<!-- /fig:{name} -->"
     block = f"{start}\n{body}\n{end}"
@@ -1056,13 +1112,18 @@ def inject(html: str) -> str:
     html = put(html, "data-flow", data_flow(), "")
     html = put(html, "eval-sets", eval_sets(), '<div tabindex="0" role="region" aria-labelledby="cap-hard"')
     html = put(html, "chart", chart(), '<div tabindex="0" role="region" aria-labelledby="cap-hard-res"')
+    s2 = html.index('aria-labelledby="cap-systems"')
+    tbl_end = html.index("</div>", html.index("</table>", s2)) + len("</div>")
+    if "<!-- fig:carry -->" not in html:
+        html = html[:tbl_end] + "\n<!-- fig:carry -->\n<!-- /fig:carry -->" + html[tbl_end:]
+    html = put(html, "carry", carry(), "")
     # styles and script
     if "/* fig-css */" in html:
         a, b = html.index("/* fig-css */"), html.index("/* /fig-css */") + len("/* /fig-css */")
-        html = html[:a] + "/* fig-css */" + CSS + "/* /fig-css */" + html[b:]
+        html = html[:a] + "/* fig-css */" + CSS + CARRY_CSS + ARCH_UI_CSS + "/* /fig-css */" + html[b:]
     else:
         i = html.index("</style>")
-        html = html[:i] + "/* fig-css */" + CSS + "/* /fig-css */\n" + html[i:]
+        html = html[:i] + "/* fig-css */" + CSS + CARRY_CSS + ARCH_UI_CSS + "/* /fig-css */\n" + html[i:]
     js = "<!-- fig-js --><script>" + SCENE_JS + TIO_JS + MIR_JS + ROOM_JS + "</script><!-- /fig-js -->"
     if "<!-- fig-js -->" in html:
         a, b = html.index("<!-- fig-js -->"), html.index("<!-- /fig-js -->") + len("<!-- /fig-js -->")

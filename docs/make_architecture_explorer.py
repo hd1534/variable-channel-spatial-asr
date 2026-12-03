@@ -5,7 +5,7 @@
 Tensor shapes come from one forward pass of ``MeetingModel`` built from ``configs/meeting/meeting_b.json``, parameter
 counts from the same model, and every code excerpt and line number from the source files as they are now; only the
 sentences are written here.  Run it again whenever the model changes: an anchor that no longer matches stops it.
-The two static figures (why position helps, the earlier proposed_carry model) are kept in ``docs/arch_static/``.
+The earlier proposed_carry figure (`arch_static/proposed_carry.html`) now lives in index.html section 2.1, drawn by tools_make_figures.py.
 """
 
 from __future__ import annotations
@@ -600,14 +600,137 @@ for key, sc, name, rows in (("pos.pair", "block_pair", "Pair Block", TIME), ("po
                 it["sub"] = "한 층의 값 (층마다 가중치는 따로)"
             ITEMS[key + suf] = it
 
+
+# ---------------------------------------------------------------- small pictures for the folded towers (as in figure 1.1 of the page)
+
+SPK = ("#3b7dd8", "#e07b39", "#3aa66a")
+INK, MUTED, LINE = "#333", "#777", "#aaa"
+
+
+def wave(x0: float, x1: float, y: float, amp: float, shift: float = 0.0, color: str = INK, seed: int = 0) -> str:
+    """One channel: the same two bursts of speech, moved by ``shift`` pixels (a mic further away hears it later)."""
+    pts = []
+    for i in range(int(x1 - x0) + 1):
+        u = (i - shift) / (x1 - x0)
+        env = sum(math.exp(-((u - c) / 0.09) ** 2) for c in (0.3, 0.68))
+        v = env * (math.sin(u * 95) * 0.7 + math.sin(u * 41 + 1) * 0.3) + 0.04 * math.sin(i * 2.3 + seed)
+        pts.append(f"{x0 + i:.0f},{y - amp * v:.1f}")
+    return f'<polyline points="{" ".join(pts)}" fill="none" stroke="{color}" stroke-width="1.2"/>'
+
+
+def t(x: float, y: float, s: str, size: float = 12, anchor: str = "middle", color: str = INK, weight: int = 400) -> str:
+    return f'<text x="{x}" y="{y}" font-size="{size}" text-anchor="{anchor}" fill="{color}" font-weight="{weight}">{html.escape(s)}</text>'
+
+
+def pill(x: float, y: float, w: float, h: float, a: str, b: str, fill: str = "#fff", dash: bool = False) -> str:
+    return (f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="7" style="fill:{fill};stroke:{MUTED};stroke-width:1.2'
+            + (';stroke-dasharray:4 3' if dash else '') + '"/>' + t(x + w / 2, y + h / 2 - 2, a, 13, weight=600) + t(x + w / 2, y + h / 2 + 13, b, 11, color=MUTED))
+
+
+def arrowhead(x: float, y: float) -> str:
+    return f'<path d="M{x - 6} {y - 4} L{x} {y} L{x - 6} {y + 4}" fill="none" stroke="{MUTED}" stroke-width="1.3"/>'
+
+
+def art_pos() -> str:
+    """A talker speaks; the wave reaches the four mics one after another (the rows on the left fill in that order),
+    and the order gives the direction. Animated by ART_JS: ids fa-*."""
+    cx, cy, R = 196, 80, 26
+    mics = [(-7, -7), (7, -7), (7, 7), (-7, 7)]
+    az = math.radians(40)
+    tx, ty = cx + 46 * math.cos(az), cy - 46 * math.sin(az)
+    d = [math.hypot(tx - (cx + mx), ty - (cy + my)) for mx, my in mics]
+    out = []
+    for k, y in enumerate((50, 68, 86, 104)):
+        shift = (d[k] - min(d)) * 2.2
+        out.append(t(20, y + 4, f"m{k}", 11, "end", MUTED))
+        out.append(f'<g id="fa-w{k}" opacity=".25">{wave(26, 132, y, 6, shift, INK, k)}</g>')
+        out.append(f'<line id="fa-tick{k}" x1="{51 + shift:.1f}" y1="{y - 8}" x2="{51 + shift:.1f}" y2="{y + 8}" stroke="#d35400" stroke-width="1.8" opacity="0"/>')
+    out.append(t(79, 124, "마이크마다 닿는 시각이 다름", 11, color=MUTED) + t(79, 138, "(PHAT 시간차)", 11, color=MUTED))
+    out.append(f'<path d="M138 80 H150" stroke="{LINE}" stroke-width="1.1"/>' + arrowhead(156, 80))
+    a0, a1 = az - 0.45, az + 0.45
+    out.append(f'<circle cx="{cx}" cy="{cy}" r="{R}" fill="#fff" stroke="{MUTED}" stroke-width="1.1"/>')
+    out.append(f'<path id="fa-wedge" opacity="0" d="M{cx} {cy} L{cx + R * math.cos(a0):.1f} {cy - R * math.sin(a0):.1f} A{R} {R} 0 0 0 {cx + R * math.cos(a1):.1f} {cy - R * math.sin(a1):.1f} Z" fill="#3aa66a" fill-opacity=".55" stroke="none"/>')
+    out.append(f'<clipPath id="fa-clip"><rect x="160" y="40" width="88" height="72"/></clipPath>'
+               f'<circle id="fa-ring" clip-path="url(#fa-clip)" cx="{tx:.1f}" cy="{ty:.1f}" r="0" fill="none" stroke="#3b7dd8" stroke-width="1.6" opacity="0"/>')
+    for k, (mx, my) in enumerate(mics):
+        out.append(f'<circle id="fa-halo{k}" cx="{cx + mx}" cy="{cy + my}" r="4" fill="none" stroke="#d35400" stroke-width="1.6" opacity="0"/>')
+        out.append(f'<circle cx="{cx + mx}" cy="{cy + my}" r="2.4" fill="{INK}"/>')
+    out.append(f'<circle cx="{tx:.1f}" cy="{ty:.1f}" r="5" fill="#3b7dd8"/>')
+    out.append(t(cx, 124, "소리가 온 방향", 11, color=MUTED) + t(cx, 138, "(SRP 방향 지도)", 11, color=MUTED))
+    out.append(f'<path d="M248 80 H256" stroke="{LINE}" stroke-width="1.1"/>' + arrowhead(262, 80))
+    out.append(pill(264, 59, 106, 42, "쌍·시간 어텐션", "0.125초마다 → s"))
+    out.append(f'<g id="fa-pos" data-d="{",".join(f"{v:.1f}" for v in d)}"></g>')
+    return "".join(out)
+
+
+def art_voi() -> str:
+    """A 1.5 s window slides along one microphone; each step stamps one voice print. Animated by ART_JS."""
+    out = [wave(20, 132, 74, 12, 0, INK)]
+    out.append(f'<rect id="fa-win" x="20" y="55" width="48" height="38" rx="3" style="fill:#c2185b;fill-opacity:.12;stroke:#c2185b;stroke-width:1.2"/>')
+    out.append(t(76, 112, "기준 마이크 1개를", 11, color=MUTED) + t(76, 126, "1.5초씩 0.5초 간격으로", 11, color=MUTED))
+    out.append(f'<path d="M138 74 H148" stroke="{LINE}" stroke-width="1.1"/>' + arrowhead(154, 74))
+    out.append(pill(156, 55, 82, 40, "ECAPA ❄", "+ log-mel"))
+    out.append(f'<path d="M242 74 H250" stroke="{LINE}" stroke-width="1.1"/>' + arrowhead(256, 74))
+    base = [0.9, 0.3, 0.7, 0.2, 0.8, 0.5, 0.4]  # one speaker: the pieces get nearly the same print
+    for row in range(4):
+        y = 52 + row * 11
+        cells = "".join(f'<rect x="{254 + c * 8}" y="{y}" width="7" height="9" style="fill:#c2185b;fill-opacity:{min(1, max(0.1, v + 0.12 * math.sin(row * 3 + c * 1.7))):.2f};stroke:none"/>'
+                        for c, v in enumerate(base))
+        out.append(f'<g id="fa-print{row}" opacity="0">{cells}</g>')
+    out.append(t(282, 112, "구간별 목소리 특징", 11, color=MUTED) + t(282, 126, "같은 사람이면 비슷", 11, color=MUTED))
+    return "".join(out)
+
+
+def art_fus() -> str:
+    out = []
+    # three token strips, added per instant; s and v sit where their wires come in (box top + 60 and + 110)
+    # the middle strip is the level of the reference mic per 0.125 s (meeting/model.py token_energy): loud = someone is talking
+    for lab, col, y in (("위치 s", "#7fbf8e", 54), ("음량 e", "#999", 79), ("목소리 v", "#e79ab6", 104)):
+        out.append(t(48, y + 10, lab, 11.5, "end", INK, 600))
+        if lab == "음량 e":
+            out.append("".join(f'<rect x="{52 + i * 7}" y="{y + 12 - h}" width="6" height="{h}" rx="1" style="fill:{col};stroke:none"/>'
+                               for i, h in enumerate((3, 11, 12, 2))))
+        else:
+            out.append("".join(f'<rect x="{52 + i * 7}" y="{y}" width="6" height="12" rx="1" style="fill:{col};stroke:none"/>' for i in range(4)))
+    out.append(t(54, 136, "e = 그 순간 소리 크기", 10.5, color=MUTED))
+    out.append(f'<circle cx="89" cy="85" r="7" fill="#fff" stroke="{INK}" stroke-width="1.2"/>' + t(89, 89.5, "+", 12))
+    out.append(f'<path d="M97 85 H102" stroke="{LINE}" stroke-width="1.1"/>' + arrowhead(108, 85))
+    n, cs, x0, y0 = 10, 9, 112, 44  # attention between instants: a concept sketch, not trained weights
+    talk = [0, 0, 0, 1, 1, -1, 2, 2, 0, 0]
+    for r in range(n):
+        for c in range(n):
+            near = math.exp(-abs(r - c) / 2)
+            v = (0.4 + 0.5 * near) if talk[r] == talk[c] and talk[r] >= 0 else (0.06 + 0.45 * near if talk[r] >= 0 and talk[c] >= 0 else 0.04 + 0.3 * near)
+            out.append(f'<rect x="{x0 + c * cs}" y="{y0 + r * cs}" width="{cs - 1}" height="{cs - 1}" style="fill:#d35400;fill-opacity:{v:.2f};stroke:none"/>')
+    out.append(f'<rect id="fa-row" x="{x0 - 1}" y="{y0 - 1}" width="{n * cs + 1}" height="{cs + 1}" style="fill:none;stroke:#1f5fa8;stroke-width:1.6" data-step="{cs}" data-n="{n}"/>')
+    out.append(t(x0 + n * cs / 2, y0 + n * cs + 14, "시간 어텐션 (개념도)", 11, color=MUTED))
+    return "".join(out)
+
+
+def art_dec() -> str:
+    out = []
+    rows = [(SPK[0], [(0.05, 0.35), (0.7, 0.95)]), (SPK[1], [(0.3, 0.6)]), (SPK[2], [(0.55, 0.8)])]
+    for q in range(8):  # eight learned queries; the ones in use become talkers
+        y = 50 + q * 11
+        used = q < 3
+        out.append(f'<circle cx="34" cy="{y}" r="4" fill="{SPK[q] if used else "#fff"}" stroke="{SPK[q] if used else LINE}" stroke-width="1.2"/>')
+        if used:
+            out.append(f'<path d="M40 {y} C70 {y} 70 {58 + q * 24} 96 {58 + q * 24}" fill="none" stroke="{SPK[q]}" stroke-width="1.1" stroke-dasharray="3 2"/>')
+    out.append(t(34, 146, "질의 8개", 11, color=MUTED))
+    for k, (col, segs) in enumerate(rows):
+        y = 58 + k * 24
+        out.append(t(104, y + 4, "ABC"[k], 12, "middle", col, 700))
+        out.append(f'<line x1="114" y1="{y}" x2="226" y2="{y}" stroke="#ddd" stroke-width="6" stroke-linecap="round"/>')
+        out.extend(f'<line class="fa-seg" data-a="{114 + 112 * a:.0f}" data-b="{114 + 112 * b:.0f}" x1="{114 + 112 * a:.0f}" y1="{y}" x2="{114 + 112 * b:.0f}" y2="{y}" stroke="{col}" stroke-width="6" stroke-linecap="round"/>' for a, b in segs)
+    out.append(f'<line id="fa-cur" x1="114" y1="48" x2="114" y2="114" stroke="{MUTED}" stroke-width="1" stroke-dasharray="2 2" opacity="0"/>')
+    out.append(t(170, 146, "누가 언제 · 어디서", 11, color=MUTED))
+    return "".join(out)
+
 LIVE_FIG = fig.overview(live=True, summaries={
-    "pos": ("위치 경로", ["마이크 4개 오디오 → 위치 토큰 s", "PHAT 지연 무늬 · 원래 값 · SRP 방향 지도", f"쌍 어텐션 ×{CFG.n_pair_layers} → 시간 어텐션 ×{CFG.n_space_layers}",
-                        f"{S('position_tokens')} · 파라미터 {P(*GROUPS['space']):,}개"], "pos"),
-    "voi": ("목소리 경로", ["기준 마이크 1개 → 목소리 토큰 v", "ECAPA(동결) + log-mel", f"시간 어텐션 ×{CFG.n_voice_layers}",
-                          f"파라미터 {P(*GROUPS['voice']):,}개"], "voi"),
-    "fus": ("합치기 + Fusion", ["s + v + 음량", f"시간 어텐션 ×{CFG.n_fusion_layers}", f"→ H {S('fusion_norm')}", f"파라미터 {P(*GROUPS['fuse']):,}개"], "fus"),
-    "dec": ("화자 질의 디코더", [f"질의 {CFG.n_queries}개가 H를 읽음", f"교차 → 자기 어텐션 ×{CFG.n_decoder_layers}", "→ 활동 · 존재 · 방위 · 거리",
-                           f"파라미터 {P(*GROUPS['dec']):,}개"], "dec"),
+    "pos": ("위치 경로", [f"→ 위치 토큰 s {S('position_tokens')} · 파라미터 {P(*GROUPS['space']):,}개"], "pos", art_pos()),
+    "voi": ("목소리 경로", [f"→ 목소리 토큰 v · 파라미터 {P(*GROUPS['voice']):,}개"], "voi", art_voi()),
+    "fus": ("합치기 + Fusion", [f"s + v + e → H · {P(*GROUPS['fuse']):,}개"], "fus", art_fus()),
+    "dec": ("화자 질의 디코더", [f"질의 → 화자 · {P(*GROUPS['dec']):,}개"], "dec", art_dec()),
 })
 LIVE = LIVE_FIG.svg()
 
@@ -620,15 +743,222 @@ for k in sorted(set(ITEMS) - used - {"fus.asr"}):
     print(f"  note: explained but not in the figure: {k}")
 ITEMS["fus.add"]["desc"] += f" (meeting_h는 여기에 동결 ASR 인코더의 은닉도 더한다: 파라미터 +{ASR_EXTRA:,}개.)"
 
+
+ART_JS = """<script>
+(function () {  // the folded boxes play the same kind of short loops as the figures of the main page
+  var $ = function (id) { return document.getElementById(id); };
+  if (!$('fa-pos')) return;
+  var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var D = $('fa-pos').getAttribute('data-d').split(',').map(Number), dMin = Math.min.apply(null, D);
+  var ring = $('fa-ring'), wedge = $('fa-wedge'), win = $('fa-win'), row = $('fa-row'), cur = $('fa-cur');
+  var segs = Array.prototype.slice.call(document.querySelectorAll('.fa-seg'));
+  var LOOP = 4.5, EMIT = 0.3, SPEED = 30, FLASH = 0.45;
+  function frame(t) {
+    // position: one ring from the talker, mics flash as it passes, their rows fill in, then the direction lights up
+    var r = (t - EMIT) * SPEED, last = 0;
+    ring.setAttribute('r', Math.max(0, r)); ring.setAttribute('opacity', r > 0 && r < Math.max.apply(null, D) + 10 ? 0.8 : 0);
+    D.forEach(function (d, k) {
+      var hit = t - (EMIT + d / SPEED); last = Math.max(last, EMIT + d / SPEED);
+      $('fa-halo' + k).setAttribute('opacity', hit >= 0 && hit < FLASH ? 1 - hit / FLASH : 0);
+      $('fa-halo' + k).setAttribute('r', 4 + 6 * Math.min(1, Math.max(0, hit / FLASH)));
+      $('fa-tick' + k).setAttribute('opacity', hit >= 0 ? 1 : 0);
+      $('fa-w' + k).setAttribute('opacity', hit >= 0 ? 1 : 0.25);
+    });
+    wedge.setAttribute('opacity', Math.max(0, Math.min(1, (t - last - 0.2) / 0.4)));
+    // voice: the window steps along the wave, each step adds one print
+    var step = Math.min(3, Math.floor(t / 0.9));
+    win.setAttribute('x', 20 + step * 21);
+    for (var k = 0; k < 4; k++) $('fa-print' + k).setAttribute('opacity', k <= step && t > 0.45 + k * 0.9 ? 1 : 0);
+    // fusion: one instant at a time looks at all the others
+    var n = +row.getAttribute('data-n'), cs = +row.getAttribute('data-step');
+    row.setAttribute('transform', 'translate(0 ' + (Math.floor(t / LOOP * n * 2) % n) * cs + ')');
+    // decoder: the answers are written left to right
+    var p = Math.min(1, t / (LOOP - 0.8)), x = 114 + 112 * p;
+    cur.setAttribute('x1', x); cur.setAttribute('x2', x); cur.setAttribute('opacity', p < 1 ? 0.8 : 0);
+    segs.forEach(function (s) {
+      var a = +s.getAttribute('data-a'), b = +s.getAttribute('data-b');
+      s.setAttribute('x2', Math.min(b, x)); s.setAttribute('opacity', x > a ? 1 : 0);
+    });
+  }
+  if (still) { frame(LOOP - 0.01); return; }
+  var t0 = performance.now(), last = t0;
+  function tick(now) {
+    if (document.hidden) t0 += now - last;  // the clock stands still while the page is hidden
+    last = now;
+    frame(((now - t0) / 1000) % LOOP);
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
+</script>"""
+
 # ---------------------------------------------------------------- page
 
 DATA = {"layout": LIVE_FIG.layout, "items": ITEMS, "snips": SNIPS, "total": TOTAL, "config": "configs/meeting/meeting_b.json"}
-STATIC = {name: (HERE / "arch_static" / f"{name}.html").read_text(encoding="utf-8") for name in ("why_position", "proposed_carry")}
 
 PAGE = (HERE / "arch_static" / "explorer_template.html").read_text(encoding="utf-8")
 PAGE = (PAGE.replace("/*DATA*/null", json.dumps(DATA, ensure_ascii=False).replace("</", "<\\/"))
             .replace("<!--FIG-->", LIVE)
-            .replace("<!--WHY-->", STATIC["why_position"]).replace("<!--CARRY-->", STATIC["proposed_carry"])
             .replace("<!--TOTAL-->", f"{TOTAL:,}"))
+PAGE = PAGE.replace("</body>", ART_JS + "\n</body>")
 (HERE / "architecture.html").write_text(PAGE, encoding="utf-8")
 print(f"docs/architecture.html: one figure, {len(used)} parts explained, {len(SNIPS)} code excerpts, {TOTAL:,} parameters")
+
+# ---------------------------------------------------------------- the same explorer inside index.html (chapter 11)
+# make_architecture.py writes the static Fig. 1 and the folded Fig. 2-7 (what a reader without scripts sees). This adds the
+# explorer between the ARCH:explorer markers; its script moves it over the static Fig. 1, gathers Fig. 2-7 under it, and
+# opens the one that shows the inside of the part clicked.
+
+def scope_css(css: str, root: str = ".arch-x") -> str:
+    """Prefix every selector with the explorer's root; drop page-level and dark-theme rules (figures stay on paper)."""
+    out, i = [], 0
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    while i < len(css):
+        j = css.find("{", i)
+        if j < 0:
+            break
+        sel = css[i:j].strip()
+        if sel.startswith("@media"):
+            depth, k = 1, j + 1
+            while depth:
+                depth += {"{": 1, "}": -1}.get(css[k], 0); k += 1
+            inner = css[j + 1:k - 1]
+            if "max-width" in sel:
+                out.append(sel + "{" + scope_css(inner, root) + "}")
+            i = k
+            continue
+        k = css.index("}", j)
+        body = css[j + 1:k]
+        i = k + 1
+        parts = []
+        for s in sel.split(","):
+            s = s.strip()
+            if s.startswith(":root"):
+                if s == ":root":
+                    parts.append(root)
+                continue
+            if s in ("*", "body", "main", "main>*", "header", "h1") or s.startswith("h1"):
+                continue
+            s = s.replace("body:not(.train)", f"{root}:not(.train)").replace("body.train", f"{root}.train")
+            parts.append(s if s.startswith(root) else f"{root} {s}")
+        if parts:
+            out.append(",".join(parts) + "{" + body + "}")
+    return "\n".join(out)
+
+
+TPL = (HERE / "arch_static" / "explorer_template.html").read_text(encoding="utf-8")
+EMBED_CSS = scope_css(TPL[TPL.index("<style>") + 7:TPL.index("</style>")]) + """
+.arch-x[hidden]{display:none}
+.arch-x>*,.arch-x .explorer>*{min-width:0}
+.arch-x{display:grid;gap:12px;color:var(--fg);font-family:var(--display);line-height:1.6;margin-block-end:12px}
+.arch-x .panel{top:5rem;max-height:calc(100vh - 6rem)}
+.arch-x .panel h2{margin:0}
+.arch-x .ax-go{font:600 13px var(--display);background:var(--surface);color:var(--tc);border:1px solid var(--line);border-radius:5px;padding:4px 10px;cursor:pointer;justify-self:start}
+.arch-x .ax-detail{display:grid;gap:8px}
+.arch-x .ax-links{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.arch-x .ax-links .hint{flex-basis:100%}
+.arch-x .ax-detail>h4{margin:6px 0 0;font-size:15px}
+.arch-x .ax-dhead{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
+.arch-x .ax-dhead h4{margin:0;font-size:15px}
+.arch-x .ax-tabs{display:flex;flex-wrap:wrap;gap:6px}
+.arch-x .ax-tabs button{font:600 13px var(--display);background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:5px;padding:5px 10px;cursor:pointer}
+.arch-x .ax-tabs button[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.arch-x .ax-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:900px){.arch-x .ax-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.arch-x .ax-card{display:grid;gap:6px;align-content:start;text-align:left;font:inherit;font-size:13px;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px;cursor:pointer}
+.arch-x .ax-card:hover{border-color:var(--tc)}
+.arch-x .ax-card[aria-pressed="true"],.arch-x .ax-tbl tr[aria-selected="true"]{outline:2px solid #d35400;outline-offset:-1px}
+.arch-x .ax-card .thumb{display:block;block-size:120px;border-radius:4px;overflow:hidden;padding:4px}
+.arch-x .ax-card .thumb svg{inline-size:100%;block-size:100%;min-inline-size:0!important}
+.arch-x .ax-parts{color:var(--muted);font-size:12px}
+.arch-x .ax-tbl{border-collapse:collapse;font-size:13.5px;inline-size:100%}
+.arch-x .ax-tbl th,.arch-x .ax-tbl td{border-bottom:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+.arch-x .ax-tbl tbody tr{cursor:pointer}.arch-x .ax-tbl tbody tr:hover{background:var(--codebg)}
+.arch-x .ax-stage figure{margin:0}"""
+
+JS = TPL[TPL.index("<script>") + 8:TPL.index("</script>")]
+JS = JS.replace("(function(){", "(function(){\nconst ROOT=document.getElementById('arch-x');if(!ROOT)return;", 1)
+for a, b in (("getElementById('canvas')", "getElementById('ax-canvas')"), ("getElementById('panel')", "getElementById('ax-panel')"),
+             ("getElementById('tip')", "getElementById('ax-tip')"), ("document.querySelectorAll('.fold-all button')", "ROOT.querySelectorAll('.fold-all button')"),
+             ("document.querySelectorAll('.mode button')", "ROOT.querySelectorAll('.mode button')"),
+             ("document.body.classList.toggle('train'", "ROOT.classList.toggle('train'"),
+             ("panel.innerHTML=h;", "panel.innerHTML=h+detHint(id);"),
+             ("  layout();show(pinned);\n}", "  layout();show(pinned);pickDetail(pinned);\n}"),
+             ("(it.codes||[]).forEach(c=>h+=codeHTML(c));", "h+=colLinks(id);(it.codes||[]).forEach(c=>h+=codeHTML(c));")):
+    assert a in JS, a
+    JS = JS.replace(a, b)
+tail = "layout();show(null);\n})();"
+assert JS.rstrip().endswith(tail)
+JS = JS.rstrip()[:-len(tail)] + r"""
+// which figure shows the inside of a part (Fig. 2-7 of index.html)
+const DET=[[/^(pos\.(audio|gcc|raw|srp)|voi\.(audio|mel)|fus\.(energy|audio))$/,2],[/^pos\.(pair|cls|raw_in$|add$)/,3],[/^voi\.ecapa/,6],
+  [/^(loss\.|voi\.mask|pos\.tokaz|fus\.contrast)/,7],[/^(dec\.(q|queries)$|head\.|fus\.kv)/,5],[/^(pos\.space|voi\.block|fus\.block|dec\.block|[a-z]+\.norm$)/,4]];
+function detOf(id){if(!id)return 0;for(const [r,n] of DET)if(r.test(id))return n;return 0}
+const slot=ROOT.querySelector('.ax-detail');
+function detEl(n){return document.getElementById('arch-fig-'+n)}
+function detTitle(n){const d=detEl(n);return d?d.querySelector('summary').textContent.replace(/^Fig\.\s*\d+/,'').trim():''}
+function detHint(id){const n=detOf(id);if(!n||!detEl(n))return '';
+  return `<p class="hint">안쪽 그림: Fig. ${n} ${esc(detTitle(n))}. 누르면 아래 그림 보기에 나온다.</p>`+(pinned===id?`<button type="button" class="ax-go" data-go="${n}">Fig. ${n}로 내려가기 ↓</button>`:'')}
+// the inside figures: one viewer (default), a thumbnail grid or a table; the folded list stays for readers without scripts
+const FIGS=[];
+for(let n=2;n<=7;n++){const d=detEl(n);if(!d)continue;const f=d.querySelector('figure');const cap=f.querySelector('figcaption');
+  const parts=[];Object.keys(IT).forEach(k=>{if(detOf(k)===n&&IT[k].title&&!parts.includes(IT[k].title))parts.push(IT[k].title)});
+  FIGS.push({n,d,f,title:detTitle(n),cap:cap?cap.textContent:'',parts});d.hidden=true}
+let cur=FIGS.length?FIGS[0].n:0, view='viewer';
+try{view=localStorage.getItem('ax-view')||'viewer'}catch(e){}
+const stage=slot.querySelector('.ax-stage'), views=slot.querySelector('.ax-views');
+function thumb(F){const s=F.f.querySelector('svg').cloneNode(true);s.removeAttribute('style');s.querySelectorAll('[id]').forEach(e=>e.removeAttribute('id'));s.setAttribute('aria-hidden','true');return s}
+function parts(F,k){return F.parts.slice(0,k).map(esc).join(' · ')+(F.parts.length>k?` 외 ${F.parts.length-k}개`:'')}
+function render(){
+  slot.querySelectorAll('.ax-viewsel button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===view));
+  let h='';
+  if(view==='viewer')h='<div class="ax-tabs">'+FIGS.map(F=>`<button type="button" data-n="${F.n}" aria-pressed="${F.n===cur}">Fig. ${F.n} ${esc(F.title)}</button>`).join('')+'</div>';
+  else if(view==='grid')h='<div class="ax-grid">'+FIGS.map(F=>`<button type="button" class="ax-card" data-n="${F.n}" aria-pressed="${F.n===cur}"><span class="thumb arch" data-thumb="${F.n}"></span><b>Fig. ${F.n} ${esc(F.title)}</b><span class="ax-parts">${parts(F,4)}</span></button>`).join('')+'</div>';
+  else h='<div class="table-wrap"><table class="ax-tbl"><thead><tr><th scope="col">그림</th><th scope="col">무엇을 보여 주나</th><th scope="col">구조도의 어느 상자</th></tr></thead><tbody>'+
+    FIGS.map(F=>`<tr data-n="${F.n}" tabindex="0" aria-selected="${F.n===cur}"><th scope="row">Fig. ${F.n}<br>${esc(F.title)}</th><td>${esc(F.cap)}</td><td>${parts(F,8)}</td></tr>`).join('')+'</tbody></table></div>';
+  views.innerHTML=h;
+  views.querySelectorAll('[data-thumb]').forEach(t=>t.appendChild(thumb(FIGS.find(F=>F.n===+t.dataset.thumb))));
+  const F=FIGS.find(F=>F.n===cur);stage.replaceChildren();if(F){F.f.hidden=false;stage.appendChild(F.f)}
+}
+function select(n,scroll){if(!FIGS.some(F=>F.n===n))return;cur=n;render();if(scroll)slot.scrollIntoView({behavior:'smooth',block:'start'})}
+slot.querySelector('.ax-viewsel').addEventListener('click',ev=>{const b=ev.target.closest('[data-view]');if(!b)return;view=b.dataset.view;try{localStorage.setItem('ax-view',view)}catch(e){}render()});
+views.addEventListener('click',ev=>{const b=ev.target.closest('[data-n]');if(b)select(+b.dataset.n)});
+views.addEventListener('keydown',ev=>{const b=ev.target.closest('tr[data-n]');if(b&&(ev.key==='Enter'||ev.key===' ')){ev.preventDefault();select(+b.dataset.n)}});
+function pickDetail(id){const n=detOf(id);if(n)select(n);show(pinned)}
+// a tower lists the inside figures of its parts
+function colLinks(id){if(!id||!id.startsWith('col.'))return '';const c=id.slice(4),ns=new Set();
+  canvas.querySelectorAll(`g.col[data-col="${c}"] [data-id]`).forEach(g=>{const n=detOf(g.dataset.id);if(n&&detEl(n))ns.add(n)});
+  if(!ns.size)return '';
+  return '<div class="ax-links"><span class="hint">이 탑의 안쪽 그림</span>'+[...ns].sort((a,b)=>a-b).map(n=>`<button type="button" class="ax-go" data-go="${n}">Fig. ${n} ${esc(detTitle(n))}</button>`).join('')+'</div>'}
+panel.addEventListener('click',ev=>{const b=ev.target.closest('[data-go]');if(b)select(+b.dataset.go,true)});
+// take the place of the static Fig. 1 and gather Fig. 2-7 under the explorer
+const h=document.getElementById('arch-fig-1'), blk=h&&h.closest('.subtopic-block');
+if(blk){const f=blk.querySelector('figure');blk.insertBefore(ROOT,f);f.hidden=true}
+for(let n=2;n<=7;n++){const d=detEl(n);if(d)slot.appendChild(d)}
+render();
+ROOT.hidden=false;
+// the chapter may sit in a hidden tab: lay out once it has a size
+let laid=false;
+function ready(){if(!laid&&canvas.getBoundingClientRect().width>0){laid=true;layout();show(null)}}
+if(window.ResizeObserver)new ResizeObserver(ready).observe(canvas);ready();
+})();"""
+
+body = TPL[TPL.index('<section>'):TPL.index('</section>') + len('</section>')]
+body = (body.replace('id="canvas"', 'id="ax-canvas"').replace('id="panel"', 'id="ax-panel"')
+            .replace("<!--FIG-->", LIVE).replace("<!--TOTAL-->", f"{TOTAL:,}").replace("<section>", "").replace("</section>", ""))
+bar = TPL[TPL.index('<div class="seg mode"'):TPL.index('</div>', TPL.index('<div class="seg mode"')) + 6]
+EMBED = (f'<div class="arch-x" id="arch-x" hidden><style>{EMBED_CSS}</style><div class="bar">{bar}</div>{body}'
+         '<div class="ax-detail"><div class="ax-dhead"><h4>부분별 안쪽 그림 · 구조도에서 상자를 누르면 바뀐다</h4>'
+         '<div class="seg ax-viewsel" role="group" aria-label="보기"><button type="button" data-view="viewer">보기 창</button><button type="button" data-view="grid">격자</button><button type="button" data-view="table">표</button></div></div>'
+         '<div class="ax-views"></div><div class="ax-stage"></div></div>'
+         '<div class="tip" id="ax-tip" hidden></div>'
+         f'<script>{JS.replace("/*DATA*/null", json.dumps(DATA, ensure_ascii=False).replace("</", "<" + chr(92) + "/"))}</script>{ART_JS}</div>')
+
+INDEX = HERE / "index.html"
+text = INDEX.read_text(encoding="utf-8")
+A, B = "<!-- ARCH:explorer -->", "<!-- /ARCH:explorer -->"
+if A not in text:
+    k = text.index("<!-- /ARCH:meeting -->") + len("<!-- /ARCH:meeting -->")
+    text = text[:k] + f"\n{A}\n{B}" + text[k:]
+text = text[:text.index(A) + len(A)] + "\n" + EMBED + "\n" + text[text.index(B):]
+INDEX.write_text(text, encoding="utf-8")
+print(f"docs/index.html: explorer embedded ({len(EMBED):,} bytes)")

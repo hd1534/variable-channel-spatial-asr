@@ -21,8 +21,6 @@ h1{font-size:28px;line-height:1.25;margin:0}h2{font-size:20px;margin:0 0 4px}p{m
 .seg button+button{border-left:1px solid var(--line)}
 .seg button[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
 .seg.mode button[data-mode="train"][aria-pressed="true"]{background:var(--loss);color:var(--on)}
-#play{font:600 14px var(--display);color:var(--bg);background:var(--fg);border:0;border-radius:5px;padding:8px 14px;cursor:pointer}
-.tab[hidden]{display:none}
 .explorer{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,30%);gap:18px;align-items:start}
 @media (max-width:900px){.explorer{grid-template-columns:1fr}}
 .left{display:grid;gap:10px;min-width:0}
@@ -41,15 +39,6 @@ h1{font-size:28px;line-height:1.25;margin:0}h2{font-size:20px;margin:0 0 4px}p{m
 .code pre .n{display:inline-block;width:3.6em;padding-right:10px;text-align:right;color:var(--muted);user-select:none}
 .tip{position:fixed;pointer-events:none;background:var(--fg);color:var(--bg);font:12px var(--mono);padding:3px 8px;border-radius:4px;z-index:9;white-space:nowrap}
 svg text{fill:var(--fg)}svg text.m{fill:var(--muted)}
-/* the two static figures, as they were */
-figure{margin:0;display:grid;gap:12px}figcaption{color:var(--muted);font-size:14.5px;max-width:75ch}
-.scroll{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:8px}.scroll svg{display:block;width:100%;min-width:860px;height:auto;font-family:var(--display)}
-.tag{font-size:12px;font-weight:600;border:1px solid var(--loss);color:var(--loss);border-radius:4px;padding:1px 7px;margin-left:8px;vertical-align:middle}
-svg text.cs{fill:var(--space)}svg text.cv{fill:var(--voice)}svg text.cl{fill:var(--loss)}svg text.on{fill:var(--on)}
-.b{fill:var(--bg);stroke:var(--muted)}.b.sp{stroke:var(--space)}.b.vo{stroke:var(--voice)}.b.gt{stroke:var(--loss)}.room{fill:none;stroke:var(--line)}
-.el{stroke:var(--loss);stroke-width:1.5;stroke-dasharray:6 4}.fi{fill:var(--muted)}.fl{fill:var(--loss)}
-.ws{stroke:var(--space)}.wv{stroke:var(--voice)}.ds{fill:var(--space)}.dv{fill:var(--voice)}.do{fill:var(--fg)}.mic{fill:var(--fg)}.ta{fill:var(--ta)}.tb{fill:var(--tb)}.tc{fill:var(--tc)}.sf{fill:var(--space)}.vf{fill:var(--voice)}.off{fill:none;stroke:var(--line)}.sq{stroke:var(--space)}.vq{stroke:var(--voice)}.tas{stroke:var(--ta)}.tbs{stroke:var(--tb)}
-.scroll .e{stroke:var(--muted);stroke-width:1.5;fill:none}
 
 .legend{display:none}
 .canvas{position:relative;overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:6px;padding:8px}
@@ -73,20 +62,14 @@ body.train .fig .tr rect{stroke-width:2.4}
 <header>
   <h1>마이크 여러 개로 “누가 말했나” 찾기</h1>
   <div class="bar">
-    <div class="seg tabs" role="group" aria-label="보기">
-      <button type="button" data-tab="explore" aria-pressed="true">구조 탐색</button>
-      <button type="button" data-tab="why" aria-pressed="false">위치가 단서인 이유</button>
-      <button type="button" data-tab="carry" aria-pressed="false">이전 모델</button>
-    </div>
     <div class="seg mode" role="group" aria-label="추론 또는 학습">
       <button type="button" data-mode="infer" aria-pressed="true">추론</button>
       <button type="button" data-mode="train" aria-pressed="false">학습 때 더하는 것</button>
     </div>
-    <button id="play" type="button" hidden>애니메이션 멈추기</button>
   </div>
 </header>
 
-<section class="tab" id="tab-explore">
+<section>
   <div class="explorer">
     <div class="left">
       <div class="bar"><div class="seg fold-all" role="group" aria-label="모두 펼치기 또는 접기">
@@ -97,12 +80,6 @@ body.train .fig .tr rect{stroke-width:2.4}
     </div>
     <aside class="panel" id="panel" aria-live="polite"></aside>
   </div>
-</section>
-<section class="tab" id="tab-why" hidden>
-<!--WHY-->
-</section>
-<section class="tab" id="tab-carry" hidden>
-<!--CARRY-->
 </section>
 </main>
 <div class="tip" id="tip" hidden></div>
@@ -213,16 +190,6 @@ document.addEventListener('keydown',ev=>{if(ev.key==='Escape'){pinned=null;layou
 document.querySelectorAll('.mode button').forEach(b=>b.addEventListener('click',()=>{
   mode=b.dataset.mode;document.body.classList.toggle('train',mode==='train');
   document.querySelectorAll('.mode button').forEach(x=>x.setAttribute('aria-pressed',x===b));show(pinned)}));
-// tabs and the animations of the two static figures
-const play=document.getElementById('play');let on=true;
-const anims=()=>[].slice.call(document.querySelectorAll('.scroll svg'));
-function setAnim(v){on=v;anims().forEach(x=>v?x.unpauseAnimations():x.pauseAnimations());play.textContent=v?'애니메이션 멈추기':'애니메이션 재생'}
-play.addEventListener('click',()=>setAnim(!on));
-if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)setAnim(false);
-document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{
-  document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-pressed',x===b));
-  document.querySelectorAll('.tab').forEach(t=>t.hidden=t.id!=='tab-'+b.dataset.tab);
-  document.querySelector('.mode').hidden=b.dataset.tab!=='explore';play.hidden=b.dataset.tab==='explore'}));
 layout();show(null);
 })();
 </script>
