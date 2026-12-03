@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VC-SASR 모델 구조도</title>
+<!-- written by docs/make_architecture_explorer.py from docs/arch_static/explorer_template.html; edit those, not this file -->
+<style>
+:root{--bg:#f3f6f7;--surface:#fbfcfd;--fg:#15242c;--muted:#536772;--line:#b9c6cc;--space:#0c6c86;--voice:#96386b;--loss:#b23a1e;--ta:#8a5a00;--tb:#3e6f2a;--on:#ffffff;--tc:#1f5fa8;--hl:#fff3c4;--codebg:#eef2f4;
+--display:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10191e;--surface:#17232a;--fg:#e4edf0;--muted:#9fb2bb;--line:#40525c;--space:#5cc0dc;--voice:#e58fbd;--loss:#ff9275;--ta:#e0ac4c;--tb:#8fc873;--tc:#84b4f0;--on:#10191e;--hl:#4a3f12;--codebg:#0d1519;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10191e;--surface:#17232a;--fg:#e4edf0;--muted:#9fb2bb;--line:#40525c;--space:#5cc0dc;--voice:#e58fbd;--loss:#ff9275;--ta:#e0ac4c;--tb:#8fc873;--tc:#84b4f0;--on:#10191e;--hl:#4a3f12;--codebg:#0d1519;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--display);line-height:1.6}
+main{max-width:1600px;margin:0 auto;padding:28px max(16px,env(safe-area-inset-left,0px)) 48px;display:grid;gap:22px}
+main>*{min-width:0}
+header{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center;justify-content:space-between}
+h1{font-size:28px;line-height:1.25;margin:0}h2{font-size:20px;margin:0 0 4px}p{margin:0}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}.seg[hidden]{display:none}
+.seg button{font:600 14px var(--display);background:var(--surface);color:var(--fg);border:0;padding:8px 14px;cursor:pointer}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
+.seg.mode button[data-mode="train"][aria-pressed="true"]{background:var(--loss);color:var(--on)}
+#play{font:600 14px var(--display);color:var(--bg);background:var(--fg);border:0;border-radius:5px;padding:8px 14px;cursor:pointer}
+.tab[hidden]{display:none}
+.explorer{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,30%);gap:18px;align-items:start}
+@media (max-width:900px){.explorer{grid-template-columns:1fr}}
+.left{display:grid;gap:10px;min-width:0}
+.canvas{position:relative;overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:6px}
+.hint{font-size:13px;color:var(--muted)}
+.panel{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px 18px;display:grid;gap:10px;align-content:start}
+.panel h2{font-size:19px}.panel .sub{color:var(--muted);font-size:14px;margin-top:-6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}.chip{font-size:12.5px;border:1px solid var(--line);border-radius:4px;padding:1px 8px;color:var(--muted)}
+.chip.st{color:var(--fg)}.chip.tr{border-color:var(--loss);color:var(--loss)}
+.panel p{font-size:14.5px}
+.trainbox{border-left:3px solid var(--loss);padding:4px 0 4px 10px;font-size:14px}
+.trainbox b{color:var(--loss)}
+.code{display:grid;gap:4px}.code .loc{font:600 12.5px var(--mono);color:var(--muted)}
+.code pre{margin:0;background:var(--codebg);border-radius:5px;padding:6px 0;overflow:auto;max-height:360px;font:12px/1.5 var(--mono)}
+.code pre div{white-space:pre;padding:0 10px 0 0}.code pre div.f{background:var(--hl)}
+.code pre .n{display:inline-block;width:3.6em;padding-right:10px;text-align:right;color:var(--muted);user-select:none}
+.tip{position:fixed;pointer-events:none;background:var(--fg);color:var(--bg);font:12px var(--mono);padding:3px 8px;border-radius:4px;z-index:9;white-space:nowrap}
+svg text{fill:var(--fg)}svg text.m{fill:var(--muted)}
+/* the two static figures, as they were */
+figure{margin:0;display:grid;gap:12px}figcaption{color:var(--muted);font-size:14.5px;max-width:75ch}
+.scroll{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:8px}.scroll svg{display:block;width:100%;min-width:860px;height:auto;font-family:var(--display)}
+.tag{font-size:12px;font-weight:600;border:1px solid var(--loss);color:var(--loss);border-radius:4px;padding:1px 7px;margin-left:8px;vertical-align:middle}
+svg text.cs{fill:var(--space)}svg text.cv{fill:var(--voice)}svg text.cl{fill:var(--loss)}svg text.on{fill:var(--on)}
+.b{fill:var(--bg);stroke:var(--muted)}.b.sp{stroke:var(--space)}.b.vo{stroke:var(--voice)}.b.gt{stroke:var(--loss)}.room{fill:none;stroke:var(--line)}
+.el{stroke:var(--loss);stroke-width:1.5;stroke-dasharray:6 4}.fi{fill:var(--muted)}.fl{fill:var(--loss)}
+.ws{stroke:var(--space)}.wv{stroke:var(--voice)}.ds{fill:var(--space)}.dv{fill:var(--voice)}.do{fill:var(--fg)}.mic{fill:var(--fg)}.ta{fill:var(--ta)}.tb{fill:var(--tb)}.tc{fill:var(--tc)}.sf{fill:var(--space)}.vf{fill:var(--voice)}.off{fill:none;stroke:var(--line)}.sq{stroke:var(--space)}.vq{stroke:var(--voice)}.tas{stroke:var(--ta)}.tbs{stroke:var(--tb)}
+.scroll .e{stroke:var(--muted);stroke-width:1.5;fill:none}
+
+.legend{display:none}
+.canvas{position:relative;overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:6px;padding:8px}
+.fig svg{display:block;width:100%;height:auto;min-width:900px!important;font-family:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+.fig svg text{white-space:pre;fill:#1b1b1b}.fig svg text.mono{font-family:ui-monospace,Menlo,monospace}.fig svg text.b{font-weight:600}.fig svg text.hintt{fill:#555}
+.fig rect{stroke:#555;stroke-width:1.2}.fig .fix{fill:#f2f2f2}.fig .frz{fill:#dfeaf7}.fig .pos{fill:#cfe8d5}.fig .voi{fill:#f6d3e0}.fig .fus{fill:#fbeccb}.fig .dec{fill:#ded3f2}.fig .att{fill:#ffcfa8}.fig .att2{fill:#f9a78b}.fig .ffn{fill:#bfe3f2}.fig .ln0{fill:#fdf6b2}.fig .msk{fill:#e3e0da;stroke-dasharray:4 3}.fig .loss{fill:#fff;stroke:#c0392b}.fig .fr{fill:none;stroke:#888;stroke-dasharray:5 4}
+.fig .ln{fill:none;stroke:#333;stroke-width:1.5}.fig .res{fill:none;stroke:#333;stroke-width:1.4;stroke-dasharray:5 3}.fig .plus{fill:#fff;stroke:#333;stroke-width:1.4}
+.fig .hit,.fig .colbox,.fig .fold{cursor:pointer}
+.fig .hit:hover rect,.fig .hit:hover circle{stroke:#1f5fa8;stroke-width:2.6}.fig .hit:hover path.ln{stroke:#1f5fa8;stroke-width:2.6}.fig .hit:hover text{fill:#1f5fa8}
+.fig .sel rect,.fig .sel circle{stroke:#d35400!important;stroke-width:3.2!important}.fig .sel path.ln{stroke:#d35400;stroke-width:3}.fig .sel>text{fill:#a04000}
+.fig .cb{stroke:#555;stroke-width:1.6}.fig .colbox:hover .cb{stroke:#1f5fa8;stroke-width:3}.fig .colbox.sel .cb{stroke:#d35400;stroke-width:3.2}
+.fig .foldr{fill:#fff;stroke:#888}.fig .fold:hover .foldr{stroke:#1f5fa8;stroke-width:2}
+.fig .tr{transition:opacity .2s}
+body:not(.train) .fig .tr{opacity:.16}
+body.train .fig .tr rect{stroke-width:2.4}
+.panel .tr-off{opacity:.55}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>마이크 여러 개로 “누가 말했나” 찾기</h1>
+  <div class="bar">
+    <div class="seg tabs" role="group" aria-label="보기">
+      <button type="button" data-tab="explore" aria-pressed="true">구조 탐색</button>
+      <button type="button" data-tab="why" aria-pressed="false">위치가 단서인 이유</button>
+      <button type="button" data-tab="carry" aria-pressed="false">이전 모델</button>
+    </div>
+    <div class="seg mode" role="group" aria-label="추론 또는 학습">
+      <button type="button" data-mode="infer" aria-pressed="true">추론</button>
+      <button type="button" data-mode="train" aria-pressed="false">학습 때 더하는 것</button>
+    </div>
+    <button id="play" type="button" hidden>애니메이션 멈추기</button>
+  </div>
+</header>
+
+<section class="tab" id="tab-explore">
+  <div class="explorer">
+    <div class="left">
+      <div class="bar"><div class="seg fold-all" role="group" aria-label="모두 펼치기 또는 접기">
+        <button type="button" data-all="open">모두 펼치기</button><button type="button" data-all="close">모두 접기</button></div>
+        <span class="hint">아래에서 위로 흐른다 · 큰 상자를 누르면 펼쳐지고, 펼친 탑 아래의 ‘접기’로 다시 접는다.</span></div>
+      <div class="canvas fig" id="canvas"><!--FIG--></div>
+      <p class="hint">상자·선·⊕에 마우스를 올리면 오른쪽 설명과 실제 코드가 바뀌고, 마우스 옆에 파일:줄이 나온다. 누르면 설명이 고정되고, 빈 곳을 누르면 풀린다. ‘학습 때 더하는 것’을 켜면 학습 때만 있는 상자(손실, 목소리 가리기)가 진해진다. 모양의 T는 토큰 수(0.125초마다 하나), 숫자는 meeting_b 설정(파라미터 <!--TOTAL-->개)에서 코드로 읽은 값이다.</p>
+    </div>
+    <aside class="panel" id="panel" aria-live="polite"></aside>
+  </div>
+</section>
+<section class="tab" id="tab-why" hidden>
+<!--WHY-->
+</section>
+<section class="tab" id="tab-carry" hidden>
+<!--CARRY-->
+</section>
+</main>
+<div class="tip" id="tip" hidden></div>
+<script>
+(function(){
+const DATA=/*DATA*/null;
+const IT=DATA.items, SN=DATA.snips;
+let mode='infer', pinned=null;
+const canvas=document.getElementById('canvas'), panel=document.getElementById('panel'), tip=document.getElementById('tip');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const open=new Set();
+function cols(){return [...canvas.querySelectorAll('.colbox')].map(b=>b.dataset.col)}
+// Lay the figure out for the current folding. An open tower stays as drawn (moved sideways only); a folded one is a
+// small box standing on the same base line. Towers close up side by side, the output heads sit just above the decoder
+// (and above H), the lines between towers are drawn again, and the picture is cropped to what is shown.
+const LY=DATA.layout;
+function setWire(name,pts,lab){
+  const g=canvas.querySelector(`[data-wire="${name}"]`);
+  g.querySelector('path').setAttribute('d','M'+pts.map(p=>p[0]+' '+p[1]).join(' L'));
+  const t=g.querySelector('text');if(t&&lab){t.setAttribute('x',lab[0]);t.setAttribute('y',lab[1])}
+}
+function layout(){
+  const svg=canvas.querySelector('svg'), full=LY.full, on=c=>open.has(c);
+  const X={},dx={},top={},cx={};
+  let x=full.pos[0];
+  LY.order.forEach(c=>{const w=on(c)?full[c][2]-full[c][0]:LY.fold[c][0];X[c]=x;dx[c]=x-full[c][0];
+    top[c]=on(c)?full[c][1]:LY.base-LY.fold[c][1];cx[c]=x+w/2;x+=w+(LY.gap[c]||0)});
+  canvas.querySelectorAll('g.col').forEach(g=>{const c=g.dataset.col;g.style.display=on(c)?'':'none';g.setAttribute('transform',`translate(${dx[c]} 0)`)});
+  canvas.querySelectorAll('.colbox').forEach(b=>{const c=b.dataset.col;b.style.display=on(c)?'none':'';b.setAttribute('transform',`translate(${X[c]} ${top[c]})`)});
+  canvas.querySelectorAll('.fold').forEach(b=>{const c=b.dataset.col;b.style.display=on(c)?'':'none';b.setAttribute('transform',`translate(${dx[c]} 0)`)});
+  const P=LY.P+dx.pos, V=LY.V+dx.voi, F=LY.F+dx.fus, D=LY.D+dx.dec;
+  const laneS=X.fus-13, laneV=X.fus-43, laneK=X.dec-58;
+  // s: position tokens, over the voice tower, into the fusion sum
+  const sx=on('pos')?P:cx.pos, s0=on('pos')?LY.sy:top.pos, ys=Math.min(on('pos')?LY.sy:top.pos-16, top.voi-80);
+  let pts=[[sx,s0]];if(ys!==s0)pts.push([sx,ys]);pts.push([laneS,ys]);
+  if(on('fus'))pts.push([laneS,995],[F-12,1003]);else pts.push([laneS,top.fus+60],[X.fus,top.fus+60]);
+  setWire('s',pts,[(sx+laneS)/2,ys-8]);
+  // v: voice tokens into the fusion sum
+  const vx=on('voi')?V:cx.voi, vt=top.voi;
+  pts=[[vx,vt],[vx,vt-20],[laneV,vt-20]];
+  if(on('fus'))pts.push([laneV,1013],[F-12,1011]);else pts.push([laneV,top.fus+110],[X.fus,top.fus+110]);
+  setWire('v',pts,[vx+40,vt-30]);
+  // H: keys and values of the decoder, and frame_out for the activity head
+  const Hx=on('fus')?F:cx.fus, H0=on('fus')?LY.hy:top.fus, Hy=on('fus')?LY.hy:top.fus-34;
+  const ky=on('dec')?LY.cy:top.dec+90, kx=on('dec')?D-102:X.dec;
+  pts=[[Hx,H0]];if(Hy!==H0)pts.push([Hx,Hy]);pts.push([laneK,Hy],[laneK,ky],[kx,ky]);
+  setWire('kv',pts,[laneK+8,ky-8]);
+  const hy2=Math.min(top.dec-124,Hy-82), by=hy2+100;
+  canvas.querySelector('[data-top]').setAttribute('transform',`translate(${dx.dec} ${hy2-LY.hy2})`);
+  setWire('q',[[D,top.dec],[D,by]]);
+  setWire('fo',[[Hx,H0],[Hx,hy2+23],[LY.head0+dx.dec,hy2+23]],[Hx+2,hy2-6]);
+  canvas.querySelectorAll('[data-id]').forEach(g=>g.classList.toggle('sel',g.dataset.id===pinned));
+  // the legend just above the drawing, then crop to what is shown
+  const leg=canvas.querySelector('[data-legend]');leg.style.display='none';leg.removeAttribute('transform');
+  const b=svg.getBBox();leg.style.display='';
+  const lb=leg.getBBox();leg.setAttribute('transform',`translate(${b.x+b.width-lb.x-lb.width} ${b.y-36-lb.y-lb.height})`);
+  const a=svg.getBBox();svg.setAttribute('viewBox',[a.x-12,a.y-12,a.width+24,a.height+24].map(Math.round).join(' '));
+}
+function loc(it){if(!it||!it.codes||!it.codes.length)return '';const c=it.codes[0],s=SN[c.key],f=c.focus;
+  const a=f&&f.length?f[0]:s.start, b=f&&f.length?f[f.length-1]:s.start+s.lines.length-1;return s.file+':'+a+(b!==a?'–'+b:'')}
+function codeHTML(c){
+  const s=SN[c.key];const f=new Set(c.focus||[]);const end=s.start+s.lines.length-1;
+  let h=`<div class="code"><div class="loc">${esc(s.file)}:${s.start}${end!==s.start?'–'+end:''}</div><pre>`;
+  s.lines.forEach((l,i)=>{const n=s.start+i;h+=`<div${f.has(n)?' class="f"':''}><span class="n">${n}</span>${esc(l)||' '}</div>`});
+  return h+'</pre></div>';
+}
+function show(id){
+  const it=id&&IT[id];let h='';
+  if(!it){
+    h=`<h2>전체 구조 (meeting_b)</h2><p>마이크 1~4개로 녹음한 회의에서 누가 언제 말했는지 찾는다. 위치(마이크끼리의 차이)와 목소리(기준 마이크 하나)를 따로 256차 토큰으로 만든 뒤 0.125초마다 더하고, 화자 질의 8개가 그것을 읽어 사람마다 활동·존재·방위·거리를 답한다. 녹음 전체를 한 번에 보는 모델이다.</p>
+<p>각 탑은 아래에서 위로 흐른다. 모든 블록은 pre-norm이다: x ← x + Dropout(Sublayer(LN(x))). 처음에는 탑마다 한 상자로 접혀 있다.</p>`;
+    if(mode==='train')h+=`<p class="trainbox"><b>학습 보기</b> · 빨간 테두리 상자(손실)와 회색 점선 상자(목소리 가리기)는 학습 때만 있다. 상자에 올리면 학습 때 입력을 어떻게 가리거나 흔드는지도 나온다.</p>`;
+    h+=`<p class="hint">상자에 마우스를 올려 보세요.</p>`;
+  }else{
+    h=`<h2>${esc(it.title)}</h2>`+(it.sub?`<p class="sub">${esc(it.sub)}</p>`:'');
+    const chips=[];if(it.state)chips.push(`<span class="chip st">${esc(it.state)}</span>`);
+    if(it.params!=null)chips.push(`<span class="chip">파라미터 ${it.params.toLocaleString('ko-KR')}개</span>`);
+    if(it.shape)chips.push(`<span class="chip">${esc(it.shape)}</span>`);
+    if(it.mode==='train')chips.push('<span class="chip tr">학습 때만</span>');
+    if(chips.length)h+=`<div class="chips">${chips.join('')}</div>`;
+    if(it.desc)h+=`<p>${esc(it.desc)}</p>`;
+    if(it.train)h+=`<p class="trainbox${mode==='train'?'':' tr-off'}"><b>학습 때</b> · ${esc(it.train)}</p>`;
+    if(id.startsWith('col.'))h+=`<p class="hint">${open.has(id.slice(4))?'펼쳐져 있다. 탑 아래의 ‘접기’로 다시 접는다.':'눌러서 펼치기'}</p>`;
+    (it.codes||[]).forEach(c=>h+=codeHTML(c));
+  }
+  panel.innerHTML=h;
+  const f=panel.querySelector('pre div.f');if(f){const pre=f.parentElement;pre.scrollTop=Math.max(0,f.offsetTop-pre.offsetTop-40)}
+}
+function target(ev){const g=ev.target.closest&&ev.target.closest('[data-id],.fold');return g&&canvas.contains(g)?g:null}
+let hover=null;
+canvas.addEventListener('mouseover',ev=>{const g=target(ev);const id=g&&g.dataset.id||null;if(id===hover)return;hover=id;
+  if(id){show(id);const l=loc(IT[id]);tip.textContent=l;tip.hidden=!l}else{tip.hidden=true;show(pinned)}});
+canvas.addEventListener('mousemove',ev=>{tip.style.left=(ev.clientX+14)+'px';tip.style.top=(ev.clientY+16)+'px'});
+canvas.addEventListener('mouseleave',()=>{hover=null;tip.hidden=true;show(pinned)});
+function act(g){
+  if(!g){pinned=null}
+  else if(g.classList.contains('fold')){open.delete(g.dataset.col);pinned=null;hover=null;tip.hidden=true}
+  else if(g.classList.contains('colbox')){open.add(g.dataset.col);pinned='col.'+g.dataset.col;hover=null;tip.hidden=true}
+  else pinned=pinned===g.dataset.id?null:g.dataset.id;
+  layout();show(pinned);
+}
+canvas.addEventListener('click',ev=>act(target(ev)));
+canvas.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){const g=target(ev);if(g){ev.preventDefault();act(g)}}});
+canvas.querySelectorAll('.colbox,.fold').forEach(g=>g.addEventListener('focus',()=>show(g.dataset.id||null)));
+document.querySelectorAll('.fold-all button').forEach(b=>b.addEventListener('click',()=>{
+  cols().forEach(c=>b.dataset.all==='open'?open.add(c):open.delete(c));pinned=null;layout();show(null)}));
+document.addEventListener('keydown',ev=>{if(ev.key==='Escape'){pinned=null;layout();show(null)}});
+document.querySelectorAll('.mode button').forEach(b=>b.addEventListener('click',()=>{
+  mode=b.dataset.mode;document.body.classList.toggle('train',mode==='train');
+  document.querySelectorAll('.mode button').forEach(x=>x.setAttribute('aria-pressed',x===b));show(pinned)}));
+// tabs and the animations of the two static figures
+const play=document.getElementById('play');let on=true;
+const anims=()=>[].slice.call(document.querySelectorAll('.scroll svg'));
+function setAnim(v){on=v;anims().forEach(x=>v?x.unpauseAnimations():x.pauseAnimations());play.textContent=v?'애니메이션 멈추기':'애니메이션 재생'}
+play.addEventListener('click',()=>setAnim(!on));
+if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)setAnim(false);
+document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('.tabs button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  document.querySelectorAll('.tab').forEach(t=>t.hidden=t.id!=='tab-'+b.dataset.tab);
+  document.querySelector('.mode').hidden=b.dataset.tab!=='explore';play.hidden=b.dataset.tab==='explore'}));
+layout();show(null);
+})();
+</script>
+</body>
+</html>

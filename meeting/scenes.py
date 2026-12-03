@@ -222,7 +222,11 @@ class TrainStream(IterableDataset):
 
     def __iter__(self):  # noqa: ANN204
         info = get_worker_info()
-        rng = random.Random(f"meeting:{self.cfg.seed}:{self.start}:{info.id if info else 0}")
+        return self.items(info.id if info else 0)
+
+    def items(self, worker: int):  # noqa: ANN201
+        """What loader worker ``worker`` yields, in order (:mod:`meeting.export` writes these to disk)."""
+        rng = random.Random(f"meeting:{self.cfg.seed}:{self.start}:{worker}")
         rooms = Rooms(self.bank)
         cfg = self.cfg
         while True:

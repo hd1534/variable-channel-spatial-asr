@@ -829,3 +829,34 @@ class TestMeeting(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestExport(unittest.TestCase):
+    """meeting.export writes the meetings training would draw, in the loader's order, without loss."""
+
+    def test_train_order_and_round_trip(self) -> None:
+        from torch.utils.data import DataLoader
+
+        from meeting import export
+        from meeting.scenes import TrainStream, ValSessions
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = MeetingConfig.load(SMOKE, {"num_workers": 2})
+            train_corpus, val_corpus = mt.corpora(cfg, Path(tmp))
+            train_bank = export.train_bank(cfg, Path(tmp, "banks"), log=lambda *_: None)
+            val_bank = export.val_bank(cfg, Path(tmp, "banks"), log=lambda *_: None)
+            loader = iter(DataLoader(TrainStream(cfg, train_corpus, train_bank, 0), batch_size=cfg.batch_size,
+                                     collate_fn=collate, num_workers=2))
+            batches = [next(loader) for _ in range(3)]
+            for k, item in enumerate(export.train_items(cfg, train_corpus, train_bank, 6)):
+                b, j = batches[k // cfg.batch_size], k % cfg.batch_size
+                self.assertTrue(np.array_equal(b["dry"][j].numpy(), item["dry"]), k)
+                self.assertTrue(np.array_equal(b["mask"][j].numpy(), item["mask"]), k)
+            cfg = MeetingConfig.load(SMOKE)
+            (folder,) = export.export(cfg, "val", Path(tmp, "out"), Path(tmp), Path(tmp, "banks"), kinds=["twin"], log=lambda *_: None)
+            first = ValSessions(cfg, val_corpus, val_bank, twin=True)[0]
+            got = export.read_session(folder, 0)
+            self.assertTrue(np.array_equal(got["activity"], first["activity"][first["present"]]))
+            self.assertEqual(got["row"]["n_talkers"], int(first["present"].sum()))
+            self.assertEqual(got["audio"].shape, (4, int(cfg.val_sec * 16000)))
+            self.assertEqual(json.loads(Path(folder, "manifest.json").read_text())["n_sessions"], cfg.n_val)

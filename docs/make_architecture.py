@@ -15,7 +15,12 @@ class G:
     n=0
     def __init__(s,w,h,label):
         G.n+=1; s.w,s.h,s.o,s.label,s.key=w,h,[],label,f'ah{G.n}'
+    live=False  # set by overview(live=True) for the interactive architecture.html; never in the submission figures
     def raw(s,t): s.o.append(t)
+    def on(s,cls,key=''):
+        if s.live: s.o.append(f'<g class="{cls}"'+(f' data-id="{key}"' if key and cls!='col' else '')+(f' data-col="{key}"' if cls=='col' else '')+'>')
+    def off(s):
+        if s.live: s.o.append('</g>')
     def box(s,cx,y,w,h,lines,c='op',fs=13):
         s.o.append(f'<rect x="{cx-w/2}" y="{y}" width="{w}" height="{h}" rx="6" class="{c}"/>')
         lines=[lines] if isinstance(lines,str) else lines
@@ -34,19 +39,19 @@ class G:
         s.o.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="12" class="{c}"/>')
         if t: s.txt(x+w-10,y+20,t,14,'end','b')
     # pre-norm residual sublayers, drawn upwards from y (bottom); returns y of the top output
-    def block(s,cx,y,w,subs,tag):
+    def block(s,cx,y,w,subs,tag,key=''):
         top=y-len(subs)*122-16
-        s.frame(cx-w/2-30,top,w+60,y-top)
-        s.txt(cx+w/2+22,top+20,tag,12.5,'end','b')
-        for name,dim,c in subs:
+        s.on('hit',key); s.frame(cx-w/2-30,top,w+60,y-top)
+        s.txt(cx+w/2+22,top+20,tag,12.5,'end','b'); s.off()
+        for i,(name,dim,c) in enumerate(subs):
             b=y-14 if False else y
             s.line((cx,y),(cx,y-18),arrow=True)
-            s.box(cx,y-42,w,24,'LayerNorm','ln0',12)
+            s.on('hit',f'{key}.ln{i}'); s.box(cx,y-42,w,24,'LayerNorm','ln0',12); s.off()
             s.line((cx,y-42),(cx,y-50))
-            s.box(cx,y-92,w,42,[name,dim],c,13)
+            s.on('hit',f'{key}.{i}'); s.box(cx,y-92,w,42,[name,dim],c,13); s.off()
             s.line((cx,y-92),(cx,y-98))
-            s.plus(cx,y-109)
-            s.line((cx,y-5),(cx-w/2-16,y-5),(cx-w/2-16,y-109),(cx-12,y-109),c='res')
+            s.on('hit',f'{key}.add{i}'); s.plus(cx,y-109)
+            s.line((cx,y-5),(cx-w/2-16,y-5),(cx-w/2-16,y-109),(cx-12,y-109),c='res'); s.off()
             y-=122
         s.line((cx,y+2),(cx,top),arrow=False)
         return top
@@ -55,70 +60,130 @@ class G:
 
 figs=[]
 # ---------- Fig 1
-g=G(1560,1260,'전체 구조')
-P,V,F,D=170,660,990,1340
-# position
-for cx,l,sz in ((75,['PHAT 지연 무늬','[B,12,T,57] ⊕ 좌표차 2'],150),(240,['원래 값','위상80 · 차40 · 크기40'],160),(400,['SRP 방향 지도','[B,T,36]'],130)):
-    g.box(cx,1130,sz,50,l,'fix',12.5)
-g.txt(235,1235,'마이크 4개 오디오 [B, 4, S]',14,'middle','b')
-g.line((235,1220),(235,1205),(75,1205),(75,1182)); g.line((235,1205),(240,1205),(240,1182)); g.txt(400,1200,'PHAT + 좌표에서',11,'middle','mono'); g.line((152,1155),(160,1155)) if False else None
-g.box(75,1045,140,46,['pair_in  MLP + LN','59→128→128'],'pos',12.5); g.box(240,1045,160,46,['raw_in MLP ×3 (합)','가린 종류는 학습 벡터'],'pos',12); g.box(400,1045,120,46,['srp_in  MLP','36→256→256'],'pos',12.5)
-for x in (75,240,400): g.line((x,1130),(x,1093))
-g.plus(P,1008); g.line((75,1045),(75,1008),(P-12,1008)); g.line((240,1045),(240,1008),(P+12,1008))
-g.line((P,997),(P,981)); g.box(P,945,210,36,['concat CLS (학습 128)'],'pos',12.5); g.txt(P+112,968,'[B·T, 13, 128]',11.5,c='mono')
-g.line((P,945),(P,928),arrow=False)
-t=g.block(P,928,190,[('쌍 어텐션  4 heads','13×13, Q K V: 128→128','att'),('FFN','128→512→128','ffn')],'2× Pair Block')
-g.line((P,t),(P,t-18)); g.box(P,t-58,200,40,['CLS만 → LN → Linear','128→256'],'pos',12.5); g.line((P,t-58),(P,t-72)); y=t-83; g.plus(P,y)
-g.line((400,1045),(400,y),(P+12,y))
-g.line((P,y-11),(P,y-24),arrow=False)
-t=g.block(P,y-24,190,[('시간 자기 어텐션 + RoPE','T×T, 8 heads × 32','att'),('FFN','256→1024→256','ffn')],'3× Space Block')
-g.line((P,t),(P,t-12)); g.box(P,t-36,250,24,'LayerNorm · 쌍이 없으면 벡터 하나','ln0',11.5); g.line((P,t-36),(P,t-52),arrow=False); sy=t-52
-g.line((P,sy),(845,sy),(845,995),(F-12,1003)); g.txt(470,sy-8,'위치 토큰 s  [B, T, 256]',13,'middle','b')
-g.box(400,sy+36,150,44,['보조: 토큰 방위','Linear 256→36'],'loss',12); g.line((300,sy),(300,sy+58),(324,sy+58))
-# voice
-g.box(585,1130,150,50,['ECAPA-TDNN ❄','[B,W,192]→[B,T,192]'],'frz',12)
-g.box(740,1130,140,50,['log-mel 40','[B,T,8·40=320]'],'fix',12.5)
-g.txt(660,1235,'기준 마이크 1개 [B, S]',14,'middle','b'); g.line((660,1220),(660,1205),(585,1205),(585,1182)); g.line((660,1205),(740,1205),(740,1182))
-g.box(585,1045,140,46,['ecapa_in','Linear 192→256 + LN'],'voi',12); g.box(740,1045,140,46,['mel_in','Linear 320→256 + LN'],'voi',12)
-g.line((585,1130),(585,1093)); g.line((740,1130),(740,1093)); g.plus(V,1008); g.line((585,1045),(585,1008),(V-12,1008)); g.line((740,1045),(740,1008),(V+12,1008))
-g.line((V,997),(V,981)); g.box(V,941,180,40,['voice_in','GELU → Linear 256→256'],'voi',12.5); g.line((V,941),(V,925)); g.box(V,889,210,36,['가린 토큰 → 학습 벡터 256','(학습 때만)'],'msk',12); g.line((V,889),(V,872),arrow=False)
-t=g.block(V,872,190,[('시간 자기 어텐션 + RoPE','T×T, 8 heads × 32','att'),('FFN','256→1024→256','ffn')],'1× Voice Block')
-g.line((V,t),(V,t-12)); g.box(V,t-36,190,24,'LayerNorm','ln0',12); g.line((V,t-36),(V,t-56),(815,t-56),(815,1013),(F-12,1011))
-g.txt(700,t-66,'목소리 토큰 v  [B, T, 256]',13,'middle','b')
-# fusion
-g.box(F,1130,150,50,['토큰 음량','[B,T,1]'],'fix',12.5); g.box(F,1045,140,46,['energy_in','Linear 1→256'],'fus',12.5); g.line((F,1205),(F,1182)); g.txt(F,1222,'기준 마이크',13,'middle'); g.line((F,1130),(F,1093)); g.line((F,1045),(F,1020)); g.plus(F,1008); g.txt(F+18,1004,'s + v + e',12.5,c='mono'); g.line((F,997),(F,978),arrow=False)
-t=g.block(F,978,190,[('시간 자기 어텐션 + RoPE','T×T, 8 heads × 32','att'),('FFN','256→1024→256','ffn')],'3× Fusion Block')
-g.line((F,t),(F,t-12)); g.box(F,t-36,190,24,'LayerNorm','ln0',12); hy=t-70; g.line((F,t-36),(F,hy),arrow=False); g.txt(F-10,hy+18,'H [B, T, 256]',12.5,'end','mono'); 
-g.box(F-72,hy-72,116,44,['보조: 대조','Linear 256→128'],'loss',12); g.line((F,hy-10),(F-72,hy-10),(F-72,hy-26))
-# decoder
-g.box(D,1130,220,50,['화자 질의 8개 (학습)','nn.Parameter [8, 256]'],'dec',12.5); g.line((D,1130),(D,1110),arrow=False)
-t=g.block(D,1110,200,[('교차 어텐션  Q=질의, K·V=H','8×T, 8 heads × 32','att2'),('질의 자기 어텐션','8×8, 8 heads × 32','att'),('FFN','256→1024→256','ffn')],'4× Decoder Block')
-cy=1110-71
-g.line((F,hy),(1150,hy),(1150,cy),(D-102,cy)); g.txt(1158,cy-8,'K, V',12.5,c='mono')
-g.line((D,t),(D,t-14)); g.box(D,t-38,200,24,'LayerNorm','ln0',12); by=t-62; g.line((D,t-38),(D,by),arrow=False); g.txt(D+8,by+14,'q [B,8,256]',12,c='mono')
-hy2=by-100
-xs=(1120,1265,1375,1480)
-g.line((D,by),(1160,by),arrow=False); g.line((D,by),(1480,by),arrow=False)
-heads=[(xs[0],170,['활동: query_out(q)·Fᵀ','(8×256)(256×T)']),(xs[1],100,['존재','256→1']),(xs[2],100,['방위','256→36']),(xs[3],95,['거리','256→8'])]
-for i,(x,w,l) in enumerate(heads):
-    g.box(x,hy2,w,46,l,'dec',12.5); g.line((x+40 if i==0 else x,by),(x+40 if i==0 else x,hy2+48))
-g.line((F,hy),(F,hy2+23),(xs[0]-87,hy2+23)); g.txt(F+2,hy2-6,'frame_out 256→256',11,'middle','mono')
-outs=['[B, 8, T]','[B, 8]','[B, 8, 36]','[B, 8, 8]']
-for (x,w,_),o in zip(heads,outs):
-    g.line((x,hy2),(x,hy2-16)); g.txt(x,hy2-22,o,12,'middle','mono')
-ly=hy2-95
-for (x,w,_),l in zip(heads,(['2·BCE + dice'],['BCE'],['0.3·CE'],['0.1·CE'])):
-    g.line((x,hy2-38),(x,ly+36)); g.box(x,ly-62,w,30,l,'loss',12.5)
-g.box(1292,ly,490,34,['헝가리안 짝짓기: 비용은 활동·존재만: 2·BCE + 2·dice − 존재 확률 (층마다)'],'loss',12.5)
-for x,_,_ in heads: g.line((x,ly),(x,ly-30))
-# legend
-lx,ly0=520,40
-for i,(c,t) in enumerate((('fix','수식 (학습 없음)'),('frz','❄ 동결'),('pos','위치'),('voi','목소리'),('fus','음량'),('dec','디코더'),('att','자기 어텐션'),('att2','교차 어텐션'),('ffn','FFN'),('loss','손실(학습 때만)'))):
-    x=lx+(i%5)*150; yy=ly0+(i//5)*28
-    g.raw(f'<rect x="{x}" y="{yy}" width="20" height="16" rx="3" class="{c}"/>'); g.txt(x+26,yy+13,t,12.5)
-g.txt(lx,ly0+80,'점선 화살표 = 잔차(residual)  ·  S = 오디오 표본 수, T = S/2000 토큰(0.125초)  ·  40초 학습: T=320, W=80  ·  B=12',12.5)
-g.txt(lx,ly0+104,'학습 파라미터 10,879,371개  ·  동결 ECAPA 20,767,552개(따로)',12.5,c='b')
-figs.append(('전체 구조 (meeting_b)','각 탑은 아래에서 위로 흐른다. 모든 블록은 pre-norm이다: x ← x + Dropout(0.1)(Sublayer(LN(x))). s는 위치, v는 목소리이고 같은 시각끼리 더해진다(concat이 아니다). 디코더의 네 출력 머리는 4층이 공유한다.',g))
+def overview(live=False, summaries=None):
+    """Fig. 1.  With ``live`` (the interactive architecture.html only) every part is wrapped in a group carrying the id
+    the page explains it by, each tower can be folded into one box that the page moves into place, and the lines between
+    towers are left for the page to draw; without it the output is exactly the figure of the submission page."""
+    g=G(1560,1260,'전체 구조'); g.live=live
+    P,V,F,D=170,660,990,1340
+    L={'P':P,'V':V,'F':F,'D':D}  # what the page needs to lay the figure out again (live only)
+    def wire(key,name,arrow=True,label=None):  # a line between towers: the page draws it for the current folding
+        g.raw(f'<g class="hit" data-id="{key}" data-wire="{name}"><path class="ln"'+(' marker-end="url(#@)"' if arrow else '')+'/>')
+        if label: g.txt(0,0,*label)
+        g.raw('</g>')
+    # position
+    g.on('col','pos')
+    for (cx,l,sz),k in zip(((75,['PHAT 지연 무늬','[B,12,T,57] ⊕ 좌표차 2'],150),(240,['원래 값','위상80 · 차40 · 크기40'],160),(400,['SRP 방향 지도','[B,T,36]'],130)),('pos.gcc','pos.raw','pos.srp')):
+        g.on('hit',k); g.box(cx,1130,sz,50,l,'fix',12.5); g.off()
+    g.on('hit','pos.audio'); g.txt(235,1235,'마이크 4개 오디오 [B, 4, S]',14,'middle','b'); g.off()
+    g.line((235,1220),(235,1205),(75,1205),(75,1182)); g.line((235,1205),(240,1205),(240,1182)); g.txt(400,1200,'PHAT + 좌표에서',11,'middle','mono'); g.line((152,1155),(160,1155)) if False else None
+    g.on('hit','pos.pair_in'); g.box(75,1045,140,46,['pair_in  MLP + LN','59→128→128'],'pos',12.5); g.off()
+    g.on('hit','pos.raw_in'); g.box(240,1045,160,46,['raw_in MLP ×3 (합)','가린 종류는 학습 벡터'],'pos',12); g.off()
+    g.on('hit','pos.srp_in'); g.box(400,1045,120,46,['srp_in  MLP','36→256→256'],'pos',12.5); g.off()
+    for x in (75,240,400): g.line((x,1130),(x,1093))
+    g.on('hit','pos.add'); g.plus(P,1008); g.off(); g.line((75,1045),(75,1008),(P-12,1008)); g.line((240,1045),(240,1008),(P+12,1008))
+    g.line((P,997),(P,981)); g.on('hit','pos.cls'); g.box(P,945,210,36,['concat CLS (학습 128)'],'pos',12.5); g.txt(P+112,968,'[B·T, 13, 128]',11.5,c='mono'); g.off()
+    g.line((P,945),(P,928),arrow=False)
+    t=g.block(P,928,190,[('쌍 어텐션  4 heads','13×13, Q K V: 128→128','att'),('FFN','128→512→128','ffn')],'2× Pair Block',key='pos.pair')
+    g.line((P,t),(P,t-18)); g.on('hit','pos.pair_out'); g.box(P,t-58,200,40,['CLS만 → LN → Linear','128→256'],'pos',12.5); g.off(); g.line((P,t-58),(P,t-72)); y=t-83; g.on('hit','pos.add2'); g.plus(P,y); g.off()
+    g.line((400,1045),(400,y),(P+12,y))
+    g.line((P,y-11),(P,y-24),arrow=False)
+    t=g.block(P,y-24,190,[('시간 자기 어텐션 + RoPE','T×T, 8 heads × 32','att'),('FFN','256→1024→256','ffn')],'3× Space Block',key='pos.space')
+    g.line((P,t),(P,t-12)); g.on('hit','pos.norm'); g.box(P,t-36,250,24,'LayerNorm · 쌍이 없으면 벡터 하나','ln0',11.5); g.off(); sy=t-52
+    L['full']={'pos':(-14,t-36,484,1206)}; L['sy']=sy
+    if live:
+        g.line((P,t-36),(P,sy),arrow=False)
+        g.on('tr hit','pos.tokaz'); g.box(400,sy+36,150,44,['보조: 토큰 방위','Linear 256→36'],'loss',12); g.line((300,sy),(300,sy+58),(324,sy+58)); g.off(); g.off()
+        wire('pos.out','s',label=('위치 토큰 s  [B, T, 256]',13,'middle','b'))
+    else:
+        g.line((P,t-36),(P,t-52),arrow=False)
+        g.line((P,sy),(845,sy),(845,995),(F-12,1003)); g.txt(470,sy-8,'위치 토큰 s  [B, T, 256]',13,'middle','b')
+        g.box(400,sy+36,150,44,['보조: 토큰 방위','Linear 256→36'],'loss',12); g.line((300,sy),(300,sy+58),(324,sy+58))
+    # voice
+    g.on('col','voi')
+    g.on('hit','voi.ecapa'); g.box(585,1130,150,50,['ECAPA-TDNN ❄','[B,W,192]→[B,T,192]'],'frz',12); g.off()
+    g.on('hit','voi.mel'); g.box(740,1130,140,50,['log-mel 40','[B,T,8·40=320]'],'fix',12.5); g.off()
+    g.on('hit','voi.audio'); g.txt(660,1235,'기준 마이크 1개 [B, S]',14,'middle','b'); g.off(); g.line((660,1220),(660,1205),(585,1205),(585,1182)); g.line((660,1205),(740,1205),(740,1182))
+    g.on('hit','voi.ecapa_in'); g.box(585,1045,140,46,['ecapa_in','Linear 192→256 + LN'],'voi',12); g.off(); g.on('hit','voi.mel_in'); g.box(740,1045,140,46,['mel_in','Linear 320→256 + LN'],'voi',12); g.off()
+    g.line((585,1130),(585,1093)); g.line((740,1130),(740,1093)); g.on('hit','voi.add'); g.plus(V,1008); g.off(); g.line((585,1045),(585,1008),(V-12,1008)); g.line((740,1045),(740,1008),(V+12,1008))
+    g.line((V,997),(V,981)); g.on('hit','voi.voice_in'); g.box(V,941,180,40,['voice_in','GELU → Linear 256→256'],'voi',12.5); g.off(); g.line((V,941),(V,925)); g.on('tr hit','voi.mask'); g.box(V,889,210,36,['가린 토큰 → 학습 벡터 256','(학습 때만)'],'msk',12); g.off(); g.line((V,889),(V,872),arrow=False)
+    t=g.block(V,872,190,[('시간 자기 어텐션 + RoPE','T×T, 8 heads × 32','att'),('FFN','256→1024→256','ffn')],'1× Voice Block',key='voi.block')
+    g.line((V,t),(V,t-12)); g.on('hit','voi.norm'); g.box(V,t-36,190,24,'LayerNorm','ln0',12); g.off(); g.off()
+    L['full']['voi']=(498,t-36,811,1206)
+    if live: wire('voi.out','v',label=('목소리 토큰 v  [B, T, 256]',13,'middle','b'))
+    else:
+        g.line((V,t-36),(V,t-56),(815,t-56),(815,1013),(F-12,1011))
+        g.txt(700,t-66,'목소리 토큰 v  [B, T, 256]',13,'middle','b')
+    # fusion
+    g.on('col','fus')
+    g.on('hit','fus.energy'); g.box(F,1130,150,50,['토큰 음량','[B,T,1]'],'fix',12.5); g.off(); g.on('hit','fus.energy_in'); g.box(F,1045,140,46,['energy_in','Linear 1→256'],'fus',12.5); g.off(); g.line((F,1205),(F,1182)); g.on('hit','fus.audio'); g.txt(F,1222,'기준 마이크',13,'middle'); g.off(); g.line((F,1130),(F,1093)); g.line((F,1045),(F,1020)); g.on('hit','fus.add'); g.plus(F,1008); g.txt(F+18,1004,'s + v + e',12.5,c='mono'); g.off(); g.line((F,997),(F,978),arrow=False)
+    t=g.block(F,978,190,[('시간 자기 어텐션 + RoPE','T×T, 8 heads × 32','att'),('FFN','256→1024→256','ffn')],'3× Fusion Block',key='fus.block')
+    g.line((F,t),(F,t-12)); g.on('hit','fus.norm'); g.box(F,t-36,190,24,'LayerNorm','ln0',12); g.off()
+    if not live: g.off()
+    hy=t-70; g.line((F,t-36),(F,hy),arrow=False); g.on('hit','fus.H'); g.txt(F-10,hy+18,'H [B, T, 256]',12.5,'end','mono'); g.off()
+    L['full']['fus']=(858,t-36,1122,1206); L['hy']=hy
+    g.on('tr hit','fus.contrast'); g.box(F-72,hy-72,116,44,['보조: 대조','Linear 256→128'],'loss',12); g.line((F,hy-10),(F-72,hy-10),(F-72,hy-26)); g.off()
+    if live: g.off(); wire('fus.kv','kv',label=('K, V',12.5,'start','mono'))
+    # decoder
+    g.on('col','dec')
+    g.on('hit','dec.queries'); g.box(D,1130,220,50,['화자 질의 8개 (학습)','nn.Parameter [8, 256]'],'dec',12.5); g.off(); g.line((D,1130),(D,1110),arrow=False)
+    t=g.block(D,1110,200,[('교차 어텐션  Q=질의, K·V=H','8×T, 8 heads × 32','att2'),('질의 자기 어텐션','8×8, 8 heads × 32','att'),('FFN','256→1024→256','ffn')],'4× Decoder Block',key='dec.block')
+    cy=1110-71; L['cy']=cy
+    if not live:
+        g.line((F,hy),(1150,hy),(1150,cy),(D-102,cy)); g.txt(1158,cy-8,'K, V',12.5,c='mono')
+    g.line((D,t),(D,t-14)); g.on('hit','dec.norm'); g.box(D,t-38,200,24,'LayerNorm','ln0',12); g.off(); g.off()
+    L['full']['dec']=(1208,t-38,1472,1190)
+    by=t-62; hy2=by-100; L['by'],L['hy2']=by,hy2
+    xs=(1120,1265,1375,1480); L['head0']=xs[0]-87
+    if live: wire('dec.q','q',arrow=False); g.raw('<g data-top="1">')
+    else: g.line((D,t-38),(D,by),arrow=False)
+    g.on('hit','dec.q'); g.txt(D+8,by+14,'q [B,8,256]',12,c='mono'); g.off()
+    g.line((D,by),(1160,by),arrow=False); g.line((D,by),(1480,by),arrow=False)
+    heads=[(xs[0],170,['활동: query_out(q)·Fᵀ','(8×256)(256×T)']),(xs[1],100,['존재','256→1']),(xs[2],100,['방위','256→36']),(xs[3],95,['거리','256→8'])]
+    hk=('head.act','head.exist','head.az','head.dist')
+    for i,(x,w,l) in enumerate(heads):
+        g.on('hit',hk[i]); g.box(x,hy2,w,46,l,'dec',12.5); g.off(); g.line((x+40 if i==0 else x,by),(x+40 if i==0 else x,hy2+48))
+    if not live:
+        g.line((F,hy),(F,hy2+23),(xs[0]-87,hy2+23)); g.txt(F+2,hy2-6,'frame_out 256→256',11,'middle','mono')
+    outs=['[B, 8, T]','[B, 8]','[B, 8, 36]','[B, 8, 8]']
+    for (x,w,_),o in zip(heads,outs):
+        g.line((x,hy2),(x,hy2-16)); g.txt(x,hy2-22,o,12,'middle','mono')
+    ly=hy2-95
+    lk=('loss.act','loss.exist','loss.az','loss.dist')
+    for i,((x,w,_),l) in enumerate(zip(heads,(['2·BCE + dice'],['BCE'],['0.3·CE'],['0.1·CE']))):
+        g.on('tr hit',lk[i]); g.line((x,hy2-38),(x,ly+36)); g.box(x,ly-62,w,30,l,'loss',12.5); g.off()
+    g.on('tr hit','loss.match'); g.box(1292,ly,490,34,['헝가리안 짝짓기: 비용은 활동·존재만: 2·BCE + 2·dice − 존재 확률 (층마다)'],'loss',12.5)
+    for x,_,_ in heads: g.line((x,ly),(x,ly-30))
+    g.off()
+    if live: g.raw('</g>'); wire('head.frame_out','fo',label=('frame_out 256→256',11,'middle','mono'))
+    # legend
+    if live: g.raw('<g data-legend="1">')
+    lx,ly0=520,40
+    for i,(c,t) in enumerate((('fix','수식 (학습 없음)'),('frz','❄ 동결'),('pos','위치'),('voi','목소리'),('fus','음량'),('dec','디코더'),('att','자기 어텐션'),('att2','교차 어텐션'),('ffn','FFN'),('loss','손실(학습 때만)'))):
+        x=lx+(i%5)*150; yy=ly0+(i//5)*28
+        g.raw(f'<rect x="{x}" y="{yy}" width="20" height="16" rx="3" class="{c}"/>'); g.txt(x+26,yy+13,t,12.5)
+    g.txt(lx,ly0+80,'점선 화살표 = 잔차(residual)  ·  S = 오디오 표본 수, T = S/2000 토큰(0.125초)  ·  40초 학습: T=320, W=80  ·  B=12',12.5)
+    g.txt(lx,ly0+104,'학습 파라미터 10,879,371개  ·  동결 ECAPA 20,767,552개(따로)',12.5,c='b')
+    if live: g.raw('</g>')
+    if live:  # each tower folded into one box; the page puts it in place (drawn at the origin here)
+        L['fold']={'pos':(340,200),'voi':(280,200),'fus':(240,200),'dec':(240,200)}
+        L['gap']={'pos':14,'voi':47,'fus':86}; L['base']=1206; L['order']=['pos','voi','fus','dec']
+        for name,(x0,y0,x1,y1) in L['full'].items():
+            title,lines,cls=(summaries or {}).get(name,(name,[],'fix'))
+            w,h=L['fold'][name]
+            g.raw(f'<g class="colbox" data-col="{name}" data-id="col.{name}" tabindex="0" role="button" aria-label="{E(title)} 펼치기">')
+            g.raw(f'<rect x="0" y="0" width="{w}" height="{h}" rx="12" class="{cls} cb"/>')
+            mid=w/2; top=32
+            g.txt(mid,top,title,18,'middle','b')
+            for i,l in enumerate(lines): g.txt(mid,top+30+i*23,l,12.5,'middle')
+            g.txt(mid,top+30+len(lines)*23+12,'▾ 눌러서 펼치기',12.5,'middle','hintt')
+            g.raw('</g>')
+            g.raw(f'<g class="fold" data-col="{name}" role="button" tabindex="0" aria-label="접기"><rect x="{x0+2}" y="{y1+12}" width="62" height="24" rx="5" class="foldr"/>')
+            g.txt(x0+33,y1+29,'▴ 접기',12.5,'middle','b'); g.raw('</g>')
+    g.layout=L
+    return g
+
+figs.append(('전체 구조 (meeting_b)','각 탑은 아래에서 위로 흐른다. 모든 블록은 pre-norm이다: x ← x + Dropout(0.1)(Sublayer(LN(x))). s는 위치, v는 목소리이고 같은 시각끼리 더해진다(concat이 아니다). 디코더의 네 출력 머리는 4층이 공유한다.',overview()))
 
 # ---------- Fig 2 features
 g=G(1500,800,'입력 특징 계산')

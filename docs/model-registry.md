@@ -1,4 +1,6 @@
-# 벤치마크 모델 목록 (2026-12-01)
+# 벤치마크 모델 목록 (2026-12-01, 2단계 행은 2026-12-03 갱신)
+
+2단계 모델(meeting, C2·C3·C4)의 구조·검증 값·남은 일은 [overview.md](overview.md)에 모았다.
 
 지금까지 만든 모델과 비교군을 벤치에 다시 올릴 수 있게 정리했다. 점수를 적을 때는 **관측 범위**(causal / full_audio)와 **평가셋**을 함께 적는다.
 
@@ -15,8 +17,11 @@
 | `track_a` | 처음부터 학습한 Conformer | causal + full_audio | 완료 | **아직** | 안 됨 |
 | `track_a_spatial` | Track A에서 Log-Mel 제외 | causal + full_audio | **16,100 / 20,000** | 아직 | 안 됨 |
 | `track_c`, `track_c_mono` | Qwen3-ASR + 공간 어댑터 + LoRA | full_audio | **학습 전** | 아직 | 안 됨 |
-| `meeting_b` / `meeting_b12` / `meeting_b_nolevel` / `meeting_h` (`_a`, `_c`) | 위치·목소리 토큰 + 화자 질의(어텐션, 약 1,088만). `nolevel`은 마이크 절대 크기를 뺀 버전. `b12`는 마이크 1·2개만 학습 | full_audio | **학습 전** | 안 됨 | `eval_hard.py model` |
-| `meeting_voice` | 위 구조에서 위치를 뺀 대조군 | full_audio | **학습 전** | 안 됨 | `eval_hard.py model` |
+| `meeting_b` / `meeting_b12` / `meeting_b_nolevel` / `meeting_h` (`_a`, `_c`) | 위치·목소리 토큰 + 화자 질의(어텐션, 약 1,088만). `nolevel`은 마이크 절대 크기를 뺀 버전. `b12`는 마이크 1·2개만 학습 | full_audio | b·b12·h 30,000걸음 완료, nolevel 22,650에서 이어 학습 중, `_a`·`_c` 안 돌림 | 안 됨 | `eval_hard.py model`, **아직** |
+| `meeting_voice` | 위 구조에서 위치를 뺀 대조군 | full_audio | 20,200에서 이어 학습 중 | 안 됨 | `eval_hard.py model`, **아직** |
+| `meeting_h_big` | `meeting_h`에서 이어 데이터·방·점 소음을 늘림 | full_audio | **학습 전** | 안 됨 | `eval_hard.py model`, 아직 |
+| `c2` / `c3` | 화자 행마다 그 화자 말만 적는 Qwen3-ASR-1.7B(LoRA + 상태별 변환), C3는 행끼리 어텐션. 마이크 1개 | full_audio | 6,000걸음 완료 | 안 됨 | `JOB="eval"`, **아직** |
+| `c4` | C2를 얼리고 마이크 쌍을 읽는 SpaceMix만 학습. 마이크 1~4개 | full_audio | **학습 전** | 안 됨 | `JOB="eval"`, 아직 |
 | `offline-voice` | ECAPA + 전체 군집 | full_audio | 없음 | 직접 계산만 | `eval_hard.py` |
 | `offline-space` | SRP-PHAT + 전체 군집 | full_audio | 없음 | 직접 계산만 | `eval_hard.py` |
 | `offline-fusion` | 위 둘 같은 비중 | full_audio | 없음 | 안 함 | `eval_hard.py` |

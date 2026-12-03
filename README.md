@@ -4,6 +4,7 @@
 
 | 노트북 | 하는 일 | 런타임 |
 |---|---|---|
+| [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/hd1534/variable-channel-spatial-asr/blob/main/notebooks/datasets.ipynb) [`datasets.ipynb`](notebooks/datasets.ipynb) | 데이터셋 만들기: `DATASET` 하나를 고르면 회의 모델의 학습 장면·검증셋 또는 평가셋 eval-hard를 파일(4채널 FLAC + 정답 JSON)로 쓴다. 마지막 칸은 `best.pt`를 불러와 검증셋에서 시험하는 예시 (`meeting.export`) | GPU 권장 (T4 가능). Drive 인증 불필요 |
 | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/hd1534/variable-channel-spatial-asr/blob/main/notebooks/train_template.ipynb) [`train_template.ipynb`](notebooks/train_template.ipynb) | 학습·검증: 비교군 3종의 임계값과 제안 모델 3종·Track A 2종의 학습, 최고 체크포인트 선택 (`CONFIG="all"`) | GPU (T4 가능, A100 권장) |
 | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/hd1534/variable-channel-spatial-asr/blob/main/notebooks/benchmark.ipynb) [`benchmark.ipynb`](notebooks/benchmark.ipynb) | 본 평가: 학습한 시스템 6종을 두 평가셋에서 Qwen3-ASR-1.7B·wav2vec2로 채점하고, 최신 단일채널 비교군(Nemotron, VibeVoice, MOSS)과 Track B(`SYSTEMS="track_b"`)도 같은 채점기로 잰다 (`SYSTEMS="all"`) | GPU. 단일채널 비교군은 A100 |
 | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/hd1534/variable-channel-spatial-asr/blob/main/notebooks/track_c.ipynb) [`track_c.ipynb`](notebooks/track_c.ipynb) | Track C(공간 통합 ASR): Qwen3-ASR-1.7B + 마이크 쌍 공간 어댑터 + LoRA. 단어 정렬, 학습·검증, 본 평가 채점을 한 노트북에서 ([설계](docs/unified-asr-design.md)) | GPU (A100 권장) |
@@ -29,9 +30,11 @@ GPU 노트북은 개인 Drive 인증(`DRIVE_AUTH`)이 필요하다. [개인 Driv
 
 ---
 
-## 구현 및 실측 현황 (2026-10-30 기준)
+## 구현 및 실측 현황 (1단계, 2026-12-03 갱신)
 
-평가 계약(`spec.py`), 공식 채점기(`evaluate.py`), 사전 측정 평가셋(`eval-dev` 864케이스), 무학습 통제 베이스라인 2종의 전수 추론 및 채점까지 완료되어 저장소에 반영되어 있다. 화자 구분 비교 시스템과 제안 모델(`TAC + ECAPA + GRU`)은 학습·검증 코드와 Colab 템플릿 노트북까지 갖췄고, 실측과 학습(기한 2026-12-07)은 남았다. 본 평가에 쓸 2인 평가셋은 생성기(`make_eval_t2.py`)로 200세션을 만들었다.
+> 2단계(녹음 전체, 2~6명: `meeting/`, `trackc2/`, `eval-hard`)의 현재 상황·구조·실측·남은 일은 [docs/overview.md](docs/overview.md)에 있다. 아래 표는 1단계(20초·2명·causal) 항목이다.
+
+평가 계약(`spec.py`), 공식 채점기(`evaluate.py`), 사전 측정 평가셋(`eval-dev` 864케이스), 무학습 통제 베이스라인 2종의 전수 추론 및 채점까지 완료되어 저장소에 반영되어 있다. 화자 구분 비교 시스템과 제안 모델(`TAC + ECAPA + GRU`)도 학습과 본 평가(`eval-t2` 두 벌) 채점을 마쳤다. 결과는 [BENCHMARK.md](BENCHMARK.md) §7에 있다.
 
 아래 상태 표의 완료·통과 항목은 모두 실제 실행으로 검증한 결과다.
 
@@ -48,26 +51,18 @@ GPU 노트북은 개인 Drive 인증(`DRIVE_AUTH`)이 필요하다. [개인 Driv
 | `make selftest` | **통과** — `simulate` 불변식 및 베이스라인 1·2 종단 점검 |
 | `make smoke` | **통과** — 합성 데이터로 생성 → 추론 → 채점 전 경로 점검 (`runs/smoke` 안에서만) |
 | 본 평가셋 생성기 `make_eval_t2.py` | 완료 — `test-clean` 화자 40명, 200세션(1200케이스), 주 조건과 같은 세션의 정지 조건 두 벌. 정답을 예측으로 넣으면 공식 채점기가 두 벌 모두 `Spk Acc` 1.0, `cpWER` 0을 낸다 |
-| **화자 구분 비교 시스템** | **코드 완료, 실측 전** — 목소리 전용(ECAPA-TDNN + 온라인 군집), 공간 전용(SRP-PHAT 방위 군집), 단순 결합(두 점수 합산). `models/`, 아래 "화자 구분 시스템 학습" 참조 |
-| **제안 모델 `TAC + ECAPA + GRU`** | **학습 코드 완료, 학습 전** (마감 2026-12-07) — 청크 상태 초기화(`Chunk-Reset`)와 유지(`Carry-Over`) 비교. `make train-smoke`·`make train-test` 통과 |
+| 화자 구분 비교 시스템 | 실측 완료 — 목소리 전용(ECAPA-TDNN + 온라인 군집), 공간 전용(SRP-PHAT 방위 군집), 단순 결합(두 점수 합산). 결과 [BENCHMARK.md](BENCHMARK.md) §7 |
+| 제안 모델 `TAC + ECAPA + GRU` | 학습·본 평가 완료 — 청크 상태 초기화(`Chunk-Reset`)와 유지(`Carry-Over`), 4채널 고정 대조군. 결과 [BENCHMARK.md](BENCHMARK.md) §7 |
 
-사전 측정 수치는 모두 커밋된 `data/eval-dev`에 베이스라인을 돌리고(`make baseline`) 공식 채점기로 채점한(`make score`) 864케이스 전체 값이다. 공식 채점기가 `breakdown.by_n_channels` 및 `breakdown.by_mask` 분해 통계를 함께 산출하므로 마이크 수별·마스크별 표 역시 수작업 집계 없이 채점기 출력에서 직접 나온다. Baseline 2의 방위 MAE는 마이크 1개 90.21°, 2개 53.12°, 3개 9.51°, 4개 6.77°이며, 전체 표는 웹페이지 5.2\~5.3절에 있다.
+사전 측정 수치는 모두 커밋된 `data/eval-dev`에 베이스라인을 돌리고(`make baseline`) 공식 채점기로 채점한(`make score`) 864케이스 전체 값이다. 공식 채점기가 `breakdown.by_n_channels` 및 `breakdown.by_mask` 분해 통계를 함께 산출하므로 마이크 수별·마스크별 표 역시 수작업 집계 없이 채점기 출력에서 직접 나온다. Baseline 2의 방위 MAE는 마이크 1개 90.21°, 2개 53.12°, 3개 9.51°, 4개 6.77°이며, 전체 표는 웹페이지 8.1\~8.2절에 있다.
 
 남아 있는 스키마 보완 사항 두 건(`meta.jsonl`의 케이스별 행 필드 상수화 및 평가셋 디렉터리 파일명 상수화)은 `SPEC_DECISIONS.md` 14절에 정리되어 있으며, 채점 결과에는 영향을 주지 않는다. 또한 통제 베이스라인 1·2는 모두 별도 학습이 필요 없는 추론 전용 구성이므로 GPU 없이도 사전 측정 전체를 재현할 수 있다(동결 ASR 체크포인트를 `make asr-cache`로 한 번 내려받는 것만 필요).
 
 ---
 
-## 남은 작업 (모델 학습 마감: **2026-12-07**)
+## 남은 작업
 
-본 평가에 필요한 순서대로 적는다.
-
-| 순서 | 작업 | 내용 |
-|---|---|---|
-| 1 | 화자 구분 비교 시스템 실측 | 목소리 전용, 공간 전용, 단순 결합. 코드는 있고(`configs/voice_only.json` 등), 학습 없이 임계값만 검증 세트에서 정한다 |
-| 2 | 제안 모델 학습 | `TAC + ECAPA + GRU`, 동일 GRU 구조에서 `Chunk-Reset`과 `Carry-Over` 대조. Colab에서 `notebooks/train_template.ipynb`로 학습한다 |
-| 3 | 결과표와 가설 검증 | 웹페이지 5.1절 결과표(마이크 수별 `Spk Acc`·`cpWER`)를 채우고 2.3절 가설 H1\~H4를 판정한다 |
-
-실측 RIR(BUT ReverbDB 등)로 화자 구분 이득이 유지되는지 보는 일반화 점검은 후속 범위로 둔다. 본 평가는 2인으로 정했다. 3인 이상은 학습 검증의 내부 지표로만 보며, 채점 계약(세션당 2인)은 바꾸지 않는다.
+마감: 12/7 1차 버전, **12/10 코드·숫자 동결**, **12/11 23:59 최종본 PR**. 1단계는 끝났고, 남은 일(2단계 학습·`eval-hard` 채점·전사·공개 비교군 2~6명·제출 페이지 표)은 [docs/overview.md](docs/overview.md) 6절에 있다.
 
 ---
 
@@ -667,11 +662,13 @@ notebooks/benchmark.ipynb    본 평가 노트북: 학습한 시스템 6종과 �
 notebooks/track_c.ipynb      Track C 노트북: 단어 정렬 → 학습·검증 → 본 평가 채점 (full_audio)
 trackc/                      Track C 코드: 화자 표시 텍스트(text.py), 단어 정렬 세션(scenes.py), 정렬기(align.py),
                              통합 모델(model.py), 학습·검증·채점(train.py). 설정은 configs/trackc/
-tools_make_demo_audio.py     웹페이지 6.2절 데모 오디오(단일 채널 · 정답 방위로 조향한 4채널)를 자르는 스크립트
+tools_make_demo_audio.py     웹페이지 7.2절 샘플 오디오(단일 채널 · 정답 방위로 조향한 4채널)를 자르는 스크립트
 docs/index.html              GitHub Pages 배포용 벤치마크 웹페이지 (제출 HTML과 동일 본)
 meeting/                     2~6명 회의 화자 구분(full_audio): 방 뱅크, 장면, 모델, 손실, 학습
 make_eval_hard.py, eval_hard.py  2~6명 정지 회의 세트 생성·채점 (공식 채점 범위 밖)
 notebooks/meeting.ipynb      위 모델의 학습·채점 노트북
+notebooks/datasets.ipynb     학습 장면·검증셋·eval-hard를 파일로 쓰고 모델을 검증셋에서 시험 (meeting/export.py)
+demo.py                      웹페이지 13장 회의 데모: eval-hard에서 모델 결과와 예시 회의를 JSON으로 만들고(build) 페이지에 넣는다(inject). A100 노트북 JOB="demo"
 docs/review-meeting-model.md 새 회의 모델과 평가 기준 검토 요청서 (다른 AI 리뷰용)
 docs/progress.md             지금까지 잰 것·정한 것·남은 일 정리 (2026-12-01)
 docs/model-registry.md       벤치마크 모델 목록: 체크포인트, 점수, 다시 올리는 법
