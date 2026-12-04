@@ -7,6 +7,8 @@ Writes ``docs/model-architecture.html`` and replaces the figures between the ``A
 ``meeting/asr.py`` and ``trackc2/model.py``.
 """
 import html
+import math
+import re
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -94,10 +96,11 @@ def head_card(i,x,w,y):
     return ''.join(o)
 
 
-def overview(live=False, summaries=None):
+def overview(live=False, summaries=None, asr=None):
     """Fig. 1.  With ``live`` (the interactive architecture.html only) every part is wrapped in a group carrying the id
     the page explains it by, each tower can be folded into one box that the page moves into place, and the lines between
-    towers are left for the page to draw; without it the output is exactly the figure of the submission page."""
+    towers are left for the page to draw; without it the output is exactly the figure of the submission page.
+    ``asr`` (live only): the text of meeting_h's legend line; adds its ASR tower on the left, whose tokens a join the sum."""
     g=G(1560,1260,'전체 구조'); g.live=live
     P,V,F,D=170,660,990,1340
     L={'P':P,'V':V,'F':F,'D':D}  # what the page needs to lay the figure out again (live only)
@@ -150,7 +153,7 @@ def overview(live=False, summaries=None):
         g.txt(700,t-66,'목소리 토큰 v  [B, T, 256]',13,'middle','b')
     # fusion
     g.on('col','fus')
-    g.on('hit','fus.energy'); g.box(F,1130,150,50,['토큰 음량','[B,T,1]'],'fix',12.5); g.off(); g.on('hit','fus.energy_in'); g.box(F,1045,140,46,['energy_in','Linear 1→256'],'fus',12.5); g.off(); g.line((F,1205),(F,1182)); g.on('hit','fus.audio'); g.txt(F,1222,'기준 마이크',13,'middle'); g.off(); g.line((F,1130),(F,1093)); g.line((F,1045),(F,1020)); g.on('hit','fus.add'); g.plus(F,1008); g.txt(F+18,1004,'s + v + e',12.5,c='mono'); g.off(); g.line((F,997),(F,978),arrow=False)
+    g.on('hit','fus.energy'); g.box(F,1130,150,50,['토큰 음량','[B,T,1]'],'fix',12.5); g.off(); g.on('hit','fus.energy_in'); g.box(F,1045,140,46,['energy_in','Linear 1→256'],'fus',12.5); g.off(); g.line((F,1205),(F,1182)); g.on('hit','fus.audio'); g.txt(F,1222,'기준 마이크',13,'middle'); g.off(); g.line((F,1130),(F,1093)); g.line((F,1045),(F,1020)); g.on('hit','fus.add'); g.plus(F,1008); g.txt(F+18,1004,'s + v + e + a' if asr else 's + v + e',12.5,c='mono'); g.off(); g.line((F,997),(F,978),arrow=False)
     t=g.block(F,978,190,[('시간 자기 어텐션 + RoPE','T×T, 8 heads × 32','att'),('FFN','256→1024→256','ffn')],'3× Fusion Block',key='fus.block')
     g.line((F,t),(F,t-12)); g.on('hit','fus.norm'); g.box(F,t-36,190,24,'LayerNorm','ln0',12); g.off()
     if not live: g.off()
@@ -193,6 +196,28 @@ def overview(live=False, summaries=None):
     for x,_,_ in heads: g.line((x,ly),(x,ly-30))
     g.off()
     if live: g.raw('</g>'); wire('head.frame_out','fo',label=('frame_out 256→256',11,'middle','mono'))
+    if asr:  # meeting_h: the frozen ASR encoder, drawn on its own and moved to the left by the page
+        A=1800; g.on('col','asr')
+        g.on('hit','h.ref'); g.txt(A,1235,'기준 마이크 1개 [B, S]',14,'middle','b'); g.off(); g.line((A,1220),(A,1182))
+        g.on('hit','h.mel'); g.box(A,1130,220,50,['log-mel 128 (Whisper 방식)','[B, 128, 100프레임/초]'],'fix',12.5); g.off(); g.line((A,1130),(A,1093))
+        g.on('hit','h.stem'); g.box(A,1045,290,46,['conv2d ×3 (3×3, stride 2) → Linear','시간 ÷8 → 초당 약 13토큰 · 폭 1024'],'frz',12); g.off(); g.line((A,1045),(A,1022))
+        g.on('hit','h.enc')
+        for k in range(1,25):
+            y=1018-16*k; tap=k in H_TAPS
+            g.raw(f'<rect x="{A-110}" y="{y}" width="150" height="13" rx="2" class="frz"'+(' style="stroke:#d35400;stroke-width:2"' if tap else '')+'/>')
+        g.raw(f'<text transform="translate({A-124} {1018-16*12.5}) rotate(-90)" font-size="12.5" text-anchor="middle">Transformer 24층 ❄ · 폭 1024 · 16헤드 · FFN 4096</text>')
+        g.off()
+        g.on('hit','h.taps')
+        for k in H_TAPS:
+            y=1018-16*k+6.5; g.raw(f'<line x1="{A+40}" y1="{y}" x2="{A+120}" y2="{y}" stroke="#d35400" stroke-width="1.4"/>'); g.txt(A+48,y-3,f'h{k}',11,c='mono')
+        g.line((A+120,1018-16*2+6.5),(A+120,588))
+        g.box(A,540,290,46,['6개 층 · 토큰마다 LayerNorm','초당 13 → 0.125초 토큰 (선형 보간)'],'fix',12); g.off()
+        g.line((A,540),(A,522))
+        g.on('hit','h.mix'); g.box(A,476,290,46,['층 가중합  Σ softmax(w)ₖ · hₖ','w 6개, 0에서 시작 → 처음 1/6씩'],'dec',12); g.off(); g.line((A,476),(A,458))
+        g.on('hit','h.asr_in'); g.box(A,412,290,46,['asr_in  LN → Linear 1024→256','0에서 시작 → 처음 a = 0'],'dec',12); g.off()
+        g.off()
+        L['full']['asr']=(A-175,412,A+175,1206); L['A']=A
+        wire('h.a','a',label=('ASR 토큰 a  [B, T, 256]',13,'middle','b'))
     # legend
     if live: g.raw('<g data-legend="1">')
     lx,ly0=520,40
@@ -200,13 +225,15 @@ def overview(live=False, summaries=None):
         x=lx+(i%5)*150; yy=ly0+(i//5)*28
         g.raw(f'<rect x="{x}" y="{yy}" width="20" height="16" rx="3" class="{c}"/>'); g.txt(x+26,yy+13,t,12.5)
     g.txt(lx,ly0+80,'점선 화살표 = 잔차(residual)  ·  S = 오디오 표본 수, T = S/2000 토큰(0.125초)  ·  40초 학습: T=320, W=80  ·  B=12',12.5)
-    g.txt(lx,ly0+104,'학습 파라미터 10,879,371개  ·  동결 ECAPA 20,767,552개(따로)',12.5,c='b')
+    g.txt(lx,ly0+104,asr or '학습 파라미터 10,879,371개  ·  동결 ECAPA 20,767,552개(따로)',12.5,c='b')
     if live: g.raw('</g>')
     if live:  # each tower folded into one box; the page puts it in place (drawn at the origin here)
         L['fold']={'pos':(380,200),'voi':(330,200),'fus':(240,200),'dec':(240,200)}
         L['gap']={'pos':14,'voi':47,'fus':86}; L['base']=1206; L['order']=['pos','voi','fus','dec']
+        if asr: L['fold']['asr']=(300,200); L['gap'].update(asr=40,voi=90); L['order'].insert(0,'asr')
         for name,(x0,y0,x1,y1) in L['full'].items():
             title,lines,cls,*art=(summaries or {}).get(name,(name,[],'fix'))
+            same=asr and name!='asr'  # meeting_h: the towers it shares with meeting_b say so, folded and open
             w,h=L['fold'][name]
             g.raw(f'<g class="colbox" data-col="{name}" data-id="col.{name}" tabindex="0" role="button" aria-label="{E(title)} 펼치기">')
             g.raw(f'<rect x="0" y="0" width="{w}" height="{h}" rx="12" class="{cls} cb"/>')
@@ -219,9 +246,11 @@ def overview(live=False, summaries=None):
             else:
                 for i,l in enumerate(lines): g.txt(mid,top+30+i*23,l,12.5,'middle')
                 g.txt(mid,top+30+len(lines)*23+12,'▾ 눌러서 펼치기',12.5,'middle','hintt')
+            if same: g.raw(f'<rect x="{w-122}" y="-11" width="112" height="22" rx="11" style="fill:#fff;stroke:#888"/>'); g.txt(w-66,4,'Fig. 1과 같음',11.5,'middle','b')
             g.raw('</g>')
             g.raw(f'<g class="fold" data-col="{name}" role="button" tabindex="0" aria-label="접기"><rect x="{x0+2}" y="{y1+12}" width="62" height="24" rx="5" class="foldr"/>')
             g.txt(x0+33,y1+29,'▴ 접기',12.5,'middle','b'); g.raw('</g>')
+            if same: g.raw(f'<g class="same" data-col="{name}">'); g.txt(x0+6,y1+64,'meeting_b (Fig. 1)와 같은 탑',12.5,'start','hintt'); g.raw('</g>')
     g.layout=L
     return g
 
@@ -630,6 +659,8 @@ g.box(r3[2][2]+330,342,190,56,['state_head','2048→4, 학습 때 상태 맞히�
 g.txt(20,452,'새로 배우는 것: C2 17,702,916개, C3 19,877,892개 (StreamMix 2,174,976개를 더함) · 나머지는 모두 동결',13)
 g.txt(20,478,'손실 = 글자 교차 엔트로피(그 화자의 말) + 0.2 × 상태 교차 엔트로피. 층 안쪽은 아래 Fig. 11, 부품 크기는 Fig. 12에 있다.',13)
 c_brief=('모델 C2 · C3 (trackc2): 화자마다 한 줄로 전사한다','meeting 모델의 활동을 받아, 동결 Qwen3-ASR에 새로 배우는 부분만 끼운 모양이다.',g)
+H_TAPS=(2,4,8,12,18,24)  # the encoder layers meeting_h reads (meeting/asr.py ASR_LAYERS)
+C_ROWS=((0,30,0),(30,160,1),(160,230,3),(230,380,2),(380,440,0)),((0,30,0),(30,160,2),(160,230,3),(230,380,1),(380,440,0))  # two talkers' states, for the folded C2·C3 box
 
 # what each model uses, for the cards at the top of chapter 10: (name, params, line, parts on, figure title)
 PARTS=(('위치','pos'),('목소리','voi'),('ASR 은닉층','dec'),('글자','att'))
@@ -654,6 +685,157 @@ def picker(seq):
     cards=''.join(f'<a class="mcard" href="#arch-fig-{fig_of(f)}"><b><code>{E(n)}</code></b>{card_svg(on)}<span class="mcard-line">{E(l)}</span>'
                   f'<span class="mcard-meta">{E(p)}{" · " if p else ""}Fig. {fig_of(f)}</span></a>' for n,p,l,on,f in CARDS)
     return f'<div class="mcards-legend">쓰는 부분: {legend}</div><div class="mcards">{cards}</div>\n'
+
+
+# ---------- C2·C3 and GSS as towers (interactive page only): read bottom-up like Fig. 1, each tower folds into one box
+def fold_boxes(g,L,summaries,badge=None):
+    """The folded box of every tower (drawn at the origin; the page moves it) and its fold button, as in overview()."""
+    for name,(x0,y0,x1,y1) in L['full'].items():
+        title,lines,cls,art=summaries[name]; w,h=L['fold'][name]
+        g.raw(f'<g class="colbox" data-col="{name}" data-id="col.{name}" tabindex="0" role="button" aria-label="{E(title)} 펼치기">')
+        g.raw(f'<rect x="0" y="0" width="{w}" height="{h}" rx="12" class="{cls} cb"/>')
+        g.txt(w/2,32,title,18,'middle','b'); g.raw(art)
+        for i,l in enumerate(lines): g.txt(w/2,h-38-(len(lines)-1-i)*20,l,12.5,'middle')
+        g.txt(w/2,h-14,'▾ 눌러서 펼치기',12.5,'middle','hintt')
+        if badge and name in badge: g.raw(f'<rect x="{w-132}" y="-11" width="122" height="22" rx="11" style="fill:#fff;stroke:#888"/>'); g.txt(w-71,4,badge[name],11.5,'middle','b')
+        g.raw('</g>')
+        g.raw(f'<g class="fold" data-col="{name}" role="button" tabindex="0" aria-label="접기"><rect x="{x0+2}" y="{y1+12}" width="62" height="24" rx="5" class="foldr"/>')
+        g.txt(x0+33,y1+29,'▴ 접기',12.5,'middle','b'); g.raw('</g>')
+def twire(g,key,name,label):
+    g.raw(f'<g class="hit" data-id="{key}" data-wire="{name}"><path class="ln" marker-end="url(#@)"/>'); g.txt(0,0,label,13,'middle','b'); g.raw('</g>')
+def nested_fig1(g,x,y,w,key,title):
+    """Fig. 1 as it is, scaled into a tower (its own arrow id, so the page keeps unique ids)."""
+    f=overview(); s=f.svg(); s=re.sub(r' style="[^"]*"','',s,count=1)
+    s=s.replace('<svg ',f'<svg x="{x}" y="{y}" width="{w}" height="{w*f.h/(f.w+24):.0f}" ',1)
+    g.on('hit',key); g.frame(x-14,y-34,w+28,w*f.h/(f.w+24)+48); g.txt(x-2,y-12,title,13.5,c='b'); g.raw(s); g.off()
+    return y-34
+def who_col(g,W,keys,mics,boxes,title):
+    """The meeting model's tower: microphones, Fig. 1 in full, then what C2·C3 or GSS take from it. Returns the top."""
+    g.on('col','who'); g.on('hit',keys[0]); g.txt(W,1235,mics,14,'middle','b'); g.off(); g.line((W,1220),(W,1194))
+    y=nested_fig1(g,W-330,660,660,keys[1],title)
+    for k,(l,c) in zip(keys[2:],boxes):
+        g.line((W,y),(W,y-22)); y-=72; g.on('hit',k); g.box(W,y,340,50,l,c,12.5); g.off()
+    g.off(); return y
+def state_art(p,rows=C_ROWS,act=False):
+    """Two talkers over time; coloured by what each one sees (C2·C3) or just by who speaks (GSS). A cursor reads it."""
+    cls={0:'#f2f2f2',1:None,2:'#e3e0da',3:'#f9a78b'}; o=[]
+    for r,(segs,col) in enumerate(zip(rows,('#cfe8d5','#f6d3e0'))):
+        y=50+r*30; o.append(f'<text x="38" y="{y+14}" font-size="12" text-anchor="end" font-weight="700">{"AB"[r]}</text>')
+        for a,b,st in segs:
+            fill=(col if st in (1,3) else '#f2f2f2') if act else (cls[st] or col)
+            o.append(f'<rect x="{44+a*0.6:.1f}" y="{y}" width="{(b-a)*0.6:.1f}" height="20" style="fill:{fill};stroke:#999;stroke-width:.8"/>')
+            if not act and b-a>=70: o.append(f'<text x="{44+(a+b)*0.3:.1f}" y="{y+14}" font-size="10.5" text-anchor="middle">{"0123"[st]}</text>')
+    o.append(f'<line id="{p}-cur" x1="44" y1="44" x2="44" y2="106" stroke="#d35400" stroke-width="2"/>')
+    o.append(f'<text x="165" y="124" font-size="11" text-anchor="middle" fill="#777">{"누가 언제 말하나 (0.25초마다)" if act else "0 무음 · 1 나만 · 2 남만 · 3 겹침"}</text>')
+    o.append(f'<text x="165" y="138" font-size="11" text-anchor="middle" fill="#777">{"→ 말한 구간을 턴으로" if act else "같은 순간도 화자마다 다르게 읽는다"}</text>')
+    return ''.join(o)
+def mix_art(p):
+    o=[]; dots=[(56,'A1','#cfe8d5'),(110,'A2','#f6d3e0'),(190,'B1','#cfe8d5'),(244,'B2','#f6d3e0'),(298,'B3','#ffcfa8')]
+    for i,(a,b) in enumerate([(0,1),(2,3),(2,4),(3,4)]):
+        xa,xb=dots[a][0],dots[b][0]; o.append(f'<path id="{p}-m{i}" d="M{xa} 92 Q{(xa+xb)/2} {92-(18+abs(xb-xa)/4)} {xb} 92" fill="none" stroke="#c0392b" stroke-width="2.2" opacity=".15"/>')
+    for x,n,c in dots: o.append(f'<circle cx="{x}" cy="98" r="12" style="fill:{c};stroke:#555"/><text x="{x}" y="102" font-size="10.5" text-anchor="middle" font-weight="700">{n}</text>')
+    o.append('<line x1="150" y1="56" x2="150" y2="114" stroke="#888" stroke-dasharray="4 3"/>')
+    o.append('<text x="165" y="132" font-size="11" text-anchor="middle" fill="#777">회의 A의 줄 2개 | 회의 B의 줄 3개</text>')
+    o.append('<text x="165" y="146" font-size="11" text-anchor="middle" fill="#777">C3: 같은 회의의 줄끼리만 서로 본다</text>')
+    return ''.join(o)
+def words_art(p):
+    o=[]
+    for r,c in enumerate(('#cfe8d5','#f6d3e0')):
+        y=56+r*34; o.append(f'<text x="38" y="{y+15}" font-size="12" text-anchor="end" font-weight="700">줄{r+1}</text>')
+        for i,(a,w) in enumerate(((0,44),(48,30),(82,56),(142,40),(186,66),(256,34))[:6 if r==0 else 4]):
+            o.append(f'<rect id="{p}-w{r}{i}" x="{46+a+(24 if r else 0)}" y="{y}" width="{w}" height="20" rx="3" style="fill:{c};stroke:#999" opacity="0"/>')
+    o.append('<text x="165" y="132" font-size="11" text-anchor="middle" fill="#777">줄마다 그 화자의 말만 쓴다</text>')
+    return ''.join(o)
+def mask_art():
+    o=[]
+    for f in range(7):
+        for t in range(14):
+            v=math.sin(t*0.7+f)+0.6*math.cos(f*1.3-t*0.4); c='#3b7dd8' if v>0.3 else ('#e07b39' if v<-0.4 else '#ddd')
+            o.append(f'<rect x="{40+t*11}" y="{46+f*10}" width="10" height="9" style="fill:{c};stroke:none"/>')
+    o.append(f'<path d="M200 80 H214" stroke="#aaa" stroke-width="1.1"/><path d="M214 76 L220 80 L214 84" fill="none" stroke="#777"/>')
+    o.append('<text x="262" y="72" font-size="12" text-anchor="middle" font-weight="600">MVDR</text><text x="262" y="90" font-size="11" text-anchor="middle" fill="#777">화자마다</text>')
+    o.append('<text x="165" y="132" font-size="11" text-anchor="middle" fill="#777">주파수·시각마다 누구 소리인지 나누고</text>')
+    o.append('<text x="165" y="146" font-size="11" text-anchor="middle" fill="#777">그 비율로 빔포머를 만든다</text>')
+    return ''.join(o)
+def text_art():
+    o=[]
+    for r,(c,segs) in enumerate((('#3b7dd8',((0,60),(130,70))),('#e07b39',((70,50),)))):
+        y=54+r*30; o.append(f'<text x="38" y="{y+14}" font-size="12" text-anchor="end" font-weight="700">{"AB"[r]}</text>')
+        for a,w in segs: o.append(f'<rect x="{46+a}" y="{y}" width="{w}" height="20" rx="3" style="fill:{c};fill-opacity:.25;stroke:{c}"/><text x="{46+a+w/2}" y="{y+14}" font-size="10" text-anchor="middle">“…”</text>')
+    o.append('<text x="165" y="132" font-size="11" text-anchor="middle" fill="#777">조각마다 전사하고 화자별로 잇는다</text>')
+    return ''.join(o)
+
+def c_towers():
+    g=G(2000,1300,'C2 C3 구조'); g.live=True
+    W,E,D=360,1000,1700; L={'full':{}}
+    top=who_col(g,W,('c.mics','c.meeting','c.act','c.state'),'마이크 1~4개 [회의, 4, S]',
+                ((['활동 [K, T] · 0.125초마다','시험: meeting 출력 / 학습: 정답 + 오류'],'fix'),(['화자 k가 보는 상태 [줄, T]','0 무음 · 1 나만 · 2 남만 · 3 겹침'],'fix')),
+                'meeting 모델 = Fig. 1 meeting_b 그대로 (따로 학습, 출력만 쓴다)')
+    L['full']['who']=(W-350,top,W+350,1206); L['wo']={'who':(W,top)}
+    # sound: the frozen encoder with a state per row
+    g.on('col','enc')
+    g.on('hit','c.ref'); g.txt(E,1235,'기준 마이크 [회의, S]',14,'middle','b'); g.line((E,1220),(E,1182)); g.box(E,1130,280,50,['log-mel 128','Whisper 방식 · 회의마다 한 번'],'fix',12.5); g.off()
+    g.line((E,1130),(E,1093)); g.on('hit','c.stem'); g.box(E,1045,300,46,['conv2d ×3 → Linear ❄','시간 ÷8 → 초당 약 13토큰 · 폭 1024'],'frz',12); g.off()
+    g.line((E,1045),(E,1024)); g.on('hit','c.enc1'); g.box(E,966,300,56,['인코더 1~18층 ❄','회의마다 한 번 · 기울기 없음'],'frz',12.5); g.off()
+    g.line((E,966),(E,946)); g.on('hit','c.copy'); g.box(E,898,300,46,['x[owner]: 줄 수만큼 복사','[줄, 13n, 1024]'],'fix',12.5); g.off()
+    g.line((E,898),(E,858))
+    g.on('hit','c.enc2'); g.frame(E-180,650,360,216,'× 6 (19~24층)'); g.off()
+    g.on('hit','c.fddt'); g.box(E,814,300,40,['StateTransform (s = 그 줄의 상태)','x · scale[s] + shift[s]'],'dec',12); g.off()
+    g.line((E,814),(E,794)); g.on('hit','c.enc2'); g.box(E,746,300,46,['인코더 층 ❄','q · v에 LoRA r=8 (학습)'],'frz',12.5); g.off()
+    g.line((E,746),(E,728)); g.on('hit','c.mix'); g.box(E,684,300,42,['StreamMix (C3만)','2·4·6번째 층 뒤 · 같은 회의의 줄끼리'],'att2',12); g.off()
+    g.line((E,684),(E,648)); g.on('hit','c.proj'); g.box(E,600,300,46,['투영 ❄','1024 → 2048'],'frz',12.5); g.off()
+    g.line((E,600),(E,580)); g.on('hit','c.tokst'); g.box(E,532,300,46,['StateTransform (2048)','오디오 토큰에도 상태별 scale · shift'],'dec',12); g.off()
+    g.on('hit','c.sw'); g.line((E-165,834),(E-200,834),(E-200,555),(E-152,555),c='res'); g.raw(f'<text transform="translate({E-207} 700) rotate(-90)" font-size="12" text-anchor="middle">같은 상태</text>'); g.off()
+    g.off(); L['full']['enc']=(E-220,532,E+220,1206); L['wo']['enc']=(E,532)
+    # words: the frozen decoder, one row per talker
+    g.on('col','dec')
+    g.on('hit','c.prompt'); g.box(D,1130,400,50,['프롬프트 (Qwen3-ASR 채팅 틀)','오디오 자리 13n개 + "language English<asr_text>"'],'fix',12); g.off()
+    g.line((D,1130),(D,1093)); g.on('hit','c.place'); g.box(D,1045,400,46,['오디오 자리에 끼우기','자리 표시의 임베딩 → 오디오 토큰 (masked_scatter)'],'fix',12); g.off()
+    g.line((D,1045),(D,1012)); g.on('hit','c.dec'); g.box(D,930,300,80,['Qwen3 디코더 28층 ❄','Qwen3-ASR-1.7B의 언어 모델','줄마다 따로, 자기 오디오만 본다'],'frz',12.5); g.off()
+    g.on('hit','c.lora'); g.line((D+150,970),(D+168,970),arrow=False); g.box(D+254,948,172,44,['LoRA r=16 (학습)','q k v o gate up down'],'dec',11.5); g.off()
+    g.line((D,930),(D,904),arrow=False); g.line((D-110,904),(D+110,904),arrow=False); g.line((D-110,904),(D-110,888)); g.line((D+110,904),(D+110,888))
+    g.on('hit','c.lm'); g.box(D-110,842,190,46,['lm_head ❄','2048 → 151,936'],'frz',12.5); g.line((D-110,842),(D-110,822)); g.txt(D-110,814,'화자 k의 글자 → 글자 CE',13,'middle','b'); g.off()
+    g.on('hit','c.shead'); g.box(D+110,842,190,46,['state_head','2048 → 4 · 학습 때만'],'loss',12.5); g.line((D+110,842),(D+110,822)); g.txt(D+110,814,'상태 0~3 → 0.2 × 상태 CE',13,'middle','b'); g.off()
+    g.off(); L['full']['dec']=(D-230,800,D+345,1206)
+    twire(g,'c.sw','state','상태 [줄, T]'); twire(g,'c.tw','tok','오디오 토큰 [줄, 13n, 2048]')
+    L['wires']=[{'name':'state','from':'who','to':'enc','fo':L['wo']['who'],'ti':(E-150,834),'fd':60,'lane':24,'rank':0},
+                {'name':'tok','from':'enc','to':'dec','fo':L['wo']['enc'],'ti':(D-200,1068),'fd':110,'lane':24,'rank':0}]
+    L.update(fold={'who':(330,200),'enc':(330,200),'dec':(330,200)},gap={'who':80,'enc':80},base=1206,order=['who','enc','dec'])
+    fold_boxes(g,L,{'who':('누가 언제 → 상태',['meeting 모델(Fig. 1)의 활동 → 화자별 상태'],'fix',state_art('cz')),
+                    'enc':('Qwen3-ASR 인코더 ❄',['학습: StateTransform · LoRA r=8 · StreamMix'],'frz',mix_art('cz')),
+                    'dec':('Qwen3 디코더 ❄ + LoRA',['학습: LoRA r=16 · state_head'],'frz',words_art('cz'))},badge={'who':'Fig. 1 모델 포함'})
+    del L['wo']; g.layout=L; return g
+
+def g_towers():
+    g=G(2000,1300,'GSS 구조'); g.live=True
+    W,S,R=360,1060,1640; L={'full':{}}
+    top=who_col(g,W,('g.mics','g.meeting','g.act','g.seg'),'마이크 M개 [M, S]',
+                ((['활동 [K, T] · 0.25초마다','meeting 모델의 예측 / 정답(상한)'],'att'),(['구간(턴)으로','0.5초 안의 틈은 잇고 앞뒤 0.1초 넓힘'],'fix')),
+                'meeting 모델 = Fig. 1 meeting_b 그대로 (출력만 쓴다)')
+    L['full']['who']=(W-350,top,W+350,1206)
+    g.on('col','sep')
+    g.on('hit','g.stft'); g.txt(S,1235,'같은 녹음, 마이크 2개 이상',14,'middle','b'); g.line((S,1220),(S,1182)); g.box(S,1130,300,50,['STFT 1024 / hop 256','X [M, 513, F]'],'fix',12.5); g.off()
+    g.line((S,1130),(S,1093)); g.on('hit','g.dir'); g.box(S,1045,300,46,['방향만 남김','z = x / ‖x‖'],'fix',12.5); g.off()
+    g.line((S,1045),(S,1006)); g.on('hit','g.em'); g.box(S,940,300,64,['cACGMM EM 20회','클래스: 말한 화자들 + 잡음 1개','γₖ ∝ πₖ(t)·|Bₖ|⁻¹·(zᴴBₖ⁻¹z)⁻ᴹ'],'dec',12); g.off()
+    g.on('hit','g.prior'); g.box(S-245,950,150,44,['활동 사전확률','말 안 한 화자는 0'],'att',12); g.line((S-170,972),(S-152,972)); g.off()
+    g.line((S,940),(S,918)); g.on('hit','g.cov'); g.box(S,862,320,56,['공분산','Φₖ: 녹음 전체 · Φₙ: 그 턴 앞뒤 2초'],'dec',12.5); g.off()
+    g.line((S,862),(S,842)); g.on('hit','g.mvdr'); g.box(S,796,300,46,['MVDR (Souden)','w = Φₙ⁻¹Φₖ e / tr(Φₙ⁻¹Φₖ)'],'dec',12.5); g.off()
+    g.line((S,796),(S,776)); g.on('hit','g.out'); g.box(S,730,300,46,['ISTFT → 화자 k의 턴 음성','빔포머가 크기를 바꿈 → 정규화'],'fix',12); g.off()
+    g.off(); L['full']['sep']=(S-330,730,S+170,1206)
+    g.on('col','asr')
+    g.on('hit','g.sound'); g.txt(R,1235,'기준 마이크',14,'middle','b'); g.line((R,1220),(R,1092)); g.box(R,1000,380,90,['자르기 방법','cut: 기준 마이크에서 그 구간을 자름','gss: 왼쪽의 분리 음성을 쓴다'],'fix',12.5); g.off()
+    g.line((R,1000),(R,978)); g.on('hit','g.asr'); g.box(R,922,300,56,['Qwen3-ASR-1.7B ❄','조각마다 전사 · 같은 소리는 한 번'],'frz',12.5); g.off()
+    g.line((R,922),(R,900)); g.on('hit','g.join'); g.box(R,844,300,56,['화자별로 잇기','시각 순으로 이어 cpWER를 잰다'],'loss',12.5); g.off()
+    g.off(); L['full']['asr']=(R-210,844,R+200,1206)
+    twire(g,'g.aw','act','활동 + 턴'); twire(g,'g.tw','turn','턴 (구간)'); twire(g,'g.sw','sep','분리 음성')
+    L['wires']=[{'name':'act','from':'who','to':'sep','fo':(W,top),'ti':(S-320,972),'fd':70,'lane':24,'rank':0},
+                {'name':'turn','from':'who','to':'asr','fo':(W,top),'ti':(R-190,1022),'fd':60,'lane':18,'rank':1},
+                {'name':'sep','from':'sep','to':'asr','fo':(S,730),'ti':(R-190,1068),'fd':120,'lane':44,'rank':0}]
+    L.update(fold={'who':(330,200),'sep':(330,200),'asr':(330,200)},gap={'who':70,'sep':80},base=1206,order=['who','sep','asr'])
+    fold_boxes(g,L,{'who':('누가 언제 → 턴',['meeting 모델(Fig. 1) 또는 정답 활동'],'att',state_art('gz',act=True)),
+                    'sep':('GSS 분리 (학습 없음)',['cACGMM 20회 → 화자마다 MVDR'],'dec',mask_art()),
+                    'asr':('전사',['Qwen3-ASR ❄ → 화자별로 잇기 → cpWER'],'frz',text_art())},badge={'who':'Fig. 1 모델 포함'})
+    g.layout=L; return g
 
 
 def index_seq():

@@ -875,32 +875,41 @@ EMBED_CSS = scope_css(TPL[TPL.index("<style>") + 7:TPL.index("</style>")]) + """
 .arch-x .ax-tbl tbody tr{cursor:pointer}.arch-x .ax-tbl tbody tr:hover{background:var(--codebg)}
 .arch-x .ax-stage figure{margin:0}"""
 
-JS = TPL[TPL.index("<script>") + 8:TPL.index("</script>")]
-JS = JS.replace("(function(){", "(function(){\nconst ROOT=document.getElementById('arch-x');if(!ROOT)return;", 1)
-for a, b in (("getElementById('canvas')", "getElementById('ax-canvas')"), ("getElementById('panel')", "getElementById('ax-panel')"),
-             ("getElementById('tip')", "getElementById('ax-tip')"), ("document.querySelectorAll('.fold-all button')", "ROOT.querySelectorAll('.fold-all button')"),
-             ("document.querySelectorAll('.mode button')", "ROOT.querySelectorAll('.mode button')"),
-             ("document.body.classList.toggle('train'", "ROOT.classList.toggle('train'"),
-             ("panel.innerHTML=h;", "panel.innerHTML=h+detHint(id);"),
-             ("  layout();show(pinned);\n}", "  layout();show(pinned);pickDetail(pinned);\n}"),
-             ("(it.codes||[]).forEach(c=>h+=codeHTML(c));", "h+=colLinks(id);(it.codes||[]).forEach(c=>h+=codeHTML(c));")):
-    assert a in JS, a
-    JS = JS.replace(a, b)
-tail = "layout();show(null);\n})();"
-assert JS.rstrip().endswith(tail)
-JS = JS.rstrip()[:-len(tail)] + r"""
-// which figure shows the inside of a part (Fig. 2-7 of index.html)
-const DET=[[/^(pos\.(audio|gcc|raw|srp)|voi\.(audio|mel)|fus\.(energy|audio))$/,2],[/^pos\.(pair|cls|raw_in$|add$)/,3],[/^voi\.ecapa/,6],
-  [/^(loss\.|voi\.mask|pos\.tokaz|fus\.contrast)/,7],[/^(dec\.(q|queries)$|head\.|fus\.kv)/,5],[/^(pos\.space|voi\.block|fus\.block|dec\.block|[a-z]+\.norm$)/,4]];
+JS0 = TPL[TPL.index("<script>") + 8:TPL.index("</script>")]
+TAIL0 = "layout();show(null);\n})();"
+assert JS0.rstrip().endswith(TAIL0)
+
+
+def embed_js(root: str, pre: str, det: str, fig_ns: list[int], at: str) -> str:
+    """The page's script for one explorer: ``root`` is its element id, ``pre`` the prefix of its inner ids, ``det`` a JS
+    list of [regex, figure number], ``fig_ns`` the inside figures it gathers, ``at`` the heading whose static figure it replaces."""
+    js = JS0.replace("(function(){", f"(function(){{\nconst ROOT=document.getElementById('{root}');if(!ROOT)return;", 1)
+    for a, b in (("getElementById('canvas')", f"getElementById('{pre}-canvas')"), ("getElementById('panel')", f"getElementById('{pre}-panel')"),
+                 ("getElementById('tip')", f"getElementById('{pre}-tip')"), ("document.querySelectorAll('.fold-all button')", "ROOT.querySelectorAll('.fold-all button')"),
+                 ("document.querySelectorAll('.mode button')", "ROOT.querySelectorAll('.mode button')"),
+                 ("document.body.classList.toggle('train'", "ROOT.classList.toggle('train'"),
+                 ("panel.innerHTML=h;", "panel.innerHTML=h+sameHint(id)+detHint(id);"),
+                 ("  if(!it){\n    h=`", "  if(!it&&DATA.intro){h=DATA.intro}else if(!it){\n    h=`"),
+                 ("  layout();show(pinned);\n}", "  layout();show(pinned);pickDetail(pinned);\n}"),
+                 ("(it.codes||[]).forEach(c=>h+=codeHTML(c));", "h+=colLinks(id);(it.codes||[]).forEach(c=>h+=codeHTML(c));")):
+        assert a in js, a
+        js = js.replace(a, b)
+    js = js.rstrip()[:-len(TAIL0)] + r"""
+// which figure shows the inside of a part
+const DET=""" + det + """;
+const FIG_NS=""" + json.dumps(fig_ns) + """, AT='""" + at + r"""';
 function detOf(id){if(!id)return 0;for(const [r,n] of DET)if(r.test(id))return n;return 0}
 const slot=ROOT.querySelector('.ax-detail');
 function detEl(n){return document.getElementById('arch-fig-'+n)}
 function detTitle(n){const d=detEl(n);return d?d.querySelector('summary').textContent.replace(/^Fig\.\s*\d+/,'').trim():''}
 function detHint(id){const n=detOf(id);if(!n||!detEl(n))return '';
   return `<p class="hint">안쪽 그림: Fig. ${n} ${esc(detTitle(n))}. 누르면 아래 그림 보기에 나온다.</p>`+(pinned===id?`<button type="button" class="ax-go" data-go="${n}">Fig. ${n}로 내려가기 ↓</button>`:'')}
+// a part shared with another model's figure says so and links there
+function sameHint(id){const it=id&&IT[id];if(!it||!it.same)return '';
+  return `<p class="hint">${esc(it.same)}</p><button type="button" class="ax-go" data-goto="${it.sameAt}">${esc(it.sameLabel)} ↑</button>`}
 // the inside figures: one viewer (default), a thumbnail grid or a table; the folded list stays for readers without scripts
 const FIGS=[];
-for(let n=2;n<=7;n++){const d=detEl(n);if(!d)continue;const f=d.querySelector('figure');const cap=f.querySelector('figcaption');
+for(const n of FIG_NS){const d=detEl(n);if(!d)continue;const f=d.querySelector('figure');const cap=f.querySelector('figcaption');
   const parts=[];Object.keys(IT).forEach(k=>{if(detOf(k)===n&&IT[k].title&&!parts.includes(IT[k].title))parts.push(IT[k].title)});
   FIGS.push({n,d,f,title:detTitle(n),cap:cap?cap.textContent:'',parts});d.hidden=true}
 let cur=FIGS.length?FIGS[0].n:0, view='viewer';
@@ -929,11 +938,13 @@ function colLinks(id){if(!id||!id.startsWith('col.'))return '';const c=id.slice(
   canvas.querySelectorAll(`g.col[data-col="${c}"] [data-id]`).forEach(g=>{const n=detOf(g.dataset.id);if(n&&detEl(n))ns.add(n)});
   if(!ns.size)return '';
   return '<div class="ax-links"><span class="hint">이 탑의 안쪽 그림</span>'+[...ns].sort((a,b)=>a-b).map(n=>`<button type="button" class="ax-go" data-go="${n}">Fig. ${n} ${esc(detTitle(n))}</button>`).join('')+'</div>'}
-panel.addEventListener('click',ev=>{const b=ev.target.closest('[data-go]');if(b)select(+b.dataset.go,true)});
-// take the place of the static Fig. 1 and gather Fig. 2-7 under the explorer
-const h=document.getElementById('arch-fig-1'), blk=h&&h.closest('.subtopic-block');
-if(blk){const f=blk.querySelector('figure');blk.insertBefore(ROOT,f);f.hidden=true}
-for(let n=2;n<=7;n++){const d=detEl(n);if(d)slot.appendChild(d)}
+panel.addEventListener('click',ev=>{const b=ev.target.closest('[data-go]');if(b){select(+b.dataset.go,true);return}
+  const g=ev.target.closest('[data-goto]');if(g){const e=document.getElementById(g.dataset.goto);if(e)e.scrollIntoView({behavior:'smooth',block:'start'})}});
+// take the place of the static figure and gather the inside figures under the explorer
+const h=document.getElementById(AT), blk=h&&h.closest('.subtopic-block');
+if(blk){const f=blk.querySelector(':scope>figure');blk.insertBefore(ROOT,f);f.hidden=true}
+for(const n of FIG_NS){const d=detEl(n);if(d)slot.appendChild(d)}
+if(!FIGS.length)slot.hidden=true;
 render();
 ROOT.hidden=false;
 // the chapter may sit in a hidden tab: lay out once it has a size
@@ -941,17 +952,330 @@ let laid=false;
 function ready(){if(!laid&&canvas.getBoundingClientRect().width>0){laid=true;layout();show(null)}}
 if(window.ResizeObserver)new ResizeObserver(ready).observe(canvas);ready();
 })();"""
+    # the figures it moves may come later in the page than the script
+    return "(document.readyState==='loading'?f=>document.addEventListener('DOMContentLoaded',f):f=>f())(function(){\n" + js + "\n});"
 
-body = TPL[TPL.index('<section>'):TPL.index('</section>') + len('</section>')]
-body = (body.replace('id="canvas"', 'id="ax-canvas"').replace('id="panel"', 'id="ax-panel"')
-            .replace("<!--FIG-->", LIVE).replace("<!--TOTAL-->", f"{TOTAL:,}").replace("<section>", "").replace("</section>", ""))
-bar = TPL[TPL.index('<div class="seg mode"'):TPL.index('</div>', TPL.index('<div class="seg mode"')) + 6]
-EMBED = (f'<div class="arch-x" id="arch-x" hidden><style>{EMBED_CSS}</style><div class="bar">{bar}</div>{body}'
-         '<div class="ax-detail"><div class="ax-dhead"><h4>부분별 안쪽 그림 · 구조도에서 상자를 누르면 바뀐다</h4>'
-         '<div class="seg ax-viewsel" role="group" aria-label="보기"><button type="button" data-view="viewer">보기 창</button><button type="button" data-view="grid">격자</button><button type="button" data-view="table">표</button></div></div>'
-         '<div class="ax-views"></div><div class="ax-stage"></div></div>'
-         '<div class="tip" id="ax-tip" hidden></div>'
-         f'<script>{JS.replace("/*DATA*/null", json.dumps(DATA, ensure_ascii=False).replace("</", "<" + chr(92) + "/"))}</script>{ART_JS}</div>')
+
+BODY0 = TPL[TPL.index('<section>'):TPL.index('</section>') + len('</section>')]
+BAR = TPL[TPL.index('<div class="seg mode"'):TPL.index('</div>', TPL.index('<div class="seg mode"')) + 6]
+
+
+def embed(root: str, pre: str, svg: str, data: dict, det: str, fig_ns: list[int], at: str, hint: str, style: str = "", after: str = "") -> str:
+    body = (BODY0.replace('id="canvas"', f'id="{pre}-canvas"').replace('id="panel"', f'id="{pre}-panel"')
+            .replace("<!--FIG-->", svg).replace("<section>", "").replace("</section>", ""))
+    body = re.sub(r'(<div class="canvas fig"[^>]*>.*?</div>\s*)<p class="hint">.*?</p>', lambda m: m.group(1) + f'<p class="hint">{hint}</p>', body, count=1, flags=re.S)
+    payload = json.dumps(data, ensure_ascii=False).replace("</", "<" + chr(92) + "/")
+    return (f'<div class="arch-x" id="{root}" hidden>{style}<div class="bar">{BAR}</div>{body}'
+            '<div class="ax-detail"><div class="ax-dhead"><h4>부분별 안쪽 그림 · 구조도에서 상자를 누르면 바뀐다</h4>'
+            '<div class="seg ax-viewsel" role="group" aria-label="보기"><button type="button" data-view="viewer">보기 창</button><button type="button" data-view="grid">격자</button><button type="button" data-view="table">표</button></div></div>'
+            '<div class="ax-views"></div><div class="ax-stage"></div></div>'
+            f'<div class="tip" id="{pre}-tip" hidden></div>'
+            f'<script>{embed_js(root, pre, det, fig_ns, at).replace("/*DATA*/null", payload)}</script>{after}</div>')
+
+
+HINT_B = BODY0[BODY0.index('<p class="hint">') + 16:BODY0.index('</p>', BODY0.index('<p class="hint">'))].replace("<!--TOTAL-->", f"{TOTAL:,}")
+DET_B = r"""[[/^(pos\.(audio|gcc|raw|srp)|voi\.(audio|mel)|fus\.(energy|audio))$/,2],[/^pos\.(pair|cls|raw_in$|add$)/,3],[/^voi\.ecapa/,6],
+  [/^(loss\.|voi\.mask|pos\.tokaz|fus\.contrast)/,7],[/^(dec\.(q|queries)$|head\.|fus\.kv)/,5],[/^(pos\.space|voi\.block|fus\.block|dec\.block|[a-z]+\.norm$)/,4]]"""
+EMBED = embed("arch-x", "ax", LIVE, DATA, DET_B, [2, 3, 4, 5, 6, 7], "arch-fig-1", HINT_B, style=f"<style>{EMBED_CSS}</style>", after=ART_JS)
+
+
+# ---------------------------------------------------------------- lighter explorers for H (Fig. 8), C2·C3 (Fig. 10) and GSS (Fig. 13)
+# Each explorer below takes the place of its static figure and reads bottom-up like Fig. 1: H reuses the Fig. 1 explorer
+# with an ASR tower; C2·C3 and GSS are towers of their own whose meeting tower holds Fig. 1 in full. Inside figures
+# (Fig. 9, Fig. 11-12) move into a viewer under them.
+AP, TM, SC, GP, MA = "meeting/asr.py", "trackc2/model.py", "trackc2/scenes.py", "gss.py", "meeting_asr.py"
+FIG1 = ("arch-fig-1", "Fig. 1 meeting_b 구조도로 올라가기")
+
+
+def L(title: str, desc: str, *, codes=(), det=None, goto=None, **kw) -> dict:  # noqa: ANN001, ANN003
+    out = {"title": title, "desc": desc, "codes": list(codes), **{k: v for k, v in kw.items() if v is not None}}
+    if det:
+        out["det"] = det
+    if goto:
+        out["goto"], out["gotoLabel"] = goto
+    return out
+
+
+ITEMS_H = {
+    "h.ref": L("기준 마이크", "meeting_b의 목소리 탑과 같은 마이크 하나(켜진 것 중 첫째)의 파형을 그대로 쓴다. 마이크끼리의 차이는 보지 않는다.",
+               state="학습 없음", shape="[B, S]", codes=[code(MODEL_PY, block="features", focus=("ref = mask", "encoder.asr(wave"))]),
+    "h.mel": L("log-mel 128", "Qwen3-ASR(Whisper 방식) 전처리: STFT 400 / hop 160에 멜 필터 128개, 로그, 가장 큰 값에서 8 아래로 자른다. 녹음을 1초 단위로 0을 채워 넣는다.",
+               state="학습 없음", shape="[B, 128, 100프레임/초]", codes=[code(AP, block="whisper_log_mel")]),
+    "h.enc": L("Qwen3-ASR 인코더 (동결)", "Qwen3-ASR-1.7B의 오디오 인코더: conv2d 3개로 시간을 8배 줄이고 Transformer 24층(폭 1024, 16헤드)을 지난다. 가중치는 공개된 것을 그대로 읽고 학습하지 않는다(requires_grad False, no_grad).",
+               state="동결", params=317_477_504, det=9, codes=[code(AP, block="AudioTower"), code(AP, at="self.tower = tower.to(device=device", n=1, within="AsrEncoder")]),
+    "h.taps": L("6개 층을 읽음", "24층 중 2·4·8·12·18·24층의 출력을 꺼내 토큰마다 LayerNorm으로 크기를 맞춘다. 인코더는 초당 13토큰이므로 0.125초 토큰의 가운데 시각으로 선형 보간해 meeting_b의 T에 맞춘다.",
+                state="학습 없음", shape="[B, 6, T, 1024]", det=9, codes=[code(AP, at="ASR_LAYERS =", n=1), code(AP, block="__call__", within="AsrEncoder", focus=("if k in self.layers", "at = ("))]),
+    "h.mix": L("층 가중합", "여섯 층을 softmax(w) 비율로 더한다. w는 0에서 시작하므로 처음에는 1/6씩이고, 학습하며 어느 층을 더 믿을지 정한다.",
+               state="학습", params=6, shape="[B, T, 1024]", codes=[code(MODEL_PY, at="self.asr_mix = nn.Parameter", n=1), code(MODEL_PY, at="mixed = torch.einsum", n=1)]),
+    "h.asr_in": L("asr_in", "LayerNorm(1024) → Linear 1024→256. Linear의 가중치와 편향을 0으로 시작하므로 처음 a는 0이고, 첫 걸음의 모델은 meeting_b와 같다.",
+                  state="학습", params=264_448, shape="a [B, T, 256]", codes=[code(MODEL_PY, at="self.asr_in = nn.Sequential", n=3), code(MODEL_PY, at="heard = self.asr_in", n=1)]),
+}
+
+ITEMS_C = {
+    "c.mics": L("마이크 1~4개", "회의 녹음. 누가 언제 말하는지는 마이크를 모두 쓰는 meeting 모델이, 글자는 기준 마이크 하나가 맡는다."),
+    "c.meeting": L("meeting 모델", "Fig. 1의 화자 구분 모델. C2·C3와 따로 학습했고, 여기서는 그 출력(누가 언제)만 받는다.", goto=FIG1),
+    "c.act": L("활동 [K, T]", "화자 K명이 0.125초마다 말하는지. 시험 때는 meeting 모델의 예측을 쓰고, 학습 때는 정답에 일부러 오류를 섞어 쓴다.",
+               shape="[K, T]", codes=[code(SC, block="disturb")]),
+    "c.state": L("화자 k가 보는 상태", "같은 활동을 화자마다 다르게 읽는다: 0 아무도 말하지 않음, 1 나만, 2 남만, 3 나와 남이 겹침. 그 뒤 초당 13개인 오디오 토큰 시각으로 옮긴다.",
+                 shape="[줄, 13n]", codes=[code(SC, block="states"), code(SC, block="to_audio_tokens")]),
+    "c.ref": L("기준 마이크 → log-mel 128", "H와 같은 Whisper 방식 log-mel이다. 소리는 회의마다 한 번만 넣는다.", state="학습 없음", det=11,
+               codes=[code(TM, block="audio_tokens", focus=("whisper_log_mel",))]),
+    "c.enc1": L("인코더 1~18층 (동결)", "앞 18층은 상태와 무관하므로 회의마다 한 번만 계산하고 기울기도 없다(no_grad).", state="동결", det=11,
+                codes=[code(TM, block="audio_tokens", focus=("with torch.no_grad()", "self.tower.layers[: self.first_state_layer]"))]),
+    "c.copy": L("줄 수만큼 복사", "x[owner]: 한 회의의 공유 상태를 그 회의의 화자 줄마다 복사한다. 여기서부터 줄마다 다른 상태로 갈라진다.",
+                shape="[줄, 13n, 1024]", det=11, codes=[code(TM, block="audio_tokens", focus=("x = x[owner]", "shared = x"))]),
+    "c.enc2": L("인코더 19~24층 (동결 + 작은 변경)", "층마다 먼저 StateTransform으로 그 줄의 상태에 맞게 크기를 바꾸고, q·v에 LoRA(r=8)가 붙은 층을 지난다. 학습 때는 메모리를 아끼려고 체크포인트로 다시 계산한다.",
+                state="동결 + 학습", det=11, codes=[code(TM, block="audio_tokens", focus=("x = layer(t(x, state))", "checkpoint(step")),
+                                                    code(TM, at="for layer in self.tower.layers[self.first_state_layer :]:", n=3)]),
+    "c.fddt": L("StateTransform · 인코더 LoRA", "StateTransform: 상태 4개마다 scale(1에서 시작)과 shift(0에서 시작)를 두어 x·scale[s] + shift[s]. 6층 × 2 × 4 × 1024 = 49,152개. LoRA는 q, v에 r=8로 붙고 b가 0에서 시작해 처음에는 원래 층과 같다(6층 × 2 × 16,384 = 196,608개).",
+                state="학습", params=49_152 + 196_608, det=12, codes=[code(TM, block="StateTransform"), code(TM, block="LoRALinear")]),
+    "c.mix": L("StreamMix (C3만)", "19~24층 중 2·4·6번째 층 뒤에서, 같은 시각의 토큰끼리 같은 회의의 줄들만 서로 본다(owner가 같은 줄만 attention). up이 0에서 시작해 처음에는 아무것도 더하지 않는다. 3개 합쳐 2,174,976개.",
+               state="학습 (C3)", params=2_174_976, det=12, codes=[code(TM, block="StreamMix", focus=("same = owner", "nn.init.zeros_(self.up.weight)"))]),
+    "c.proj": L("투영 (동결)", "인코더 출력 1024를 디코더 폭 2048로 바꾸는 Qwen3-ASR의 원래 투영이다.", state="동결", shape="[줄, 13n, 2048]", det=11,
+                codes=[code(AP, block="project", within="AudioTower")]),
+    "c.tokst": L("StateTransform (2048)", "투영 뒤 오디오 토큰에도 상태별 scale·shift를 한 번 더 건다. 2 × 4 × 2048 = 16,384개.", state="학습", params=16_384, det=12,
+                 codes=[code(TM, block="audio_tokens", focus=("token_states(self.tower.project",))]),
+    "c.prompt": L("프롬프트 + 오디오 토큰", "Qwen3-ASR의 채팅 틀에 오디오 자리 표시를 토큰 수만큼 넣고 'language English<asr_text>'로 끝낸다. 자리 표시의 임베딩을 오디오 토큰으로 바꿔 끼운다.",
+                  codes=[code(TM, block="prompt"), code(TM, block="loss", within="StreamASR", focus=("masked_scatter",))]),
+    "c.dec": L("Qwen3 디코더 28층 (동결)", "Qwen3-ASR-1.7B의 언어 모델. 가중치는 얼리고 LoRA만 배운다. 줄마다 따로, 그 줄의 오디오 토큰만 보고 글자를 쓴다.", state="동결", det=11,
+               codes=[code(TM, at="self.thinker.model = get_peft_model(", n=2)]),
+    "c.lora": L("디코더 LoRA r=16", "디코더 28층의 q k v o gate up down 일곱 곳에 r=16, alpha=32인 LoRA를 붙인다(peft). C2가 새로 배우는 것의 대부분이다.",
+                state="학습", params=17_702_916 - 49_152 - 196_608 - 16_384 - 8_196, det=12, codes=[code(TM, at="LORA_TARGETS =", n=1), code(TM, at="self.thinker.model = get_peft_model(", n=2)]),
+    "c.lm": L("lm_head (동결)", "2048 → 151,936 어휘. 글자를 맞혀야 하는 자리에서만 계산해 교차 엔트로피를 잰다.", state="동결",
+              codes=[code(TM, block="loss", within="StreamASR", focus=("logits = self.thinker.lm_head", "text = F.cross_entropy"))]),
+    "c.shead": L("state_head", "오디오 자리의 디코더 출력에서 그 줄의 상태(0~3)를 맞힌다. 줄이 자기 상태를 잊지 않게 하는 보조 손실이고, 시험 때는 쓰지 않는다. 손실 = 글자 CE + 0.2 × 상태 CE.",
+                 state="학습", params=8_196, mode="train", det=12, codes=[code(TM, block="loss", within="StreamASR", focus=("told = self.state_head", "state_weight"))]),
+}
+
+ITEMS_G = {
+    "g.stft": L("STFT", "마이크 M개(2개 이상)를 STFT 1024 / hop 256으로 바꾼다. 학습하는 것은 없다.", state="학습 없음", shape="X [M, 513, F]", codes=[code(GP, at="N_FFT, HOP = 1024, 256", n=1), code(GP, block="_stft")]),
+    "g.dir": L("방향만 남김", "주파수·시간마다 마이크 M개의 값을 길이 1로 나눠 크기를 지우고 마이크 사이의 비(방향)만 남긴다.", codes=[code(GP, block="masks", focus=("z = (X /",))]),
+    "g.prior": L("활동 사전확률", "meeting 모델(또는 정답)의 0.25초 활동을 STFT 프레임으로 옮기고 앞뒤 0.125초를 넓힌다. 말하지 않는 화자의 사전확률은 0이고, 잡음 클래스는 늘 켜져 있다.",
+                 codes=[code(GP, block="frame_activity"), code(GP, block="masks", focus=("prior = torch.cat",))]),
+    "g.em": L("cACGMM EM 20회", "주파수마다 복소 각 중심 가우스 혼합. 클래스마다 공간 행렬 B_k를 가중 평균으로 다시 재고(M단계), 각 점이 어느 클래스인지 γ를 다시 계산한다(E단계). 사전확률이 0인 클래스는 끝까지 0이다.",
+              codes=[code(GP, block="masks", focus=("for _ in range(iterations)", "gamma = logp.softmax(1)"))]),
+    "g.cov": L("공분산", "γ_k를 가중치로 한 공간 공분산. 화자는 움직이지 않으므로 목표 Φ_k는 녹음 전체에서, 방해 Φ_n은 그 턴의 앞뒤 2초에서 다른 클래스의 γ로 잰다.",
+               codes=[code(GP, block="covariance"), code(GP, block="separate", focus=("target = {k: covariance", "noise = covariance"))]),
+    "g.mvdr": L("MVDR (Souden)", "w = Φ_n⁻¹Φ_k e_ref / tr(Φ_n⁻¹Φ_k). Φ_n에 대각을 조금 더해(1e-3) 역행렬이 터지지 않게 한다.", codes=[code(GP, block="mvdr")]),
+    "g.out": L("화자 k의 음성", "ISTFT로 되돌린 뒤 그 턴만 잘라 Qwen3-ASR(동결)에 넣는다.", codes=[code(GP, block="separate", focus=("torch.istft",))]),
+    "g.act": L("활동 [K, T]", "meeting 모델의 예측 또는 정답 활동. 정답을 쓰면 화자 구분이 완벽할 때의 상한을 잰다.", codes=[code(MA, block="make_pieces", focus=("trained_answers(", "truth_activity(r)"))]),
+    "g.seg": L("구간으로", "0.25초 활동을 구간으로 바꾼다: 0.5초 안의 틈은 잇고, 앞뒤 0.1초 넓히고, 30초가 넘으면 나누고, 0.25초보다 짧으면 버린다.", codes=[code(MA, block="to_segments")]),
+    "g.sound": L("cut / gss", "cut은 기준 마이크에서 그 구간을 자르고, gss는 위의 분리 음성을 쓴다. 마이크가 하나뿐인 회의는 gss에서 뺀다. 빔포머가 크기를 바꾸므로 소리를 정규화해 저장한다.",
+                 codes=[code(MA, block="make_pieces", focus=('if method == "gss":', "sounds = ["))]),
+    "g.asr": L("Qwen3-ASR-1.7B (동결)", "조각마다 전사한다. 소리의 해시를 키로 써서 같은 소리는 한 번만 전사하고, 중간에 끊겨도 이어서 한다.", state="동결", codes=[code(MA, block="transcribe")]),
+    "g.join": L("화자별로 잇기", "조각을 시각 순으로 화자마다 이어 붙이고 cpWER(화자 배정을 가장 유리하게 맞춘 단어 오류율)를 잰다.", codes=[code(MA, block="score")]),
+}
+
+# ---- H: the explorer of Fig. 1 again, with meeting_h's ASR tower on the left (same parts say they are the same)
+def art_asr() -> str:
+    """Sound passes the 24 layers; the six read ones light up, are mixed and become a (zero at the start). Ids fh-a*."""
+    out = []
+    for k in range(1, 25):
+        tap = k in fig.H_TAPS
+        out.append(f'<rect id="fh-al{k}" x="{18 + (k - 1) * 8.6:.1f}" y="52" width="7" height="44" rx="1.5" style="fill:#dfeaf7;stroke:{"#d35400" if tap else MUTED};stroke-width:{1.6 if tap else 0.8}"/>')
+    out.append('<line id="fh-ap" x1="18" y1="46" x2="18" y2="102" stroke="#d35400" stroke-width="2"/>')
+    out.append(f'<path d="M226 74 H232" stroke="{LINE}" stroke-width="1.1"/>' + arrowhead(238, 74))
+    for i in range(6):
+        out.append(f'<rect id="fh-aw{i}" x="240" y="{47 + i * 9}" width="14" height="7" rx="1" style="fill:#ded3f2;stroke:{MUTED};stroke-width:.8" opacity=".25"/>')
+    out.append(f'<path d="M258 74 H264" stroke="{LINE}" stroke-width="1.1"/>' + arrowhead(270, 74))
+    out.append(f'<circle id="fh-aa" cx="281" cy="74" r="10" style="fill:#ded3f2;stroke:{MUTED}" opacity=".25"/>' + t(281, 78, "a", 12, weight=700))
+    out.append(t(120, 116, "24층을 지나며 6개 층(주황)을 꺼내", 11, color=MUTED) + t(150, 130, "가중합 → asr_in → a (처음에는 0)", 11, color=MUTED))
+    return "".join(out)
+
+
+ART_ASR_JS = """<script>
+(function(){const $=id=>document.getElementById(id);if(!$('fh-ap'))return;const TAPS=[2,4,8,12,18,24],L=4.5,t0=performance.now();
+function f(t){const k=Math.min(24,t/3*24),x=18+k*8.6;$('fh-ap').setAttribute('x1',x);$('fh-ap').setAttribute('x2',x);
+  for(let i=1;i<=24;i++)$('fh-al'+i).style.fill=i<=k?(TAPS.includes(i)?'#f9a78b':'#b8cde6'):'#dfeaf7';
+  TAPS.forEach((n,i)=>$('fh-aw'+i).setAttribute('opacity',k>=n?1:.25));$('fh-aa').setAttribute('opacity',t>3.4?1:.25)}
+(function tick(now){f(((now-t0)/1000)%L);requestAnimationFrame(tick)})(t0)})();
+</script>"""
+
+
+def art_js(prefix: str) -> str:
+    return ART_JS.replace("fa-", prefix + "-")
+
+
+H_FIG = fig.overview(live=True, asr=f"학습 파라미터 {TOTAL + ASR_EXTRA:,}개 (meeting_b + {ASR_EXTRA:,})  ·  동결 ECAPA 20,767,552개, 동결 ASR 인코더 317,477,504개(따로)", summaries={
+    "asr": ("ASR 인코더 ❄", [f"→ ASR 토큰 a · 새로 배우는 것 {ASR_EXTRA:,}개"], "frz", art_asr()),
+    "pos": ("위치 경로", [f"→ 위치 토큰 s · 파라미터 {P(*GROUPS['space']):,}개"], "pos", art_pos().replace("fa-", "fh-")),
+    "voi": ("목소리 경로", [f"→ 목소리 토큰 v · 파라미터 {P(*GROUPS['voice']):,}개"], "voi", art_voi().replace("fa-", "fh-")),
+    "fus": ("합치기 + Fusion", [f"s + v + e + a → H · {P(*GROUPS['fuse']):,}개"], "fus", art_fus().replace("fa-", "fh-")),
+    "dec": ("화자 질의 디코더", [f"질의 → 화자 · {P(*GROUPS['dec']):,}개"], "dec", art_dec().replace("fa-", "fh-")),
+})
+SAME = {"same": "이 부분은 meeting_b(Fig. 1)와 같다. 크기와 코드도 같다.", "sameAt": "arch-fig-1", "sameLabel": "Fig. 1 meeting_b 구조도로 올라가기"}
+ITEMS_HX = {k: {**v, **SAME} for k, v in ITEMS.items()}
+ITEMS_HX.update(ITEMS_H)
+ITEMS_HX["fus.add"] = L("더하기 (⊕)", "meeting_b의 s + v + e에 ASR 토큰 a를 하나 더 더한다(코드에서는 s + v + e를 먼저 더하고 a를 더한다). 학습 때 목소리를 가린 토큰에서는 a도 0으로 가린다: ASR 상태에도 목소리가 들어 있으므로.",
+                        shape="[B, T, 256]", codes=[code(MODEL_PY, at="mixed = torch.einsum", n=3, focus=("frames = frames +",))])
+ITEMS_HX["h.stem"] = L("conv2d ×3 → Linear (동결)", "log-mel을 3×3, stride 2 합성곱 세 번으로 시간과 주파수를 8배씩 줄이고 Linear로 폭 1024를 만든다. 100프레임/초가 초당 약 13토큰이 된다.",
+                       state="동결", det=9, codes=[code(AP, block="embed", within="AudioTower")])
+ITEMS_HX["h.a"] = L("ASR 토큰 a", "asr_in의 출력. 0.125초마다 하나로 s, v, e와 시각이 같아서 그대로 더할 수 있다.", shape="[B, T, 256]",
+                    codes=[code(MODEL_PY, at="heard = self.asr_in", n=2)])
+ITEMS_HX["col.asr"] = L("ASR 인코더 탑", f"meeting_h가 meeting_b에 더한 유일한 탑. Qwen3-ASR-1.7B의 오디오 인코더(동결)에서 여섯 층의 상태를 꺼내 섞고, 256차로 줄여 a를 만든다. 새로 배우는 것은 {ASR_EXTRA:,}개(w 6 + LN 2,048 + Linear 262,400)뿐이다.",
+                        state="동결 + 학습", params=ASR_EXTRA)
+_h_used = set(re.findall(r'data-id="([^"]+)"', H_FIG.svg()))
+assert _h_used <= set(ITEMS_HX), sorted(_h_used - set(ITEMS_HX))
+H_INTRO = ("<h2>모델 H (meeting_h)</h2><p>meeting_b에 왼쪽 탑 하나를 더했다: 동결된 Qwen3-ASR 인코더의 여섯 층 상태를 섞어 ASR 토큰 a를 만들고, "
+           "위치 s · 목소리 v · 음량 e와 같은 자리에서 더한다. 나머지 네 탑은 meeting_b(Fig. 1)와 같아서 'Fig. 1과 같음' 표시를 붙였다.</p>"
+           f"<p>asr_in이 0에서 시작하므로 첫 걸음의 모델은 meeting_b와 같다. 새로 배우는 것은 {ASR_EXTRA:,}개다.</p>")
+H_DATA = {"layout": H_FIG.layout, "items": ITEMS_HX, "total": TOTAL + ASR_EXTRA, "intro": H_INTRO,
+          "snips": {k: SNIPS[k] for k in {c["key"] for it in ITEMS_HX.values() for c in it.get("codes", [])}}}
+H_EMBED = embed("arch-xh", "axh", H_FIG.svg(), H_DATA, r"[[/^h\.(ref|mel|stem|enc|taps)$/,9]]", [9], "arch-fig-8",
+                "아래에서 위로 흐른다. 왼쪽의 ASR 탑만 새것이고, 나머지 탑은 meeting_b와 같다. 큰 상자를 누르면 펼쳐지고, 상자에 마우스를 올리면 오른쪽에 설명과 실제 코드가 나온다.",
+                after=art_js("fh") + ART_ASR_JS)
+
+# ---- C2·C3 and GSS: towers that read bottom-up and fold like Fig. 1, driven by one generic script
+SAME_MEETING = {"same": "이 그림은 meeting_b(Fig. 1) 구조도 그대로다. 상자마다의 설명과 코드는 Fig. 1에 있다.", "sameAt": "arch-fig-1", "sameLabel": "Fig. 1 meeting_b 구조도로 올라가기"}
+ITEMS_CT = {k: v for k, v in ITEMS_C.items()}
+ITEMS_CT["c.meeting"] = L("meeting 모델 (Fig. 1)", "누가 언제 말하는지 찾는 모델. C2·C3와 따로 학습했고, 여기서는 그 출력(활동)만 받는다. 아래 그림은 Fig. 1 구조도를 그대로 줄여 넣은 것이다.", **SAME_MEETING)
+ITEMS_CT["c.stem"] = L("conv2d ×3 → Linear (동결)", "H와 같은 Qwen3-ASR 인코더의 앞부분: 3×3, stride 2 합성곱 세 번으로 시간을 8배 줄이고 폭 1024로 만든다.", state="동결", det=11,
+                       codes=[code(AP, block="embed", within="AudioTower")])
+ITEMS_CT["c.place"] = L("오디오 자리에 끼우기", "프롬프트의 오디오 자리 표시(13n개)를 임베딩한 뒤, 그 자리를 이 줄의 오디오 토큰으로 바꾼다. 모든 줄에서 오디오 자리가 같은 위치에 있어야 한다.",
+                        codes=[code(TM, block="loss", within="StreamASR", focus=("masked_scatter",)), code(TM, block="_prepare")])
+ITEMS_CT["c.sw"] = L("상태 [줄, T]", "화자 k가 보는 상태(0~3)를 0.125초마다에서 초당 13개 오디오 토큰 시각으로 옮겨, 인코더 19~24층의 StateTransform과 투영 뒤 StateTransform에 똑같이 준다.",
+                     codes=[code(SC, block="to_audio_tokens"), code(TM, block="audio_tokens", focus=("x = layer(t(x, state))", "token_states(self.tower.project"))])
+ITEMS_CT["c.tw"] = L("오디오 토큰 [줄, 13n, 2048]", "인코더가 줄마다 만든 오디오 토큰. 디코더 입력에서 오디오 자리 표시를 대신한다.", shape="[줄, 13n, 2048]",
+                     codes=[code(TM, block="loss", within="StreamASR", focus=("audio = self._prepare", "masked_scatter"))])
+ITEMS_CT["col.who"] = L("누가 언제 → 상태", "meeting 모델(Fig. 1)이 찾은 활동을 화자마다 상태로 바꾼다. 같은 순간이라도 A에게는 '나만', B에게는 '남만'이다.", **SAME_MEETING)
+ITEMS_CT["col.enc"] = L("Qwen3-ASR 인코더 (동결) + 상태", "소리는 회의마다 한 번 1~18층을 지나고, 줄 수만큼 복사된 뒤 19~24층에서 줄마다 다른 상태로 듣는다. 새로 배우는 것은 StateTransform, 인코더 LoRA, (C3) StreamMix다.", state="동결 + 학습")
+ITEMS_CT["col.dec"] = L("Qwen3 디코더 (동결) + LoRA", "줄마다 따로 그 화자의 글자를 쓴다. 디코더 LoRA가 C2가 배우는 것의 대부분이고, state_head는 학습 때 상태를 맞히는 보조 손실이다.", state="동결 + 학습")
+ITEMS_GT = {k: v for k, v in ITEMS_G.items()}
+ITEMS_GT["g.mics"] = L("마이크 M개", "회의 녹음. meeting 모델은 마이크를 모두 쓰고, GSS도 같은 녹음의 마이크를 모두 쓴다(2개 이상). 마이크가 하나뿐인 회의는 GSS에서 빠진다.")
+ITEMS_GT["g.meeting"] = L("meeting 모델 (Fig. 1)", "누가 언제 말하는지 찾는다. 정답 활동을 대신 넣으면 화자 구분이 완벽할 때의 상한을 잰다.", **SAME_MEETING)
+ITEMS_GT["g.aw"] = L("활동 + 턴", "활동은 EM의 사전확률이 되고(말 안 한 화자의 확률은 0), 턴(화자, 시작, 끝)은 어느 구간을 뽑을지와 방해 공분산을 잴 범위(앞뒤 2초)를 정한다.",
+                     codes=[code(MA, block="make_pieces", focus=("turns = [", "separate(torch.from_numpy"))])
+ITEMS_GT["g.tw"] = L("턴 (구간)", "cut은 이 턴의 시각대로 기준 마이크에서 자르고, gss는 같은 턴의 분리 음성을 쓴다.", codes=[code(MA, block="make_pieces", focus=("turns = [",))])
+ITEMS_GT["g.sw"] = L("분리 음성", "턴마다 한 파형. 빔포머가 크기를 바꾸므로 최댓값으로 정규화해 저장한다.", codes=[code(MA, block="make_pieces", focus=("peak = ", "pcm = "))])
+ITEMS_GT["col.who"] = L("누가 언제 → 턴", "meeting 모델(Fig. 1)의 활동(또는 정답 활동)을 0.25초 창으로 받아 화자마다 말한 구간(턴)으로 바꾼다.", **SAME_MEETING)
+ITEMS_GT["col.sep"] = L("GSS 분리 (학습 없음)", "Boeddeker 등(CHiME-5)의 guided source separation에서 잔향 제거를 뺀 것. 활동이 안내하는 공간 혼합 모델을 주파수마다 맞추고 화자마다 MVDR로 뽑는다.", state="학습 없음",
+                        codes=[code(GP, block="separate")])
+ITEMS_GT["col.asr"] = L("전사", "같은 턴을 cut(기준 마이크에서 자르기) 또는 gss(분리 음성)로 만들어 동결 Qwen3-ASR에 넣고, 화자별로 이어 cpWER를 잰다. 두 방법은 소리만 다르다.")
+
+TOWERS_JS = r"""<script>
+(document.readyState==='loading'?f=>document.addEventListener('DOMContentLoaded',f):f=>f())(function(){
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+document.querySelectorAll('.arch-tw').forEach(ROOT=>{
+  const D=JSON.parse(ROOT.querySelector('script[type="application/json"]').textContent);
+  const IT=D.items,SN=D.snips,LY=D.layout,canvas=ROOT.querySelector('.canvas'),panel=ROOT.querySelector('.panel'),tip=ROOT.querySelector('.tip'),svg=canvas.querySelector('svg');
+  const DET=D.det.map(([r,n])=>[new RegExp(r),n]),detOf=id=>{if(!id)return 0;for(const [r,n] of DET)if(r.test(id))return n;return 0};
+  const detEl=n=>document.getElementById('arch-fig-'+n),detTitle=n=>{const d=detEl(n);return d?d.querySelector('summary').textContent.replace(/^Fig\.\s*\d+/,'').trim():''};
+  const open=new Set();let pinned=null,hover=null;
+  const on=c=>open.has(c);
+  function setWire(name,pts,lab){const g=canvas.querySelector(`[data-wire="${name}"]`);g.querySelector('path').setAttribute('d','M'+pts.map(p=>p[0]+' '+p[1]).join(' L'));
+    const t=g.querySelector('text');if(t){t.setAttribute('x',lab[0]);t.setAttribute('y',lab[1])}}
+  // towers side by side, bottoms on one line; a wire leaves the top of its tower, goes over the towers between and comes
+  // down a lane just left of the tower it feeds (lanes and heights are chosen in the figure's data so that none cross)
+  function layout(){
+    const X={},dx={},top={},cx={};let x=LY.full[LY.order[0]][0];
+    LY.order.forEach(c=>{const f=LY.full[c],w=on(c)?f[2]-f[0]:LY.fold[c][0];X[c]=x;dx[c]=x-f[0];top[c]=on(c)?f[1]:LY.base-LY.fold[c][1];cx[c]=x+w/2;x+=w+(LY.gap[c]||0)});
+    canvas.querySelectorAll('g.col').forEach(g=>{const c=g.dataset.col;g.style.display=on(c)?'':'none';g.setAttribute('transform',`translate(${dx[c]} 0)`)});
+    canvas.querySelectorAll('.colbox').forEach(b=>{const c=b.dataset.col;b.style.display=on(c)?'none':'';b.setAttribute('transform',`translate(${X[c]} ${top[c]})`)});
+    canvas.querySelectorAll('.fold').forEach(b=>{const c=b.dataset.col;b.style.display=on(c)?'':'none';b.setAttribute('transform',`translate(${dx[c]} 0)`)});
+    LY.wires.forEach(w=>{const s=on(w.from)?[w.fo[0]+dx[w.from],w.fo[1]]:[cx[w.from],top[w.from]];
+      const e=on(w.to)?[w.ti[0]+dx[w.to],w.ti[1]]:[X[w.to],top[w.to]+w.fd];
+      let m=Infinity;for(let i=LY.order.indexOf(w.from);i<=LY.order.indexOf(w.to);i++)m=Math.min(m,top[LY.order[i]]);
+      const yh=m-40-28*w.rank,lx=X[w.to]-w.lane;
+      setWire(w.name,[s,[s[0],yh],[lx,yh],[lx,e[1]],e],[(s[0]+lx)/2,yh-8])});
+    canvas.querySelectorAll('[data-id]').forEach(g=>g.classList.toggle('sel',g.dataset.id===pinned));
+    const a=svg.getBBox();svg.setAttribute('viewBox',[a.x-12,a.y-12,a.width+24,a.height+24].map(Math.round).join(' '));
+  }
+  function loc(it){if(!it||!it.codes||!it.codes.length)return '';const c=it.codes[0],s=SN[c.key],f=c.focus;
+    const a=f&&f.length?f[0]:s.start,b=f&&f.length?f[f.length-1]:s.start+s.lines.length-1;return s.file+':'+a+(b!==a?'–'+b:'')}
+  function codeHTML(c){const s=SN[c.key],f=new Set(c.focus||[]),end=s.start+s.lines.length-1;
+    let h=`<div class="code"><div class="loc">${esc(s.file)}:${s.start}${end!==s.start?'–'+end:''}</div><pre>`;
+    s.lines.forEach((l,i)=>{const n=s.start+i;h+=`<div${f.has(n)?' class="f"':''}><span class="n">${n}</span>${esc(l)||' '}</div>`});
+    return h+'</pre></div>'}
+  function show(id){
+    const it=id&&IT[id];let h='';
+    if(!it)h=D.intro+'<p class="hint">상자에 마우스를 올려 보세요.</p>';
+    else{
+      h=`<h2>${esc(it.title)}</h2>`;const ch=[];
+      if(it.state)ch.push(`<span class="chip st">${esc(it.state)}</span>`);
+      if(it.params!=null)ch.push(`<span class="chip">파라미터 ${it.params.toLocaleString('ko-KR')}개</span>`);
+      if(it.shape)ch.push(`<span class="chip">${esc(it.shape)}</span>`);
+      if(it.mode==='train')ch.push('<span class="chip tr">학습 때만</span>');
+      if(ch.length)h+=`<div class="chips">${ch.join('')}</div>`;
+      h+=`<p>${esc(it.desc)}</p>`;
+      if(id.startsWith('col.'))h+=`<p class="hint">${on(id.slice(4))?'펼쳐져 있다. 탑 아래의 ‘접기’로 다시 접는다.':'눌러서 펼치기'}</p>`;
+      if(it.same)h+=`<p class="hint">${esc(it.same)}</p><button type="button" class="ax-go" data-goto="${it.sameAt}">${esc(it.sameLabel)} ↑</button>`;
+      const n=detOf(id);if(n&&detEl(n))h+=`<p class="hint">안쪽 그림: Fig. ${n} ${esc(detTitle(n))}</p>`+(pinned===id?`<button type="button" class="ax-go" data-go="${n}">Fig. ${n}로 내려가기 ↓</button>`:'');
+      if(id.startsWith('col.')){const ns=new Set();canvas.querySelectorAll(`g.col[data-col="${id.slice(4)}"] [data-id]`).forEach(g=>{const k=detOf(g.dataset.id);if(k&&detEl(k))ns.add(k)});
+        if(ns.size)h+='<div class="ax-links"><span class="hint">이 탑의 안쪽 그림</span>'+[...ns].sort((a,b)=>a-b).map(k=>`<button type="button" class="ax-go" data-go="${k}">Fig. ${k} ${esc(detTitle(k))}</button>`).join('')+'</div>'}
+      (it.codes||[]).forEach(c=>h+=codeHTML(c));
+    }
+    panel.innerHTML=h;
+    const f=panel.querySelector('pre div.f');if(f){const pre=f.parentElement;pre.scrollTop=Math.max(0,f.offsetTop-pre.offsetTop-40)}
+  }
+  const target=ev=>{const g=ev.target.closest&&ev.target.closest('[data-id],.fold');return g&&canvas.contains(g)?g:null};
+  canvas.addEventListener('mouseover',ev=>{const g=target(ev),id=g&&g.dataset.id||null;if(id===hover)return;hover=id;
+    if(id){show(id);const l=loc(IT[id]);tip.textContent=l;tip.hidden=!l}else{tip.hidden=true;show(pinned)}});
+  canvas.addEventListener('mousemove',ev=>{tip.style.left=(ev.clientX+14)+'px';tip.style.top=(ev.clientY+16)+'px'});
+  canvas.addEventListener('mouseleave',()=>{hover=null;tip.hidden=true;show(pinned)});
+  function act(g){
+    if(!g)pinned=null;
+    else if(g.classList.contains('fold')){open.delete(g.dataset.col);pinned=null;hover=null;tip.hidden=true}
+    else if(g.classList.contains('colbox')){open.add(g.dataset.col);pinned='col.'+g.dataset.col;hover=null;tip.hidden=true}
+    else pinned=pinned===g.dataset.id?null:g.dataset.id;
+    layout();if(pinned&&detOf(pinned))select(detOf(pinned));show(pinned)}
+  canvas.addEventListener('click',ev=>act(target(ev)));
+  canvas.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){const g=target(ev);if(g){ev.preventDefault();act(g)}}});
+  ROOT.querySelectorAll('.fold-all button').forEach(b=>b.addEventListener('click',()=>{LY.order.forEach(c=>b.dataset.all==='open'?open.add(c):open.delete(c));pinned=null;layout();show(null)}));
+  // the inside figures, in a viewer under the drawing
+  const slot=ROOT.querySelector('.ax-detail'),FIGS=[];let cur=0;
+  function render(){slot.querySelector('.ax-views').innerHTML='<div class="ax-tabs">'+FIGS.map(F=>`<button type="button" data-n="${F.n}" aria-pressed="${F.n===cur}">Fig. ${F.n} ${esc(F.title)}</button>`).join('')+'</div>';
+    const st=slot.querySelector('.ax-stage'),F=FIGS.find(F=>F.n===cur);st.replaceChildren();if(F){F.f.hidden=false;st.appendChild(F.f)}}
+  function select(n,scroll){if(!FIGS.some(F=>F.n===n))return;cur=n;render();if(scroll)slot.scrollIntoView({behavior:'smooth',block:'start'})}
+  D.figs.forEach(n=>{const d=detEl(n);if(!d)return;FIGS.push({n,d,f:d.querySelector('figure'),title:detTitle(n)});d.hidden=true;slot.appendChild(d)});
+  if(FIGS.length){cur=FIGS[0].n;render();slot.querySelector('.ax-views').addEventListener('click',ev=>{const b=ev.target.closest('[data-n]');if(b)select(+b.dataset.n)})}else slot.hidden=true;
+  panel.addEventListener('click',ev=>{const b=ev.target.closest('[data-go]');if(b){select(+b.dataset.go,true);return}
+    const g=ev.target.closest('[data-goto]');if(g){const e=document.getElementById(g.dataset.goto);if(e)e.scrollIntoView({behavior:'smooth',block:'start'})}});
+  // take the place of the static figure
+  const h3=document.getElementById(D.at),blk=h3&&h3.closest('.subtopic-block');
+  if(blk){const f=blk.querySelector(':scope>figure');blk.insertBefore(ROOT,f);f.hidden=true}
+  ROOT.hidden=false;
+  let laid=false;const ready=()=>{if(!laid&&canvas.getBoundingClientRect().width>0){laid=true;layout();show(null)}};
+  if(window.ResizeObserver)new ResizeObserver(ready).observe(canvas);ready();
+});
+// the short loops in the folded boxes, while they are on screen
+const $=id=>document.getElementById(id),seen=new Set(),L=6,t0=performance.now();
+const io=window.IntersectionObserver&&new IntersectionObserver(es=>es.forEach(e=>e.isIntersecting?seen.add(e.target.id):seen.delete(e.target.id)));
+document.querySelectorAll('.arch-tw').forEach(r=>io?io.observe(r):seen.add(r.id));
+function frame(t){const p=(t%L)/L,x=44+p*264;
+  ['cz','gz'].forEach(k=>{const c=$(k+'-cur');if(c){c.setAttribute('x1',x);c.setAttribute('x2',x)}});
+  if($('cz-m0')){const m=Math.floor(t/1.2)%4;for(let i=0;i<4;i++)$('cz-m'+i).setAttribute('opacity',i===m?1:.15);
+    [6,4].forEach((n,r)=>{for(let i=0;i<n;i++)$('cz-w'+r+i).setAttribute('opacity',p>(i+1)/(n+1)?1:0)})}}
+(function tick(now){if(seen.size)frame((now-t0)/1000);requestAnimationFrame(tick)})(t0);
+});
+</script>"""
+
+
+def towers(root: str, at: str, g, items: dict, det: list, figs: list[int], intro: str, hint: str) -> str:  # noqa: ANN001
+    used = set(re.findall(r'data-id="([^"]+)"', g.svg()))
+    assert used <= set(items), sorted(used - set(items))
+    snips = {k: SNIPS[k] for k in {c["key"] for it in items.values() for c in it.get("codes", [])}}
+    data = {"at": at, "intro": intro, "items": items, "snips": snips, "layout": g.layout, "det": det, "figs": figs}
+    return (f'<div class="arch-x arch-tw" id="{root}" hidden><div class="explorer"><div class="left">'
+            '<div class="bar"><div class="seg fold-all" role="group" aria-label="모두 펼치기 또는 접기"><button type="button" data-all="open">모두 펼치기</button><button type="button" data-all="close">모두 접기</button></div>'
+            '<span class="hint">아래에서 위로 흐른다 · 큰 상자를 누르면 펼쳐지고, 펼친 탑 아래의 ‘접기’로 다시 접는다.</span></div>'
+            f'<div class="canvas fig">{g.svg()}</div><p class="hint">{hint}</p></div><aside class="panel" aria-live="polite"></aside></div>'
+            + ('<div class="ax-detail"><div class="ax-dhead"><h4>부분별 안쪽 그림 · 구조도에서 상자를 누르면 바뀐다</h4></div><div class="ax-views"></div><div class="ax-stage"></div></div>' if figs else '<div class="ax-detail"></div>')
+            + f'<div class="tip" hidden></div><script type="application/json">{json.dumps(data, ensure_ascii=False).replace("</", "<" + chr(92) + "/")}</script></div>')
+
+
+C_INTRO = ("<h2>모델 C2 · C3 (trackc2)</h2><p>세 탑이 아래에서 위로 흐른다. 왼쪽 탑은 meeting 모델(Fig. 1)이 찾은 '누가 언제'를 화자마다 상태로 바꾸고, "
+           "가운데 탑의 동결 Qwen3-ASR 인코더는 그 상태로 줄(화자)마다 다르게 듣고, 오른쪽 디코더가 줄마다 그 화자의 말만 쓴다.</p>"
+           "<p>새로 배우는 것: C2 17,702,916개, C3 19,877,892개(StreamMix 2,174,976개를 더함). 손실 = 글자 CE + 0.2 × 상태 CE.</p>")
+G_INTRO = ("<h2>GSS와 전사 경로</h2><p>학습하는 것이 없는 음원 분리다. 왼쪽 탑의 활동과 턴이 가운데 탑의 공간 혼합 모델을 안내하고, 화자마다 빔포머로 뽑은 소리를 오른쪽 탑에서 동결 ASR로 전사한다.</p>"
+           "<p>cut(기준 마이크에서 자르기)과 gss(분리 음성)는 같은 턴에 소리만 다르다.</p>")
+C_T, G_T = fig.c_towers(), fig.g_towers()
+TOWERS = (towers("arch-xc", "arch-fig-10", C_T, ITEMS_CT, [[r"^c\.(ref|stem|enc1|copy|enc2|proj|dec|lm|prompt)$", 11], [r"^c\.(fddt|mix|tokst|lora|shead)$", 12]], [11, 12], C_INTRO,
+                 "상자·선에 마우스를 올리면 오른쪽에 설명과 실제 코드가, 마우스 옆에 파일:줄이 나온다. 누르면 고정된다. 왼쪽 탑을 펼치면 meeting 모델(Fig. 1) 전체가 그대로 들어 있다.")
+          + towers("arch-xg", "arch-fig-13", G_T, ITEMS_GT, [], [], G_INTRO,
+                   "상자·선에 마우스를 올리면 오른쪽에 설명과 실제 코드가 나온다. 왼쪽 탑을 펼치면 meeting 모델(Fig. 1) 전체가 그대로 들어 있다.")
+          + TOWERS_JS)
+
+EMBED += "\n" + H_EMBED + "\n" + TOWERS
 
 INDEX = HERE / "index.html"
 text = INDEX.read_text(encoding="utf-8")

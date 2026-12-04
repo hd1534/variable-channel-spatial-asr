@@ -104,12 +104,12 @@ function setWire(name,pts,lab){
 function layout(){
   const svg=canvas.querySelector('svg'), full=LY.full, on=c=>open.has(c);
   const X={},dx={},top={},cx={};
-  let x=full.pos[0];
+  let x=full[LY.order[0]][0];
   LY.order.forEach(c=>{const w=on(c)?full[c][2]-full[c][0]:LY.fold[c][0];X[c]=x;dx[c]=x-full[c][0];
     top[c]=on(c)?full[c][1]:LY.base-LY.fold[c][1];cx[c]=x+w/2;x+=w+(LY.gap[c]||0)});
   canvas.querySelectorAll('g.col').forEach(g=>{const c=g.dataset.col;g.style.display=on(c)?'':'none';g.setAttribute('transform',`translate(${dx[c]} 0)`)});
   canvas.querySelectorAll('.colbox').forEach(b=>{const c=b.dataset.col;b.style.display=on(c)?'none':'';b.setAttribute('transform',`translate(${X[c]} ${top[c]})`)});
-  canvas.querySelectorAll('.fold').forEach(b=>{const c=b.dataset.col;b.style.display=on(c)?'':'none';b.setAttribute('transform',`translate(${dx[c]} 0)`)});
+  canvas.querySelectorAll('.fold,.same').forEach(b=>{const c=b.dataset.col;b.style.display=on(c)?'':'none';b.setAttribute('transform',`translate(${dx[c]} 0)`)});
   const P=LY.P+dx.pos, V=LY.V+dx.voi, F=LY.F+dx.fus, D=LY.D+dx.dec;
   const laneS=X.fus-13, laneV=X.fus-43, laneK=X.dec-58;
   // s: position tokens, over the voice tower, into the fusion sum
@@ -122,6 +122,11 @@ function layout(){
   pts=[[vx,vt],[vx,vt-20],[laneV,vt-20]];
   if(on('fus'))pts.push([laneV,1013],[F-12,1011]);else pts.push([laneV,top.fus+110],[X.fus,top.fus+110]);
   setWire('v',pts,[vx+40,vt-30]);
+  // a (meeting_h only): ASR tokens from the leftmost tower, over the others, into the same sum from below the other two
+  if(LY.A){const ax=on('asr')?LY.A+dx.asr:cx.asr, ya=Math.min(ys,vt-20,top.asr)-36, laneA=X.fus-73;
+    pts=[[ax,top.asr],[ax,ya],[laneA,ya]];
+    if(on('fus'))pts.push([laneA,1025],[F-9,1016]);else pts.push([laneA,top.fus+160],[X.fus,top.fus+160]);
+    setWire('a',pts,[ax+110,ya-8])}
   // H: keys and values of the decoder, and frame_out for the activity head
   const Hx=on('fus')?F:cx.fus, H0=on('fus')?LY.hy:top.fus, Hy=on('fus')?LY.hy:top.fus-34;
   const ky=on('dec')?LY.cy:top.dec+90, kx=on('dec')?D-102:X.dec;
