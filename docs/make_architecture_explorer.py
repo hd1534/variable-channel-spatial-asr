@@ -942,7 +942,7 @@ panel.addEventListener('click',ev=>{const b=ev.target.closest('[data-go]');if(b)
   const g=ev.target.closest('[data-goto]');if(g){const e=document.getElementById(g.dataset.goto);if(e)e.scrollIntoView({behavior:'smooth',block:'start'})}});
 // take the place of the static figure and gather the inside figures under the explorer
 const h=document.getElementById(AT), blk=h&&h.closest('.subtopic-block');
-if(blk){const f=blk.querySelector(':scope>figure');blk.insertBefore(ROOT,f);f.hidden=true}
+if(blk){const f=blk.querySelector(':scope>figure');blk.insertBefore(ROOT,f);const c=f.querySelector('figcaption');if(c){const p=document.createElement('p');p.className='arch-xcap';p.style.cssText='color:var(--muted);font-size:.92em;margin-block:.5rem 0';p.textContent=c.textContent;blk.insertBefore(p,f)}f.hidden=true}
 for(const n of FIG_NS){const d=detEl(n);if(d)slot.appendChild(d)}
 if(!FIGS.length)slot.hidden=true;
 render();
@@ -1232,7 +1232,7 @@ document.querySelectorAll('.arch-tw').forEach(ROOT=>{
     const g=ev.target.closest('[data-goto]');if(g){const e=document.getElementById(g.dataset.goto);if(e)e.scrollIntoView({behavior:'smooth',block:'start'})}});
   // take the place of the static figure
   const h3=document.getElementById(D.at),blk=h3&&h3.closest('.subtopic-block');
-  if(blk){const f=blk.querySelector(':scope>figure');blk.insertBefore(ROOT,f);f.hidden=true}
+  if(blk){const f=blk.querySelector(':scope>figure');blk.insertBefore(ROOT,f);const c=f.querySelector('figcaption');if(c){const p=document.createElement('p');p.className='arch-xcap';p.style.cssText='color:var(--muted);font-size:.92em;margin-block:.5rem 0';p.textContent=c.textContent;blk.insertBefore(p,f)}f.hidden=true}
   ROOT.hidden=false;
   let laid=false;const ready=()=>{if(!laid&&canvas.getBoundingClientRect().width>0){laid=true;layout();show(null)}};
   if(window.ResizeObserver)new ResizeObserver(ready).observe(canvas);ready();

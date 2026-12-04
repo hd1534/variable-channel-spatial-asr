@@ -1066,7 +1066,7 @@ def carry() -> str:
     head = '<figure><h2>이전 모델 (proposed_carry / reset)</h2><div class="scroll">'
     assert src.startswith(head), "proposed_carry.html changed shape"
     src = src[len(head):]
-    src = src.replace("<figcaption>", '<figcaption><strong>4번 Proposed의 구조 (proposed_carry / reset).</strong> ', 1)
+    src = src.replace("<figcaption>", '<figcaption><strong>1단계 4번 Proposed(위 표)의 구조 (proposed_carry / reset).</strong> ', 1)
     return '<figure class="fig-box carry-fig"><div class="carry-scroll">' + src
 
 
@@ -1112,7 +1112,12 @@ def inject(html: str) -> str:
     html = put(html, "data-flow", data_flow(), "")
     html = put(html, "eval-sets", eval_sets(), '<div tabindex="0" role="region" aria-labelledby="cap-hard"')
     html = put(html, "chart", chart(), '<div tabindex="0" role="region" aria-labelledby="cap-hard-res"')
-    s2 = html.index('aria-labelledby="cap-systems"')
+    # the stage-1 model is drawn under the stage-1 systems (14.3), where its "4. Proposed" row is
+    if "<!-- fig:carry -->" in html:
+        a, b = html.index("<!-- fig:carry -->"), html.index("<!-- /fig:carry -->") + len("<!-- /fig:carry -->")
+        if a < html.index('aria-labelledby="cap-s1-systems"'):
+            html = html[:a].rstrip(" \n") + html[b:]
+    s2 = html.index('aria-labelledby="cap-s1-systems"')
     tbl_end = html.index("</div>", html.index("</table>", s2)) + len("</div>")
     if "<!-- fig:carry -->" not in html:
         html = html[:tbl_end] + "\n<!-- fig:carry -->\n<!-- /fig:carry -->" + html[tbl_end:]

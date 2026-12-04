@@ -377,7 +377,7 @@ for i,(l,c) in enumerate(it):
     cx=105+i*215; g.box(cx,55,195,60,l,c,12)
     if i: g.line((cx-118,85),(cx-100,85))
 g.txt(20,170,'손실 (모델 출력을 float32로 바꿔 계산)',14,c='b')
-for i,l in enumerate(('L = L_화자 (디코더 4층 평균) + 0.3 · L_토큰방위 + 0.3 · L_대조','L_화자 = BCE(존재) + 2 · BCE(활동) + dice(활동) + 0.3 · CE(방위, 10° 부드러운 정답) + 0.1 · CE(거리)   ← 방위·거리는 M ≥ 2에서 짝지어진 질의만','L_토큰방위 = CE(Linear 256→36 (s)),  말하는 사람이 한 명인 토큰만, M ≥ 2','L_대조 = CE(10 · cos(프레임 128, 화자 평균 128)),  한 명만 말하는 토큰','(meeting_c만) 숨긴 마이크 손실: MLP 258→256→57. meeting_b에서는 쓰지 않는다(mic_out 80,953개는 안 배움).','AdamW lr 3e-4, warm-up 1,000, 코사인(2% 하한), weight decay 0.01(1차원 파라미터 제외), grad clip 1.0, 배치 12, 30,000걸음')):
+for i,l in enumerate(('L = L_화자 (디코더 4층 평균) + 0.3 · L_토큰방위 + 0.3 · L_대조','L_화자 = BCE(존재) + 2 · BCE(활동) + dice(활동) + 0.3 · CE(방위, 10° 부드러운 정답) + 0.1 · CE(거리)   ← 방위·거리는 M ≥ 2에서 짝지어진 질의만','L_토큰방위 = CE(Linear 256→36 (s)),  말하는 사람이 한 명인 토큰만, M ≥ 2','L_대조 = CE(10 · cos(프레임 128, 화자 평균 128)),  한 명만 말하는 토큰','(시험용 meeting_c만, 이번 일정에서 뺌) 숨긴 마이크 손실: MLP 258→256→57. 보고한 모델에서는 쓰지 않는다(mic_out 80,953개는 안 배움).','AdamW lr 3e-4, warm-up 1,000, 코사인(2% 하한), weight decay 0.01(1차원 파라미터 제외), grad clip 1.0, 배치 12, 30,000걸음')):
     g.txt(20,202+i*30,l,13,c='mono')
 g.txt(20,392,'가리는 절반의 장면에서: 위상 0.3 · 크기 차 0.5 · 절대 크기 0.7(장면 통째), 목소리는 15%는 전체, 나머지는 30% 구간(M≥2만, 절대 크기도 함께)',13,c='mono'); g.txt(20,425,'모델 네 개의 차이: meeting_b = 그대로 · meeting_b_nolevel = 절대 크기 40을 뺌(10,857,227개) · meeting_b12 = M 1·2만 학습 · meeting_voice = 위치·쌍둥이·목소리 가리기 없음',13,c='b')
 figs.append(('학습 경로와 손실','같은 구조를 네 설정으로 학습한다.',g))
@@ -407,7 +407,7 @@ for layer in decoder×4:
     n = query_norm(q)
     activity = query_out(n) @ frame_out(H)ᵀ / √256 + bias   <span class=s># [B,8,T]</span>
     exist, azimuth, distance = Linear(n)                    <span class=s># [B,8] [B,8,36] [B,8,8]</span>'''
-params=[('pair_in','Linear 59→128, LN, GELU, Linear 128→128',24448),('raw_in (3종류)','Linear d→128, LN, GELU, Linear 128→128  ×3',71168),('srp_in','Linear 36→256, LN, GELU, Linear 256→256',75776),('pair_layers ×2','Block(128, 4 heads)',396544),('pair_out','LN 128, Linear 128→256',33280),('space_layers ×3','Block(256, 8 heads, RoPE)',2369280),('ecapa_in','Linear 192→256, LN',49920),('mel_in','Linear 320→256, LN',82688),('voice_in','GELU, Linear 256→256',65792),('voice_layers ×1','Block(256, 8 heads, RoPE)',789760),('energy_in','Linear 1→256',512),('fusion_layers ×3','Block(256, 8 heads, RoPE)',2369280),('decoder ×4','Block(256, 8 heads, 교차+자기)',4213760),('query_out · frame_out','MLP 256→256→256 · Linear 256→256',131584+65792),('exist · azimuth · distance','256→1 · 36 · 8',257+9252+2056),('token_azimuth · contrast','보조 머리: 256→36 · 256→128',9252+32896),('mic_out','숨긴 마이크 머리(meeting_c에서만 학습)',80953),('LayerNorm 4개','space · voice · fusion · query',512*4),('학습 벡터','질의 8×256, CLS, 가림 벡터, 쌍 없음 벡터, bias',8*256+128+384+256+256+1)]
+params=[('pair_in','Linear 59→128, LN, GELU, Linear 128→128',24448),('raw_in (3종류)','Linear d→128, LN, GELU, Linear 128→128  ×3',71168),('srp_in','Linear 36→256, LN, GELU, Linear 256→256',75776),('pair_layers ×2','Block(128, 4 heads)',396544),('pair_out','LN 128, Linear 128→256',33280),('space_layers ×3','Block(256, 8 heads, RoPE)',2369280),('ecapa_in','Linear 192→256, LN',49920),('mel_in','Linear 320→256, LN',82688),('voice_in','GELU, Linear 256→256',65792),('voice_layers ×1','Block(256, 8 heads, RoPE)',789760),('energy_in','Linear 1→256',512),('fusion_layers ×3','Block(256, 8 heads, RoPE)',2369280),('decoder ×4','Block(256, 8 heads, 교차+자기)',4213760),('query_out · frame_out','MLP 256→256→256 · Linear 256→256',131584+65792),('exist · azimuth · distance','256→1 · 36 · 8',257+9252+2056),('token_azimuth · contrast','보조 머리: 256→36 · 256→128',9252+32896),('mic_out','숨긴 마이크 머리(시험용 meeting_c에서만 학습, 보고한 모델은 안 배움)',80953),('LayerNorm 4개','space · voice · fusion · query',512*4),('학습 벡터','질의 8×256, CLS, 가림 벡터, 쌍 없음 벡터, bias',8*256+128+384+256+256+1)]
 tot=sum(p[2] for p in params); assert tot==10879371,tot
 tab=''.join(f'<tr><td class=mono>{E(a)}</td><td>{E(b)}</td><td class=n>{c:,}</td></tr>' for a,b,c in params)+f'<tr><th colspan=2>합계</th><th class=n>{tot:,}</th></tr>'
 
@@ -440,7 +440,7 @@ g.plus(1015,640); g.line((920,1000),(920,700),(1003,646)); g.line((1190,1000),(1
 g.txt(1035,630,'s + v + e + a',13,c='mono'); g.line((1015,629),(1015,602))
 g.box(1015,540,320,62,['융합 3층 + 디코더 4층 (Fig. 1)','질의 8개 → 활동 8×T · 존재 · 방위 · 거리'],'att',13.5); g.line((1015,540),(1015,512)); g.txt(1015,500,'누가 · 언제 · 어디서 (겹침 포함)',14,'middle','b')
 for i,l in enumerate(('새로 배우는 것: w 6개 + LN 2,048 + Linear 262,400 = 264,454개 (전체 11,143,825개)','a = 0에서 시작하므로 첫 걸음은 meeting_b와 같다','쓰는 이유: ECAPA는 잡음에 약하다. ASR 인코더는 녹음 전체를 보고 잡음에서도 글자를 읽는다','앞쪽 층을 더 본다: 음색은 앞쪽 층에 남아 있을 것으로 기대 (배운 비율 w는 결과에 기록)')): g.txt(620,50+i*27,l,13)
-more.append(('모델 H (meeting_h): ASR 인코더 은닉층을 더한다','동결 Qwen3-ASR 인코더를 순수 PyTorch로 옮겨 여섯 층의 상태를 읽는다. 라이브러리와 같은 무작위 가중치로 출력이 같음을 확인했다.',g))
+more.append(('모델 H (meeting_h): ASR 인코더 은닉층을 더한다','동결 Qwen3-ASR 인코더를 순수 PyTorch로 옮겨 여섯 층의 상태를 읽는다. 공개된 가중치에 무작위 입력(3·12·60초)을 넣어 라이브러리와 출력이 같음을 확인했다.',g))
 # ---------- C overall
 g=G(1560,1330,'C2 C3')
 M,Z,DC=230,760,1290
@@ -467,7 +467,7 @@ g.line((DC-85,546),(DC-85,520)); g.txt(DC-85,508,'화자 k의 글자',14,'middle
 g.txt(20,330,'학습하는 것 (나머지는 모두 동결)',14,c='b')
 for i,(a_,b_) in enumerate((('StateTransform 6×(4×1024×2) + (4×2048×2)','65,536'),('인코더 LoRA 6층 × (q, v) × (8×1024 + 1024×8)','196,608'),('디코더 LoRA 28층 × (q k v o gate up down), r=16','%s'%format(28*16*((2048+2048)+(2048+1024)*2+(2048+2048)+(2048+6144)*2+(6144+2048)),',')),('state_head 2048×4 + 4','8,196'),('C3 StreamMix 3개 × 724,992','2,174,976'),('합계  C2 17,702,916','C3 19,877,892'))):
     g.txt(20,350+i*26,a_,13,c='mono'); g.txt(560,350+i*26,b_,13,'end','mono')
-for i,l in enumerate(('손실 = 글자 교차 엔트로피(그 화자의 말) + 0.2 × 상태 교차 엔트로피','LoRA lr 1e-4, 나머지 3e-4 · 회의 2개 × 누적 2 · 6,000걸음(잠정) · A100 이상','C3는 C2의 best.pt에서 이어 시작한다 (StreamMix는 0에서 시작 → 첫 걸음은 C2와 같음)','한계: 소리는 기준 마이크 하나만 듣는다. 여러 마이크의 이득은 meeting 모델의 활동으로만 들어온다.')): g.txt(20,110+i*30,l,13.5)
+for i,l in enumerate(('손실 = 글자 교차 엔트로피(그 화자의 말) + 0.2 × 상태 교차 엔트로피','LoRA lr 1e-4, 나머지 3e-4 · 회의 2개 × 누적 2 · 6,000걸음 · A100 이상','C3는 C2의 best.pt에서 이어 시작한다 (StreamMix는 0에서 시작 → 첫 걸음은 C2와 같음)','한계: 소리는 기준 마이크 하나만 듣는다. 여러 마이크의 이득은 meeting 모델의 활동으로만 들어온다.')): g.txt(20,110+i*30,l,13.5)
 more.append(('모델 C2 · C3 (trackc2): 화자마다 한 줄로 전사한다','C2는 StreamMix가 없는 같은 구조다. 디코더는 Qwen3-ASR-1.7B, 글자는 화자별로 따로 나오므로 번호를 맞출 필요가 없다.',g))
 # ---------- C inside
 g=G(1500,730,'C inside')
@@ -500,7 +500,7 @@ more.append(('C2 · C3의 부품','상태 변환, LoRA, 흐름 간 어텐션의 
 # ---------- GSS
 g=G(1530,520,'GSS')
 g.txt(20,28,'학습 없는 음원 분리 (gss.py, M ≥ 2): meeting 모델의 활동을 안내로 쓴다',14,c='b')
-it=[(['마이크 M개','STFT 1024 / hop 256','X [M, 513, F]'],'fix'),(['방향만 남김','z = x / ‖x‖'],'fix'),(['활동 사전확률','말한 화자 + 잡음만 후보'],'att'),(['cACGMM EM 20회','γ_k(f,t) ∝ π_k(t)·|B_k|⁻¹·(zᴴB_k⁻¹z)⁻ᴹ'],'dec'),(['공분산','Φ_k = Σγ_k x xᴴ / Σγ_k'],'dec'),(['MVDR (Souden)','w = Φ_n⁻¹Φ_k e / tr(·)'],'dec'),(['화자 k의 음성','→ Qwen3-ASR ❄ → 글자'],'frz')]
+it=[(['마이크 M개','STFT 1024 / hop 256','X [M, 513, F]'],'fix'),(['방향만 남김','z = x / ‖x‖'],'fix'),(['활동 사전확률','말한 화자 + 잡음만 후보'],'att'),(['cACGMM EM 20회','γ_k(f,t) ∝ π_k(t)·|B_k|⁻¹·(zᴴB_k⁻¹z)⁻ᴹ'],'fix'),(['공분산','Φ_k = Σγ_k x xᴴ / Σγ_k'],'fix'),(['MVDR (Souden)','w = Φ_n⁻¹Φ_k e / tr(·)'],'fix'),(['화자 k의 음성','→ Qwen3-ASR ❄ → 글자'],'frz')]
 wd=[170,140,170,310,200,190,190]; x=20
 for i,((l,c),w_) in enumerate(zip(it,wd)):
     g.box(x+w_/2,70,w_,74,l,c,12.5)
@@ -508,7 +508,7 @@ for i,((l,c),w_) in enumerate(zip(it,wd)):
     x+=w_+22
 for i,l in enumerate(('· 화자가 움직이지 않으므로 목표의 공분산 Φ_k는 녹음 전체에서, 방해 Φ_n은 그 턴의 앞뒤 2초에서 잰다','· 잔향 방의 합성 시험(세 사람, 정답 활동): 겹친 구간의 SI-SDR','     RT60 0.25초   분리 전 −0.9 dB  →  마이크 2개 4.4 dB  →  4개 8.3 dB','     RT60 0.50초   분리 전 −1.1 dB  →  마이크 2개 2.4 dB  →  4개 5.3 dB','· 전사 점수(cpWER)는 아직 재지 않았다. 활동도 정답이 아니라 meeting 모델의 예측을 쓰면 더 낮아질 수 있다')): g.txt(30,200+i*32,l,13.5)
 g.txt(20,400,'전사 경로 (meeting_asr.py)',14,c='b')
-for i,(l,c) in enumerate(((['활동 [K, T]','meeting 모델 / 정답'],'att'),(['구간으로','0.5초 안의 틈은 잇고 0.1초 넓힘'],'fix'),(['cut: 기준 마이크에서 자름','gss: 위의 분리 음성'],'dec'),(['Qwen3-ASR-1.7B ❄','같은 소리는 한 번만 전사'],'frz'),(['화자별로 잇기','cpWER (정답 구간이 상한)'],'loss'))):
+for i,(l,c) in enumerate(((['활동 [K, T]','meeting 모델 / 정답'],'att'),(['구간으로','0.5초 안의 틈은 잇고 0.1초 넓힘'],'fix'),(['cut: 기준 마이크에서 자름','gss: 위의 분리 음성'],'fix'),(['Qwen3-ASR-1.7B ❄','같은 소리는 한 번만 전사'],'frz'),(['화자별로 잇기','cpWER (정답 구간이 상한)'],'loss'))):
     cx=150+i*290; g.box(cx,430,250,60,l,c,12.5)
     if i: g.line((cx-163,460),(cx-128,460))
 more.append(('GSS와 전사 경로: 학습 없이 겹친 말을 나눈다','같은 화자 구분 결과에 소리만 바꿔(자르기 / 분리) 마이크가 늘 때 전사가 좋아지는지 본다.',g))
@@ -641,7 +641,7 @@ g.line((r[-1][2],118),(r[-1][2],170),(700,170),(700,241)); g.txt(712,190,'+ a',1
 g.line((712,253),(758,253)); g.box(900,228,280,50,['융합 3층 + 디코더 4층','meeting_b와 같은 구조'],'fix',12.5); g.line((1040,253),(1078,253)); g.txt(1088,258,'누가 · 언제 · 어디서',13.5,c='b')
 g.txt(20,340,'새로 배우는 것 264,454개 (w 6개 + LN 2,048 + Linear 262,400) · 전체 11,143,825개',13)
 g.txt(20,366,'asr_in이 0에서 시작하므로 첫 걸음은 meeting_b와 같다. 인코더 안쪽은 아래 Fig. 9에 있다.',13)
-h_brief=('모델 H (meeting_h): ASR 인코더 은닉층을 더한다','meeting_b에 ASR 인코더 여섯 층의 상태를 더한 것만 그렸다. 층 안쪽과 크기는 접힌 그림에 있다.',g)
+h_brief=('모델 H (meeting_h): ASR 인코더 은닉층을 더한다','meeting_b에 ASR 인코더 여섯 층의 상태를 더한 것만 그렸다. 층 안쪽과 크기는 아래 Fig. 9에 있다.',g)
 
 g=G(1560,520,'C2 C3 요약')
 g.txt(20,32,'C2 · C3: 화자마다 한 줄이 같은 소리를 듣고 자기 말만 쓴다 (보라색·주황색만 새로 학습, ❄ 동결)',14,c='b')
@@ -666,7 +666,7 @@ C_ROWS=((0,30,0),(30,160,1),(160,230,3),(230,380,2),(380,440,0)),((0,30,0),(30,1
 PARTS=(('위치','pos'),('목소리','voi'),('ASR 은닉층','dec'),('글자','att'))
 CARDS=(('meeting_b','10,879,371개','주 모델. 마이크 1~4개를 무작위로 배운다',(1,1,0,0),'전체 구조'),
        ('meeting_b12','','마이크 1·2개로만 배운다',(1,1,0,0),'전체 구조'),
-       ('meeting_voice','','위치 입력·쌍둥이·목소리 가리기 없이',(0,1,0,0),'전체 구조'),
+       ('meeting_voice','','위치 입력·쌍둥이·목소리 가리기 없이 (위치 줄기는 있지만 안 씀)',(0,1,0,0),'전체 구조'),
        ('meeting_b_nolevel','10,857,227개','마이크의 절대 크기를 뺀다',(1,1,0,0),'전체 구조'),
        ('meeting_h','11,143,825개','ASR 인코더 은닉층을 더한다',(1,1,1,0),'모델 H'),
        ('c2 · c3','C2 17.7M · C3 19.9M 학습','화자마다 한 줄로 전사한다',(1,1,1,1),'모델 C2'),
@@ -816,10 +816,10 @@ def g_towers():
     g.on('col','sep')
     g.on('hit','g.stft'); g.txt(S,1235,'같은 녹음, 마이크 2개 이상',14,'middle','b'); g.line((S,1220),(S,1182)); g.box(S,1130,300,50,['STFT 1024 / hop 256','X [M, 513, F]'],'fix',12.5); g.off()
     g.line((S,1130),(S,1093)); g.on('hit','g.dir'); g.box(S,1045,300,46,['방향만 남김','z = x / ‖x‖'],'fix',12.5); g.off()
-    g.line((S,1045),(S,1006)); g.on('hit','g.em'); g.box(S,940,300,64,['cACGMM EM 20회','클래스: 말한 화자들 + 잡음 1개','γₖ ∝ πₖ(t)·|Bₖ|⁻¹·(zᴴBₖ⁻¹z)⁻ᴹ'],'dec',12); g.off()
+    g.line((S,1045),(S,1006)); g.on('hit','g.em'); g.box(S,940,300,64,['cACGMM EM 20회','클래스: 말한 화자들 + 잡음 1개','γₖ ∝ πₖ(t)·|Bₖ|⁻¹·(zᴴBₖ⁻¹z)⁻ᴹ'],'fix',12); g.off()
     g.on('hit','g.prior'); g.box(S-245,950,150,44,['활동 사전확률','말 안 한 화자는 0'],'att',12); g.line((S-170,972),(S-152,972)); g.off()
-    g.line((S,940),(S,918)); g.on('hit','g.cov'); g.box(S,862,320,56,['공분산','Φₖ: 녹음 전체 · Φₙ: 그 턴 앞뒤 2초'],'dec',12.5); g.off()
-    g.line((S,862),(S,842)); g.on('hit','g.mvdr'); g.box(S,796,300,46,['MVDR (Souden)','w = Φₙ⁻¹Φₖ e / tr(Φₙ⁻¹Φₖ)'],'dec',12.5); g.off()
+    g.line((S,940),(S,918)); g.on('hit','g.cov'); g.box(S,862,320,56,['공분산','Φₖ: 녹음 전체 · Φₙ: 그 턴 앞뒤 2초'],'fix',12.5); g.off()
+    g.line((S,862),(S,842)); g.on('hit','g.mvdr'); g.box(S,796,300,46,['MVDR (Souden)','w = Φₙ⁻¹Φₖ e / tr(Φₙ⁻¹Φₖ)'],'fix',12.5); g.off()
     g.line((S,796),(S,776)); g.on('hit','g.out'); g.box(S,730,300,46,['ISTFT → 화자 k의 턴 음성','빔포머가 크기를 바꿈 → 정규화'],'fix',12); g.off()
     g.off(); L['full']['sep']=(S-330,730,S+170,1206)
     g.on('col','asr')
@@ -833,7 +833,7 @@ def g_towers():
                 {'name':'sep','from':'sep','to':'asr','fo':(S,730),'ti':(R-190,1068),'fd':120,'lane':44,'rank':0}]
     L.update(fold={'who':(330,200),'sep':(330,200),'asr':(330,200)},gap={'who':70,'sep':80},base=1206,order=['who','sep','asr'])
     fold_boxes(g,L,{'who':('누가 언제 → 턴',['meeting 모델(Fig. 1) 또는 정답 활동'],'att',state_art('gz',act=True)),
-                    'sep':('GSS 분리 (학습 없음)',['cACGMM 20회 → 화자마다 MVDR'],'dec',mask_art()),
+                    'sep':('GSS 분리 (학습 없음)',['cACGMM 20회 → 화자마다 MVDR'],'fix',mask_art()),
                     'asr':('전사',['Qwen3-ASR ❄ → 화자별로 잇기 → cpWER'],'frz',text_art())},badge={'who':'Fig. 1 모델 포함'})
     g.layout=L; return g
 
