@@ -156,7 +156,8 @@ def autocast(device: str):  # noqa: ANN201
     return torch.autocast(device_type=device, dtype=torch.bfloat16, enabled=device == "cuda" and torch.cuda.is_bf16_supported())
 
 
-def loss_of(model: MeetingModel, b: dict[str, torch.Tensor], cfg: MeetingConfig, device: str) -> tuple[torch.Tensor, dict[str, float]]:
+def loss_of(model: MeetingModel, b: dict[str, torch.Tensor], cfg: MeetingConfig, device: str,
+            taught: dict[str, torch.Tensor] | None = None) -> tuple[torch.Tensor, dict[str, float]]:
     T = b["mel"].shape[1]
     clean = torch.rand(len(b["mask"]), device=b["mask"].device) < cfg.clean_prob  # as at inference: nothing is hidden
     hidden = voice_hiding(b["mask"], T, cfg, clean) if cfg.use_space else None
@@ -171,6 +172,12 @@ def loss_of(model: MeetingModel, b: dict[str, torch.Tensor], cfg: MeetingConfig,
             mic, more = hidden_mic_loss(model, out, b, b["gcc"], cfg)
             loss = loss + cfg.mic_mask_weight * mic
             stats.update(more)
+        if taught is not None:
+            from meeting.teacher import distill_loss
+
+            follow = distill_loss(cfg.distill, out, taught, b)
+            loss = loss + cfg.distill_weight * follow
+            stats["distill"] = float(follow.detach())
     return loss, stats
 
 
@@ -375,7 +382,7 @@ def run_is_complete(run_dir: str | Path, cfg: MeetingConfig) -> bool:
 
 
 def train(cfg: MeetingConfig, data_root: Path, run_dir: Path, bank_root: Path, device: str, ecapa_dir: str | None = None,
-          log=print, start_from: Path | None = None) -> dict[str, Any]:  # noqa: ANN001
+          log=print, start_from: Path | None = None, teacher: Path | None = None) -> dict[str, Any]:  # noqa: ANN001
     run_dir.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(cfg.seed)
     train_corpus, val_corpus = corpora(cfg, data_root)
@@ -385,6 +392,11 @@ def train(cfg: MeetingConfig, data_root: Path, run_dir: Path, bank_root: Path, d
     noises = noise_files(data_root / cfg.noise_root) if cfg.noise_root else None
     encoder = VoiceEncoder(cfg.voice, device, ecapa_dir, cfg.asr) if cfg.use_voice else None
     model = MeetingModel(cfg).to(device)
+    if bool(cfg.distill) != (teacher is not None):
+        raise SystemExit("settings with distill need --teacher, and --teacher needs settings with distill")
+    from meeting.teacher import Teacher
+
+    tutor = Teacher(teacher, device, cfg) if teacher is not None else None
     decay = [p for p in model.parameters() if p.ndim >= 2]
     rest = [p for p in model.parameters() if p.ndim < 2]
     opt = torch.optim.AdamW([{"params": decay, "weight_decay": cfg.weight_decay}, {"params": rest, "weight_decay": 0.0}],
@@ -405,9 +417,11 @@ def train(cfg: MeetingConfig, data_root: Path, run_dir: Path, bank_root: Path, d
         commits = list(dict.fromkeys(state["commits"] + commits))
         log(f"[meeting] resumed at step {step}")
     elif start_from is not None:
-        model.load_state_dict(torch.load(start_from, map_location=device, weights_only=False)["model"])
-        log(f"[meeting] started from {start_from}")
-    write_json({**dataclasses.asdict(cfg), "fingerprint": cfg.fingerprint(), "started_from": str(start_from or "")}, run_dir / "config.json")
+        left_out = load_matching(model, torch.load(start_from, map_location=device, weights_only=False)["model"])
+        log(f"[meeting] started from {start_from}" + (f"; new or reshaped: {left_out}" if left_out else ""))
+    taught_by = tutor.source if tutor is not None else {}
+    write_json({**dataclasses.asdict(cfg), "fingerprint": cfg.fingerprint(), "started_from": str(start_from or ""), **taught_by},
+               run_dir / "config.json")
     metrics = run_dir / "metrics.jsonl"
 
     def event(**row: Any) -> None:
@@ -453,7 +467,11 @@ def train(cfg: MeetingConfig, data_root: Path, run_dir: Path, bank_root: Path, d
             b["raw"] = jitter_levels(b["raw"], cfg)
             for group in opt.param_groups:
                 group["lr"] = cfg.lr * lr_at(step, cfg)
-            loss, stats = loss_of(model, b, cfg, device)
+            taught = None
+            if tutor is not None:
+                with autocast(device):
+                    taught = tutor(b)
+            loss, stats = loss_of(model, b, cfg, device, taught)
             opt.zero_grad(set_to_none=True)
             loss.backward()
             norm = torch.nn.utils.clip_grad_norm_(model.parameters(), cfg.grad_clip)
@@ -479,6 +497,7 @@ def train(cfg: MeetingConfig, data_root: Path, run_dir: Path, bank_root: Path, d
     weights = torch.load(run_dir / "best.pt", map_location=device, weights_only=False)
     model.load_state_dict(weights["model"])
     summary = {"run": cfg.name, "fingerprint": cfg.fingerprint(), "trained_steps": step, "best_step": weights["step"], "started_from": str(start_from or ""),
+               **taught_by,
                "train_speakers": len(train_corpus), "val_speakers": len(val_corpus), "commits": commits,
                "parameters": sum(p.numel() for p in model.parameters()),
                **({"asr_mix": [round(float(w), 4) for w in model.asr_mix.detach().softmax(0)]} if cfg.asr else {}),
@@ -488,6 +507,18 @@ def train(cfg: MeetingConfig, data_root: Path, run_dir: Path, bank_root: Path, d
                "wall_sec": round(spent + time.time() - started, 1), "observation_mode": "full_audio"}
     write_json(summary, run_dir / "summary.json")
     return summary
+
+
+def load_matching(model: MeetingModel, state: dict[str, torch.Tensor]) -> list[str]:
+    """Take every weight whose name and shape match; the names left at their start are returned.
+
+    A run that drops an input (``use_level``) or reads another ASR encoder (``asr_in``) starts from a finished run
+    of almost the same model.  Weights the old run had and this one lacks are ignored.
+    """
+    own = model.state_dict()
+    taken = {k: v for k, v in state.items() if k in own and own[k].shape == v.shape}
+    model.load_state_dict(taken, strict=False)
+    return sorted(k for k in own if k not in taken)
 
 
 def load_best(run_dir: Path, device: str) -> tuple[MeetingModel, MeetingConfig, dict[str, Any]]:
@@ -508,6 +539,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--bank-root", type=Path, default=REPO / "runs" / "rirbanks")
     parser.add_argument("--ecapa-dir", default=None)
     parser.add_argument("--start-from", type=Path, default=None, help="best.pt of a run with the same model, used when there is no checkpoint yet")
+    parser.add_argument("--teacher", type=Path, default=None, help="best.pt of a finished run to follow (settings: distill)")
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = parser.parse_args(argv)
     overrides = {k: json.loads(v) for k, _, v in (o.partition("=") for o in args.override)}
@@ -517,7 +549,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
     random.seed(cfg.seed)
     print(json.dumps(train(cfg, args.data_root, args.run_dir, args.bank_root, args.device, args.ecapa_dir,
-                           start_from=args.start_from), indent=1))
+                           start_from=args.start_from, teacher=args.teacher), indent=1))
     return 0
 
 

@@ -232,11 +232,14 @@ class TrainStream(IterableDataset):
         while True:
             mask = sample_mask(rng, cfg.m_weights)
             n = rng.randint(*cfg.n_talkers)
-            item = draw(rng, self.corpus, rooms, cfg, seconds=cfg.train_sec, n_talkers=n,
-                        twin=mask.sum() >= 2 and rng.random() < cfg.twin_prob, noisy=rng.random() < cfg.noise_prob,
-                        snr_db=rng.uniform(*cfg.snr_db), move=rng.random() < cfg.move_prob,
-                        overlap=rng.random() < cfg.overlap_prob, same_sex=rng.random() < cfg.similar_prob,
-                        turn_max=rng.uniform(*cfg.turn_max_sec), gain_jitter_db=cfg.turn_gain_jitter_db, noises=self.noises)
+            # drawn in this order, so that a run without same_place draws the very sessions it drew before
+            twin = mask.sum() >= 2 and rng.random() < cfg.twin_prob
+            noisy, snr_db, move = rng.random() < cfg.noise_prob, rng.uniform(*cfg.snr_db), rng.random() < cfg.move_prob
+            overlap, same_sex, turn_max = rng.random() < cfg.overlap_prob, rng.random() < cfg.similar_prob, rng.uniform(*cfg.turn_max_sec)
+            same_place = cfg.same_place_prob > 0 and not twin and rng.random() < cfg.same_place_prob
+            item = draw(rng, self.corpus, rooms, cfg, seconds=cfg.train_sec, n_talkers=n, twin=twin, noisy=noisy, snr_db=snr_db,
+                        move=move, overlap=overlap, same_sex=same_sex, turn_max=turn_max, same_place=same_place,
+                        gain_jitter_db=cfg.turn_gain_jitter_db, noises=self.noises)
             item["mask"] = mask
             item["dry"] = item["dry"].astype(np.float16)  # half the bytes to move; the render is float32
             yield item

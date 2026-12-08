@@ -160,6 +160,17 @@ def transcribe(works: Sequence[Path], texts: Path, recognize, log=print) -> int:
     return len(todo)
 
 
+def same_recogniser(texts: Path, size: str) -> None:
+    """Pieces are keyed by their sound alone, so one texts file must hold one recogniser's words."""
+    mark = texts.with_name(texts.name + ".recogniser")
+    if mark.is_file() and mark.read_text().strip() != size:
+        raise SystemExit(f"{texts} holds Qwen3-ASR-{mark.read_text().strip()} transcripts; give another --texts")
+    if not mark.is_file() and texts.is_file() and texts.stat().st_size and size != "1.7B":
+        raise SystemExit(f"{texts} was written before recognisers were marked (1.7B); give another --texts")
+    texts.parent.mkdir(parents=True, exist_ok=True)
+    mark.write_text(size + "\n")
+
+
 def score(work: Path, set_dir: Path, texts: Path) -> dict[str, Any]:
     from eval_hard import cp_word_errors, read_set, summarise
 
@@ -176,7 +187,9 @@ def score(work: Path, set_dir: Path, texts: Path) -> dict[str, Any]:
         errors, words = cp_word_errors(truth[row["case_id"]]["final_transcripts_reference"], {k: " ".join(v) for k, v in spoken.items()})
         cases.append({"case_id": row["case_id"], "M": row["M"], "n_talkers": row["n_talkers"], "spk_acc": None, "found": row["found"],
                       "errors": errors, "words": words})
+    mark = texts.with_name(texts.name + ".recogniser")
     return {**json.loads((work / "source.json").read_text()), "observation_mode": "full_audio", "official": False,
+            "recogniser": "Qwen3-ASR-" + (mark.read_text().strip() if mark.is_file() else "1.7B"),
             "summary": summarise(cases), "cases": cases}
 
 
@@ -208,6 +221,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     t.add_argument("--works", nargs="+", type=Path, required=True)
     t.add_argument("--texts", type=Path, required=True)
     t.add_argument("--device", default="cuda")
+    t.add_argument("--size", choices=("1.7B", "0.6B"), default="1.7B", help="0.6B: the phone model's recogniser (meeting_m)")
     s = sub.add_parser("score")
     s.add_argument("--work", type=Path, required=True)
     s.add_argument("--set", type=Path, required=True)
@@ -228,7 +242,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     elif args.action == "transcribe":
         from modern_asr import QwenASR
 
-        transcribe(args.works, args.texts, QwenASR(args.device).transcribe)
+        same_recogniser(args.texts, args.size)
+        transcribe(args.works, args.texts, QwenASR(args.device, args.size).transcribe)
     else:
         report = score(args.work, args.set, args.texts)
         args.out.parent.mkdir(parents=True, exist_ok=True)

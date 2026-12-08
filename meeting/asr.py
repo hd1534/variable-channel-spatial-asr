@@ -20,6 +20,21 @@ PREFIX = "thinker.audio_tower."
 ASR_LAYERS = (2, 4, 8, 12, 18, 24)
 """After which encoder layers the state is taken (denser early, where the voice is expected); the mixture is learned."""
 ASR_DIM = 1024
+ENCODERS = {
+    "qwen": {"model": ASR_MODEL, "revision": ASR_REVISION, "shard": ASR_SHARD, "layers": ASR_LAYERS,
+             "tower": {"d": 1024, "heads": 16, "ffn": 4096, "layers": 24, "out": 2048}},
+    # the phone model (design/meeting_m.graph.yaml): the same encoder, smaller (config.json of this revision);
+    # 9 of 18 layers stands where 12 of 24 had the largest learned weight
+    "qwen0.6": {"model": "Qwen/Qwen3-ASR-0.6B", "revision": "5eb144179a02acc5e5ba31e748d22b0cf3e303b0", "shard": "model.safetensors",
+                "layers": (2, 3, 6, 9, 14, 18), "tower": {"d": 896, "heads": 14, "ffn": 3584, "layers": 18, "out": 1024}},
+}
+STUB = {"layers": (2, 4, 6), "tower": {"d": 32, "heads": 2, "ffn": 64, "layers": 6, "conv": 4, "out": 8}}
+
+
+def asr_shape(kind: str) -> tuple[int, int]:
+    """``(width, states)`` of what :class:`AsrEncoder` of ``kind`` gives."""
+    spec_ = STUB if kind == "stub" else ENCODERS[kind]
+    return spec_["tower"]["d"], len(spec_["layers"])
 MEL, N_FFT, HOP = 128, 400, 160
 SR = 16000
 TOKENS_PER_SEC = 13
@@ -113,18 +128,19 @@ class AsrEncoder:
         if kind == "stub":
             torch_state = torch.get_rng_state()
             torch.manual_seed(0)
-            tower = AudioTower(32, 2, 64, 6, 4, 8)
+            tower = AudioTower(**STUB["tower"])
             torch.set_rng_state(torch_state)
-            self.layers = (2, 4, 6)
-        elif kind == "qwen":
+            self.layers = STUB["layers"]
+        elif kind in ENCODERS:
             from huggingface_hub import hf_hub_download
 
+            e = ENCODERS[kind]
             with torch.device("meta"):
-                tower = AudioTower()
+                tower = AudioTower(**e["tower"])
             tower = tower.to_empty(device="cpu")
-            tower.positions = AudioTower(layers=0, conv=1).positions
-            tower.load_published(hf_hub_download(ASR_MODEL, ASR_SHARD, revision=ASR_REVISION))
-            self.layers = ASR_LAYERS
+            tower.positions = AudioTower(e["tower"]["d"], layers=0, conv=1).positions
+            tower.load_published(hf_hub_download(e["model"], e["shard"], revision=e["revision"]))
+            self.layers = e["layers"]
         else:
             raise ValueError(kind)
         dtype = torch.bfloat16 if device.startswith("cuda") else torch.float32

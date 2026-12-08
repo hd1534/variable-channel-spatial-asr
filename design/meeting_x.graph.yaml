@@ -1,0 +1,240 @@
+model: meeting_x
+goal: |
+  2~6명이 말하는 60초 회의를 마이크 1~4개(한 가중치)로 듣고, 0.125초마다 누가 말하는지(겹침 포함),
+  몇 명인지, 각자 어느 방위인지 낸다. 그 활동을 얼린 C4에 넣어 화자마다 무엇을 말했는지 적는다.
+  이제까지의 실행(meeting_b · b12 · voice · nolevel · h)에서 효과가 확인된 것만 모으고,
+  eval-hard에서 드러난 세 약점(마이크 1개에서 목소리 전용에 짐, 같은 자리 두 사람, 1개에서 인원 맞힘)을 겨냥한다.
+  구조는 meeting_h에서 절대 크기 입력만 뺀 것이고, 대부분의 변화는 학습 장면과 손실에 있다.
+
+dims:
+  B: batch (회의 수), 학습 12
+  MS: 마이크 자리 4개 (꺼진 마이크는 mask로)
+  S: 오디오 표본 수 (16 kHz)
+  P: 순서쌍 12개
+  T: 0.125초 토큰 수 (S/2000), 40초 학습이면 320
+  W: ECAPA 창 수 (0.5초 간격)
+  D: 모델 폭 256
+  Dp: 쌍 폭 128
+  K6: ASR 인코더에서 읽는 층 6개 (2·4·8·12·18·24)
+  C: ASR 인코더 폭 1024
+  Q: 화자 질의 8개
+  A: 방위 36칸 (10°)
+  R: 거리 8칸
+  L: 화자 한 줄의 글자 토큰 수
+
+inputs:
+  audio: {shape: [B, MS, S], note: 4채널 자리. 꺼진 마이크는 0}
+  mask: {shape: [B, MS], note: 켜진 마이크. 학습 때 1~4개를 2:2:1:1로 뽑음}
+  mic_xy: {shape: [B, MS, 2], note: 마이크 좌표 (m)}
+
+info:
+  where:
+    why: 목소리가 같거나 비슷한 사람을 가르는 유일한 단서. 마이크 2개 이상에서만 있다.
+    from: 마이크끼리 도달 시각·위상·크기 차이
+    risk: 같은 자리에 두 사람이 서면 위치가 둘을 하나로 묶는다. 학습 장면에 그런 경우가 없어서 eval-hard together에서 M=4(0.910)가 M=2(0.930)보다 낮았다.
+    carried_by: pos_tower
+  whose_voice:
+    why: 마이크 1개에서는 이것뿐이다. meeting_voice(위치 없음)가 M=1에서 0.883으로 meeting_b(0.829)보다 높았다.
+    from: 기준 마이크의 음색 (ECAPA, log-mel)
+    risk: 위치를 같이 배우면 목소리 줄기가 덜 배운다(위치가 쉬운 답이라). 쌍둥이는 목소리로 못 가른다.
+    carried_by: voice_tower
+  what_is_said:
+    why: 같은 사람은 말투와 내용이 이어지고, 잡음 속에서도 말소리 자체를 잡는다. meeting_h에서 ASR 입력을 빼면 검증 M2가 0.970 → 0.923.
+    from: 동결 Qwen3-ASR 인코더 은닉층
+    risk: 내용이 화자를 직접 알려 주지는 않는다. 동결이라 이 과제에 맞게 바뀌지 않는다.
+    carried_by: asr_mix
+  loudness_now:
+    why: 지금 누가 말하는지(말소리 있음/없음)의 단순한 단서
+    from: 기준 마이크의 토큰별 에너지
+    risk: 크기만으로 사람을 가르게 되면 안 되므로 학습 때 턴마다 ±2 dB 흔든다
+    carried_by: energy_in
+
+nodes:
+  pos_features:
+    intent: 마이크 쌍마다 소리가 어느 쪽에서 왔는지를 학습 없는 숫자로 꺼낸다.
+    op: PHAT 지연 57 + 좌표차 2 · 위상 80 · 크기 차 40 (절대 크기는 뺌) · SRP 36방위. meeting_b와 같은 계산
+    in: {audio: inputs.audio, mask: inputs.mask, xy: inputs.mic_xy}
+    out: {gcc: [B, P, T, 59], raw: [B, P, T, 120], srp: [B, T, 36]}
+    status: decided
+    why: meeting_b_nolevel이 거의 모든 칸에서 meeting_b와 1%p 안팎이었다. 절대 크기는 목소리를 새게 하는 통로이기도 하다.
+    code: meeting/model.py::pair_delays, pair_raw
+  pos_tower:
+    intent: 쌍들의 단서를 한 시각의 위치 토큰으로 모으고, 시간을 따라 이어 같은 자리를 같은 토큰으로 만든다.
+    op: pair_in · raw_in MLP → 2× Pair Block(쌍 어텐션, CLS) → + srp_in → 3× Space Block(RoPE) → LN. 쌍이 없으면(M=1) 학습 벡터 하나
+    in: {gcc: pos_features.gcc, raw: pos_features.raw, srp: pos_features.srp, mask: inputs.mask}
+    out: {s: [B, T, D]}
+    status: decided
+    code: meeting/model.py::MeetingModel.position_tokens
+  voice_feats:
+    intent: 기준 마이크의 음색을 토큰 격자에 놓는다.
+    op: ECAPA-TDNN ❄ 192 (0.5초 창, 토큰으로 보간) · log-mel 40×8
+    in: {audio: inputs.audio, mask: inputs.mask}
+    out: {ecapa: [B, T, 192], mel: [B, T, 320]}
+    status: decided
+    code: meeting/model.py::features
+  voice_tower:
+    intent: 음색으로 같은 사람의 토큰끼리 비슷하게 만든다.
+    op: ecapa_in + mel_in → voice_in → (M≥2 학습 때 가린 토큰은 학습 벡터) → 1× Voice Block → LN
+    in: {ecapa: voice_feats.ecapa, mel: voice_feats.mel}
+    out: {v: [B, T, D]}
+    status: decided
+    code: meeting/model.py::MeetingModel.voice_tokens
+  asr_enc:
+    intent: 말소리 자체(무엇을, 어떤 말투로)를 잡음에 강하게 읽는다.
+    op: Qwen3-ASR-1.7B 인코더 ❄, 24층 중 2·4·8·12·18·24층 은닉, 0.125초 토큰으로 보간
+    in: {audio: inputs.audio, mask: inputs.mask}
+    out: {h: [B, K6, T, C]}
+    status: decided
+    code: meeting/asr.py
+  asr_mix:
+    intent: 여섯 층 중 화자 구분에 쓸모 있는 층을 스스로 고르게 한다.
+    op: softmax(w) 층 가중합 → LN → Linear 1024→256 (0에서 시작)
+    in: {h: asr_enc.h}
+    out: {a: [B, T, D]}
+    status: decided
+    why: meeting_h에서 배운 가중치는 12층이 가장 컸다(0.26). 0에서 시작하므로 이어 학습해도 첫 걸음이 망가지지 않는다.
+  energy_in:
+    intent: 이 순간 말소리가 있는지를 알려 준다.
+    op: 토큰 음량 Linear 1→256
+    in: {audio: inputs.audio}
+    out: {e: [B, T, D]}
+    status: decided
+  fusion:
+    intent: 위치·목소리·말소리·음량을 시각마다 합쳐, 녹음 전체를 보며 같은 사람의 토큰을 모은다.
+    op: s + v + e + a (같은 시각끼리 더함) → 3× Fusion Block(RoPE) → LN
+    in: {s: pos_tower.s, v: voice_tower.v, e: energy_in.e, a: asr_mix.a}
+    out: {H: [B, T, D]}
+    status: decided
+    why: 더하기는 넷 중 하나가 없을 때(M=1이면 s는 벡터 하나) 나머지만으로 같은 폭을 유지한다. concat이면 빈 자리의 몫을 따로 배워야 한다.
+  decoder:
+    intent: 화자 한 명에 질의 하나가 붙어, 녹음 전체에서 그 사람을 찾는다.
+    op: 학습 질의 8개 → 4× Decoder Block(교차 어텐션 → 질의 자기 어텐션 → FFN) → LN
+    in: {H: fusion.H}
+    out: {q: [B, Q, D]}
+    status: decided
+  heads:
+    intent: 질의마다 언제 말했는지, 실제 사람인지, 어느 방위인지 답한다.
+    op: 활동 = query_out(q)·frame_out(H)ᵀ · 존재 256→1 · 방위 256→36 · 거리 256→8
+    in: {q: decoder.q, H: fusion.H}
+    out: {activity: [B, Q, T], exist: [B, Q], azimuth: [B, Q, A], distance: [B, Q, R]}
+    status: decided
+  aux_heads:
+    intent: 위치 토큰이 방위를 담고, 프레임 표현이 사람마다 모이도록 따로 가르친다.
+    op: 토큰 방위 Linear 256→36 (s) · 대조 Linear 256→128 (H)
+    in: {s: pos_tower.s, H: fusion.H}
+    out: {tok_az: [B, T, A], emb: [B, T, 128]}
+    status: decided
+  teacher_voice:
+    intent: 마이크 1개에서 목소리만으로 낼 수 있는 가장 좋은 "같은 사람인가" 판단을 보여 준다.
+    op: meeting_voice best.pt ❄ 로 같은 장면을 돌려 활동 [Q, T]을 내고, 한 명만 말하는 토큰끼리 같은 화자일 확률 π·πᵀ 로 바꾼다 (π = 토큰의 질의 분포)
+    in: {audio: inputs.audio, mask: inputs.mask}
+    out: {affinity: [B, T, T]}
+    status: decided
+    code: meeting/teacher.py::Teacher, affinity_loss
+    why: 질의 번호는 두 모델이 다르게 붙이지만 "두 토큰이 같은 사람인가"는 번호와 상관없다. 그래서 짝을 맞추지 않고 바로 비교할 수 있다.
+  student_affinity:
+    intent: 학생의 활동을 같은 꼴(토큰×토큰 같은 화자 확률)로 바꾼다.
+    op: 토큰마다 질의 분포 π = σ(activity)·σ(exist)를 질의 축으로 정규화, π·πᵀ
+    in: {activity: heads.activity, exist: heads.exist}
+    out: {affinity: [B, T, T]}
+    status: decided
+    code: meeting/teacher.py::talker_share
+  transcribe:
+    intent: 찾은 화자마다 그 사람의 말만 적는다. 마이크가 2개 이상이면 마이크 쌍으로 겹친 말을 가른다.
+    op: C4 ❄ (C2 + SpaceMix, 따로 학습). 활동 > 0.5 를 화자 상태(무음/나만/남만/겹침)로 바꿔 넣는다. 비교로 GSS + Qwen3-ASR
+    in: {activity: heads.activity, exist: heads.exist, audio: inputs.audio, mask: inputs.mask}
+    out: {text: [B, Q, L]}
+    status: decided
+    code: trackc2/model.py::StreamASR (C4 설정 configs/trackc2/c4.json)
+
+groups:
+  position: [pos_features, pos_tower]
+  voice: [voice_feats, voice_tower]
+  asr: [asr_enc, asr_mix]
+  fuse: [energy_in, fusion]
+  speakers: [decoder, heads, aux_heads]
+  distill: [teacher_voice, student_affinity]
+  words: [transcribe]
+
+outputs:
+  activity: heads.activity
+  exist: heads.exist
+  azimuth: heads.azimuth
+  text: transcribe.text
+
+losses:
+  - name: activity
+    pred: heads.activity
+    target: 정답 활동 [B, n, T] (헝가리안으로 질의와 짝, 비용 2·BCE + 2·dice − 존재)
+    loss: 2·BCE + dice, 디코더 4층 평균
+    weight: 1.0
+    why: 과제 자체(누가 언제). dice는 짧게 말한 사람이 BCE에서 묻히지 않게 한다.
+  - name: exist
+    pred: heads.exist
+    target: 짝지어진 질의 1, 나머지 0
+    loss: BCE
+    weight: 1.0
+    why: 인원을 센다. M=1에서 인원 맞힘이 0.472로 가장 약한 곳이다.
+  - name: azimuth
+    pred: heads.azimuth
+    target: 정답 방위 (10° 부드러운 정답)
+    loss: CE, M≥2이고 짝지어진 질의만
+    weight: 0.3
+    why: 질의가 위치를 품게 해서 같은 목소리 두 사람을 가른다.
+  - name: distance
+    pred: heads.distance
+    target: 정답 거리 8칸
+    loss: CE
+    weight: 0.1
+    why: 기존 체크포인트와 맞추려고 남긴 보조 출력. 평가하지 않는다(거리는 잔향에 묻힘, 3.1절).
+  - name: token_azimuth
+    pred: aux_heads.tok_az
+    target: 한 명만 말하는 토큰의 방위
+    loss: CE, M≥2
+    weight: 0.3
+    why: 위치 탑이 방위를 실제로 담게 한다. 없으면 위치 토큰이 목소리 등 다른 것을 새게 담을 수 있다.
+  - name: contrast
+    pred: aux_heads.emb
+    target: 한 명만 말하는 토큰의 화자 번호
+    loss: CE(10 · cos(프레임, 화자 평균))
+    weight: 0.3
+    why: 디코더 이전에 같은 사람의 토큰끼리 모이게 한다.
+  - name: voice_distill
+    pred: student_affinity.affinity
+    target: teacher_voice.affinity (M=1 장면에서만, 한 명만 말하는 토큰끼리)
+    loss: BCE(학생, 교사)
+    weight: 0.5
+    why: M=1에서 위치를 배운 모델이 목소리 전용보다 낮은 것을 직접 겨냥한다. 교사가 틀리는 쌍둥이 장면은 M≥2에서만 나오므로 겹치지 않는다.
+
+training:
+  start_from: meeting_h_big best.pt (끝났으면), 아니면 meeting_h best.pt. 절대 크기 입력의 가중치는 버리고 나머지는 그대로 (strict=False)
+  steps: 20,000, lr 1.5e-4, warmup 500, 배치 12, A100
+  mics: m_weights 2:2:1:1 (M = 1:2:3:4)
+  scenes:
+    - twin 0.25 (M≥2만) · 같은 성별 0.25 · 겹침 장면 0.3 · 이동 0.3 · 잡음 0.8 (meeting_h와 같음)
+    - 새로: same_place 0.15 — 두 번째 화자를 첫 화자 자리에 둔다(목소리는 다름). M과 상관없이. twin과 동시에는 뽑지 않음
+    - 데이터: train-clean-100 + 360 + other-500, 방 800 + 2,400개, 점 소음 (meeting_h_big과 같음)
+  masking: 목소리 가리기 30% 구간 + 15% 전체 (M≥2) · 위상 0.3 · 크기 차 0.5 · 가리지 않는 장면 0.5
+  select: 검증 M≤2 선택 점수 (meeting_b와 같은 기준) + together 검증을 새로 보고
+
+decisions:
+  - chose: same_place 장면을 학습에 넣는다
+    over: 검증에서만 보고 둔다 (지금)
+    why: 학습 코드(meeting/scenes.py)가 same_place를 한 번도 뽑지 않는다. 그래서 같은 자리 두 사람을 본 적이 없고, 위치를 많이 줄수록(M=4) together에서 오히려 낮다.
+  - chose: 마이크 수 2:2:1:1
+    over: b12처럼 1·2개만 (1:1:0:0), 또는 지금처럼 1:1:1:1
+    why: b12는 M1·M2에서 나았지만 M3·4를 안 봐서 그쪽이 떨어졌다(similar-noisy M4 0.935 대 0.986). 둘의 중간.
+  - chose: 한 가중치에 증류로 목소리 판단을 넣는다
+    over: M=1이면 meeting_voice로 바꿔 쓰는 라우터
+    why: 과제의 목표가 마이크 1~4개를 한 가중치로 다루는 것이다. 라우터는 표에서는 이기지만 그 질문에 답하지 않는다.
+  - chose: meeting_h(_big)에서 이어 학습 20,000걸음
+    over: 처음부터 60,000걸음
+    why: 12/10 동결 전에 A100 하루 안에 끝내려고. 구조가 거의 같아 이어 학습이 가능하다.
+  - chose: 거리 머리를 남긴다
+    over: 지운다
+    why: 지우면 이어 학습할 때 체크포인트와 어긋난다. 손실 가중치 0.1이고 평가하지 않는다.
+
+open:
+  - 바꾼 것(장면·마이크 비중·증류·데이터)을 한 번에 넣으므로 무엇이 효과를 냈는지는 나눠 말할 수 없다. 시간이 남으면 증류만 끈 실행을 대조군으로.
+  - 증류의 교사(meeting_voice)는 20,200걸음에서 멈춘 뒤 이어 학습 중이었다. 끝난 best.pt가 있는지 확인할 것.
+  - 시드 하나. eval-hard에서 2~3%p는 시드 차이 안이다.

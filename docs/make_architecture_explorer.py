@@ -1120,7 +1120,7 @@ H_INTRO = ("<h2>모델 H (meeting_h)</h2><p>meeting_b에 왼쪽 탑 하나를 �
            "위치 s · 목소리 v · 음량 e와 같은 자리에서 더한다. 나머지 네 탑은 meeting_b(Fig. 1)와 같아서 'Fig. 1과 같음' 표시를 붙였다.</p>"
            f"<p>asr_in이 0에서 시작하므로 첫 걸음의 모델은 meeting_b와 같다. 새로 배우는 것은 {ASR_EXTRA:,}개다.</p>")
 H_DATA = {"layout": H_FIG.layout, "items": ITEMS_HX, "total": TOTAL + ASR_EXTRA, "intro": H_INTRO,
-          "snips": {k: SNIPS[k] for k in {c["key"] for it in ITEMS_HX.values() for c in it.get("codes", [])}}}
+          "snips": {k: SNIPS[k] for k in sorted({c["key"] for it in ITEMS_HX.values() for c in it.get("codes", [])})}}
 H_EMBED = embed("arch-xh", "axh", H_FIG.svg(), H_DATA, r"[[/^h\.(ref|mel|stem|enc|taps)$/,9]]", [9], "arch-fig-8",
                 "아래에서 위로 흐른다. 왼쪽의 ASR 탑만 새것이고, 나머지 탑은 meeting_b와 같다. 큰 상자를 누르면 펼쳐지고, 상자에 마우스를 올리면 오른쪽에 설명과 실제 코드가 나온다.",
                 after=art_js("fh") + ART_ASR_JS)
@@ -1253,7 +1253,7 @@ function frame(t){const p=(t%L)/L,x=44+p*264;
 def towers(root: str, at: str, g, items: dict, det: list, figs: list[int], intro: str, hint: str) -> str:  # noqa: ANN001
     used = set(re.findall(r'data-id="([^"]+)"', g.svg()))
     assert used <= set(items), sorted(used - set(items))
-    snips = {k: SNIPS[k] for k in {c["key"] for it in items.values() for c in it.get("codes", [])}}
+    snips = {k: SNIPS[k] for k in sorted({c["key"] for it in items.values() for c in it.get("codes", [])})}  # sorted: the page must not change with the hash seed
     data = {"at": at, "intro": intro, "items": items, "snips": snips, "layout": g.layout, "det": det, "figs": figs}
     return (f'<div class="arch-x arch-tw" id="{root}" hidden><div class="explorer"><div class="left">'
             '<div class="bar"><div class="seg fold-all" role="group" aria-label="모두 펼치기 또는 접기"><button type="button" data-all="open">모두 펼치기</button><button type="button" data-all="close">모두 접기</button></div>'

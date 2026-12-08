@@ -27,6 +27,10 @@ from transcripts import SegmentCache, segment_key
 QWEN_MODEL: str = "Qwen/Qwen3-ASR-1.7B"
 QWEN_REVISION: str = "7278e1e70fe206f11671096ffdd38061171dd6e5"
 QWEN_BACKEND: str = f"{QWEN_MODEL}@{QWEN_REVISION}-en-t512-v1"
+QWEN_SIZES: dict[str, tuple[str, str]] = {
+    "1.7B": (QWEN_MODEL, QWEN_REVISION),
+    "0.6B": ("Qwen/Qwen3-ASR-0.6B", "5eb144179a02acc5e5ba31e748d22b0cf3e303b0"),  # the phone model, meeting_m
+}
 VIBE_TOKENIZER_REVISION: str = "d149729398750b98c0af14eb82c78cfe92750796"
 MODEL_SPECS: dict[str, tuple[str, str]] = {
     "nemotron": ("nvidia/Nemotron-3-Diarization", "f667ed73aee57d40cc39428eb768b4fd87a0a29e"),
@@ -183,14 +187,14 @@ def ensure_runtime(path: Path, contract: dict[str, Any]) -> None:
 
 
 class QwenASR:
-    """Frozen Qwen3-ASR-1.7B, fixed English decoding, shared by all rungs."""
+    """Frozen Qwen3-ASR (1.7B unless asked), fixed English decoding, shared by all rungs."""
 
-    def __init__(self, device: str = "cuda") -> None:
+    def __init__(self, device: str = "cuda", size: str = "1.7B") -> None:
         """Load the pinned model in its dedicated qwen-asr environment."""
         from qwen_asr import Qwen3ASRModel
 
         self.model: Any = Qwen3ASRModel.from_pretrained(
-            model_snapshot(QWEN_MODEL, QWEN_REVISION), dtype=qwen_dtype(device),
+            model_snapshot(*QWEN_SIZES[size]), dtype=qwen_dtype(device),
             device_map=device, max_inference_batch_size=1, max_new_tokens=512,
             attn_implementation="sdpa",
         )

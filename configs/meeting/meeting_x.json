@@ -1,0 +1,23 @@
+{
+ "name": "meeting_x",
+ "twin_prob": 0.25,
+ "similar_prob": 0.25,
+ "same_place_prob": 0.15,
+ "voice_span_mask": 0.3,
+ "voice_full_mask_prob": 0.15,
+ "use_level": false,
+ "m_weights": [2, 2, 1, 1],
+ "asr": "qwen",
+ "train_roots": [
+  "LibriSpeech/train-clean-100",
+  "LibriSpeech/train-clean-360",
+  "LibriSpeech/train-other-500"
+ ],
+ "n_rooms_extra": 2400,
+ "noise_root": "RIRS_NOISES/pointsource_noises",
+ "distill": "affinity",
+ "distill_weight": 0.5,
+ "lr": 0.00015,
+ "warmup_steps": 500,
+ "max_steps": 20000
+}

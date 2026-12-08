@@ -613,6 +613,181 @@ for i,l in enumerate(('choose_reference: 켜진 마이크마다 0.125초 dB의 8
     g.txt(20,640+i*26,l,13)
 c4figs.append(('C4의 부품','서명을 푸는 법, 새 층의 크기, 기준 마이크 고르기. 새 층은 처음에는 아무것도 바꾸지 않는다.',g))
 
+# ---------- next designs (page only, not index.html): design/meeting_x.graph.yaml, design/mc_sa.graph.yaml
+nextfigs=[]
+def hl(g,cx,y,w,h):  # orange outline: changed from meeting_h
+    g.raw(f'<rect x="{cx-w/2-4}" y="{y-4}" width="{w+8}" height="{h+8}" rx="8" style="fill:none;stroke:#d35400;stroke-width:2.5"/>')
+def tag(g,x,y,t):  # small orange label at a box's top-right corner (x = right edge)
+    w=13*len(t)+16; g.raw(f'<rect x="{x-w}" y="{y-11}" width="{w}" height="22" rx="11" style="fill:#fff;stroke:#d35400;stroke-width:1.4"/>'); g.txt(x-w/2,y+4,t,11.5,'middle','b')
+def stack(g,cx,y,w,h,n=3,d=7):  # copies behind a box: the same weights run once per microphone
+    for k in range(n,0,-1): g.raw(f'<rect x="{cx-w/2+k*d}" y="{y-k*d}" width="{w}" height="{h}" rx="6" class="frz" style="opacity:.55"/>')
+
+# meeting_x
+g=G(1560,1250,'meeting_x'); G.n-=1; g.key='ahx1'  # own marker id: the figures counted after this one keep theirs
+g.txt(20,28,'meeting_x: 이제까지 효과가 확인된 것을 한 모델에 모은다 (구현됨, 학습 전)',14.5,c='b')
+for i,l in enumerate(('구조 = meeting_h에서 절대 크기 입력만 뺀 것. 대부분의 변화는 학습 장면·마이크 비중·손실에 있다 (주황 = meeting_h에서 바뀐 것, 점선 = 학습 때만 쓰는 교사)',
+                      '① 같은 자리 두 사람 장면 0.15 새로 (학습 코드가 지금은 한 번도 뽑지 않는다) → eval-hard together: M4 0.910 < M2 0.930',
+                      '② 마이크 수 비중 1:1:1:1 → 2:2:1:1 (b12는 M1 +3%p, 대신 M3·4 하락) → M1 0.829 < 목소리 전용 0.883',
+                      '③ 증류: M=1 장면에서 meeting_voice의 "두 토큰이 같은 사람인가" 행렬을 따라가게 → 같은 약점',
+                      '④ 데이터는 meeting_h_big과 같게 (train-other-500, 방 +2,400, 점 소음) · meeting_h(_big) best.pt에서 이어 20,000걸음 (A100 약 4~5시간, 추정)',
+                      '⑤ 전사: 활동을 얼린 C4에 넣어 화자마다 글자 (비교: GSS + Qwen3-ASR, 기준 마이크 자르기)')):
+    g.txt(20,62+i*26,l,13)
+g.box(780,1190,1480,40,['마이크 1~4개 (켜진 것만) · audio [B, 4, S] · mask [B, 4] · 좌표 [B, 4, 2]   —   학습 때 M = 1:2:3:4 를 2:2:1:1로 뽑음'],'fix',13); hl(g,780,1190,1480,40)
+# ASR
+A=190
+g.line((A,1190),(A,1156)); g.box(A,1110,250,46,['log-mel 128 (기준 마이크)','[B, 128, F]'],'fix',12.5)
+g.line((A,1110),(A,1082)); g.box(A,1002,250,80,['Qwen3-ASR 인코더 24층 ❄','2·4·8·12·18·24층 은닉','[B, 6, T, 1024]'],'frz',12.5)
+g.line((A,1002),(A,972)); g.box(A,922,250,50,['층 가중합 softmax(w)','w 6개 (meeting_h에서 12층 최대)'],'dec',12.5)
+g.line((A,922),(A,894)); g.box(A,848,250,46,['asr_in  LN → 1024→256','ASR 토큰 a'],'dec',12.5)
+# position
+P=520
+g.line((P,1190),(P,1158)); g.box(P,1100,290,58,['쌍 특징 (학습 없음)','PHAT 57 + 좌표차 2 · 위상 80 · 차 40','+ SRP 36방위'],'fix',12); hl(g,P,1100,290,58); tag(g,P+150,1100,'절대 크기 뺌')
+g.line((P,1100),(P,1068)); g.box(P,1022,290,46,['pair_in · raw_in MLP','+ CLS → [B·T, 13, 128]'],'pos',12.5)
+g.line((P,1022),(P,996)); g.box(P,950,290,46,['2× Pair Block','쌍 어텐션 13×13 + FFN'],'att',12.5)
+g.line((P,950),(P,926)); g.box(P,886,290,40,['CLS → 256  + srp_in(36→256)'],'pos',12.5)
+g.line((P,886),(P,866)); g.box(P,816,290,50,['3× Space Block (RoPE) → LN','M = 1이면 학습 벡터 하나'],'att',12.5)
+g.box(P-100,750,150,40,['보조: 토큰 방위 0.3'],'loss',12); g.line((P-100,816),(P-100,790))
+# voice
+V=850
+g.line((V,1190),(V,1158)); g.box(V,1100,270,58,['ECAPA ❄ 192 · log-mel 40×8','기준 마이크 1개','[B, T, 192] · [B, T, 320]'],'frz',12)
+g.line((V,1100),(V,1068)); g.box(V,1022,270,46,['ecapa_in + mel_in → voice_in','[B, T, 256]'],'voi',12.5)
+g.line((V,1022),(V,996)); g.box(V,950,270,46,['가린 토큰 → 학습 벡터','M≥2 학습 때만: 30% 구간 · 15% 전체'],'msk',12)
+g.line((V,950),(V,926)); g.box(V,880,270,46,['1× Voice Block (RoPE) → LN','목소리 토큰 v'],'att',12.5)
+# sum and fusion
+F=1130
+g.line((F,1190),(F,1156)); g.box(F,1112,160,44,['토큰 음량','energy_in 1→256'],'fus',12.5)
+g.line((A,848),(A,760),(1090,760),arrow=False); g.txt(A+10,754,'a [B, T, 256]',12,c='mono')
+g.line((P,816),(P,775),(1090,775),arrow=False); g.txt(P+10,770,'s',12,c='mono')
+g.line((V,880),(V,790),(1090,790),arrow=False); g.txt(V+10,785,'v',12,c='mono')
+g.line((1090,760),(1090,790),arrow=False); g.line((1090,775),(F-13,775)); g.plus(F,775); g.line((F,1112),(F,788)); g.txt(F+16,800,'e',12,c='mono')
+g.txt(F+16,765,'s + v + e + a',12.5,c='mono')
+g.line((F,764),(F,742)); g.box(F,682,300,60,['3× Fusion Block (RoPE) → LN','H [B, T, 256]'],'att',12.5)
+g.box(F-205,628,130,40,['보조: 대조 0.3'],'loss',12); g.line((F-150,682),(F-150,668))
+g.line((F,682),(F,652)); g.box(F,592,300,60,['4× Decoder Block','질의 8개: 교차(H) · 자기 · FFN'],'att2',12.5)
+g.line((F,592),(F,552)); g.box(F,500,420,52,['활동 [8, T] · 존재 [8] · 방위 [8, 36] · 거리 [8, 8]','활동 = query_out(q) · frame_out(H)ᵀ'],'dec',12.5)
+g.line((1060,500),(1060,456)); g.box(1060,420,330,36,['헝가리안 짝 → 2·BCE+dice · BCE · 0.3 CE · 0.1 CE'],'loss',12)
+# distillation (option)
+X=1395
+g.line((X,1190),(X,1118)); g.box(X,1062,190,56,['meeting_voice ❄','교사 · M=1 장면만'],'msk',12.5); hl(g,X,1062,190,56); tag(g,X+97,1062,'증류')
+g.line((X,1062),(X,1022)); g.box(X,972,190,50,['교사 π·πᵀ','[B, T, T] 같은 사람일 확률'],'msk',12)
+g.line((X,972),(X,936)); g.box(X,890,190,46,['증류 BCE 0.5','학생 π·πᵀ와 비교'],'loss',12); hl(g,X,890,190,46)
+g.line((1340,526),(X,526),(X,888)); g.txt(X+8,700,'학생 활동',12,c='mono'); g.txt(X+8,718,'→ π·πᵀ',12,c='mono')
+# transcription
+T_=1450
+g.line((1300,500),(1300,404),(T_-100,404)); g.txt(1306,470,'활동 > 0.5',12,c='mono')
+g.line((1520,1190),(1520,1140),arrow=False); g.line((1520,1140),(1540,1140),(1540,432),(1530,432),arrow=False)
+g.box(T_,376,200,56,['C4 ❄','C2 + 마이크 쌍(SpaceMix)'],'frz',12.5)
+g.line((T_,376),(T_,346)); g.box(T_,300,200,46,['화자마다 글자','→ cpWER'],'fix',12.5)
+g.txt(1532,800,'오디오',12,'end','mono')
+nextfigs.append(('meeting_x: 이제까지 한 것을 모은 회의 모델 (설계)','meeting_h를 바탕으로 eval-hard의 세 약점을 하나씩 겨냥한다. 탑 안쪽은 Fig. 1~6과 같다. 바뀐 것은 주황, 학습 때만 쓰는 교사(증류)는 점선이다. 그래프 파일 design/meeting_x.graph.yaml.',g))
+
+# MC-SA
+g=G(1560,1250,'MC-SA'); G.n-=1; g.key='ahx2'  # own marker id: the figures counted after this one keep theirs
+g.txt(20,28,'MC-SA: 다채널 통합 화자·전사 모델 (설계만, 이번 일정에서는 학습하지 않음)',14.5,c='b')
+for i,l in enumerate(('지금: 화자 구분(meeting)과 전사(C2·C4)를 따로 학습하고 Qwen 인코더는 얼림 · 마이크는 C4의 마지막 두 층 앞에서만 섞음',
+                      '여기: ① 인코더를 마이크마다 공유 가중치로 돌리며 4·8·12·16·20층 뒤에서 마이크끼리 섞는다 (ChannelMix, 0에서 시작, M=1이면 0)',
+                      '      ② 화자 질의 하나가 활동과 그 사람의 글자를 함께 낸다 · ③ 화자 구분 손실과 글자 손실을 같이 학습 (짝짓기 하나를 둘이 공유)',
+                      '학습: 인코더 LoRA r=32 + ChannelMix + 줄 만들기 + 디코더 LoRA r=16 · 1단계 정답 활동으로 글자만 6,000걸음 → 2단계 전체 20,000걸음',
+                      '비용(추정): 걸음당 약 15초(C2의 2.3초 × 마이크 수 × 인코더 역전파) × 26,000걸음 ≈ A100 4.5일 → 12/10 동결 전에 못 끝남')):
+    g.txt(20,62+i*26,l,13,c='')
+g.box(780,1190,1480,40,['마이크 1~4개 (켜진 것만) · audio [B, 4, S] · mask [B, 4] · 좌표 [B, 4, 2]'],'fix',13)
+M_=330
+g.line((M_,1190),(M_,1152)); stack(g,M_,1104,280,48); g.box(M_,1104,280,48,['log-mel 128','켜진 마이크마다 · [B, M, 128, F]'],'fix',12.5)
+g.line((M_,1104),(M_,1074)); stack(g,M_,1028,280,46); g.box(M_,1028,280,46,['conv ×3 → Linear ❄','[B, M, N, 1024] (초당 약 13)'],'frz',12.5)
+g.frame(M_-185,662,370,348); g.txt(M_,1000,'Qwen3-ASR 인코더 24층 · 마이크마다 공유 가중치',12.5,'middle','b')
+g.line((M_,1028),(M_,978))
+ys=[(938,'enc','층 1~4  (LoRA r=32)'),(884,'mix','ChannelMix'),(834,'enc','층 5~8'),(780,'mix','ChannelMix')]
+for y,k,t in ys:
+    if k=='enc': stack(g,M_,y,250,40,2,5); g.box(M_,y,250,40,[t],'frz',12.5)
+    else: g.box(M_,y,250,36,[t,'같은 시각의 마이크끼리 + 쌍 토큰'],'att2',11.5); hl(g,M_,y,250,36)
+for a_,b_ in ((938,920),(884,874),(834,816)): g.line((M_,a_),(M_,b_))
+g.line((M_,780),(M_,760),arrow=False); g.txt(M_,750,'⋮  층 9~20, 12·16·20층 뒤에도 ChannelMix',12,'middle')
+g.line((M_,736),(M_,716)); stack(g,M_,676,250,40,2,5); g.box(M_,676,250,40,['층 21~24'],'frz',12.5)
+# pair tokens
+Pp=760
+g.line((Pp,1190),(Pp,1154)); g.box(Pp,1104,270,50,['쌍 특징 (meeting과 같은 계산)','PHAT · 위상 · 크기 차 · 좌표'],'fix',12.5)
+g.line((Pp,1104),(Pp,1076)); g.box(Pp,1028,270,48,['쌍 인코더 (meeting_x에서)','함께 학습 · [B, 12, N, 128]'],'pos',12.5)
+g.line((Pp,1028),(Pp,902),(457,902)); g.line((Pp,902),(Pp,798),(457,798)); g.txt(Pp+8,960,'쌍 토큰 p (K·V)',12,c='mono')
+# pool, speakers
+g.line((M_,676),(M_,648)); g.box(M_,592,280,54,['마이크 축 어텐션 풀링','[B, N, 1024] · 마이크 수와 무관'],'dec',12.5)
+g.line((M_+140,619),(Pp-152,619)); g.box(Pp,590,300,58,['화자 질의 8개 → 4× 디코더 블록','교차(z) · 자기 · FFN → q [B, 8, 1024]'],'att2',12.5)
+g.line((Pp,590),(Pp,546)); g.box(Pp,496,300,50,['활동 [8, N] = q·zᵀ','존재 [8] · 방위 [8, 36]'],'dec',12.5)
+g.line((Pp,496),(Pp,456)); g.box(Pp,420,330,36,['헝가리안 짝 → 2·BCE+dice · BCE · 0.3 CE'],'loss',12)
+# rows
+R_=1220
+g.line((M_+150,700),(R_,700),(R_,642)); g.txt(R_-10,692,'마이크별 h',12,'end','mono')
+g.line((Pp+150,604),(R_-182,604)); g.txt(Pp+160,596,'q',12,c='mono')
+g.line((Pp+150,521),(1080,521),(1080,568)); g.txt(1088,540,'활동 → 상태',12,c='mono')
+g.box(R_,570,360,72,['줄 만들기 (질의마다)','마이크 토큰을 질의의 방향 가중치로 섞기','상태 StateTransform · 질의 FiLM → 2048'],'dec',12); hl(g,R_,570,360,72)
+g.line((R_,570),(R_,522)); g.box(R_,462,360,60,['Qwen3 디코더 28층 ❄ + LoRA r=16','화자 줄마다 따로 · [B, 8, L, 151,936]'],'frz',12.5)
+g.line((R_,462),(R_,442),arrow=False); g.line((R_,442),(R_-90,442),(R_-90,424)); g.line((R_,442),(R_+100,442),(R_+100,424))
+g.box(R_-90,378,170,46,['lm_head ❄','짝 화자의 글자 CE 1.0'],'frz',12); g.box(R_+100,378,170,46,['state_head','상태 CE 0.2'],'loss',12)
+for i,l in enumerate(('· 짝짓기 하나: 질의 k의 글자 정답 = 활동 손실에서 짝지어진 화자의 말',
+                      '· 글자 손실의 기울기가 ChannelMix까지 흘러, 겹친 말을',
+                      '  가르는 섞기를 글자로 직접 배운다',
+                      '· 확인 못 한 것: M=1에서 C2와 같은 결과를 내는지,',
+                      '  4마이크 × 60초 활성값이 메모리에 드는지')):
+    g.txt(1010,1000+i*24,l,12.5)
+MCSA=g
+
+# meeting_m (phone)
+g=G(1560,1250,'meeting_m'); G.n-=1; g.key='ahx3'  # own marker id: the figures counted after this one keep theirs
+g.txt(20,28,'meeting_m: 스마트폰 한 대 안에서 도는 판 (구현됨, 학습 전)',14.5,c='b')
+for i,l in enumerate(('무거운 곳은 화자 구분 모델(학습 가능 11M)이 아니라 얼린 Qwen3-ASR-1.7B다 → Qwen3-ASR-0.6B 하나로 바꾼다 (주황 = meeting_x에서 바뀐 것)',
+                      '① 0.6B 인코더(1.86억, 폭 896, 18층 — 가중치 이름·모양 확인)를 화자 구분의 말소리 단서와 전사에 함께 쓴다',
+                      '② 위치·목소리·융합·디코더는 meeting_x와 같은 구조·폭 → meeting_x best.pt에서 이어 받고 asr_in(896→256)만 새로 배운다',
+                      '③ meeting_x를 교사로 활동·존재를 증류 (질의끼리 헝가리안으로 짝) · 10,000걸음, A100 약 1.5시간 (추정)',
+                      '④ 전사는 학습 없이: 화자 구간을 잘라 0.6B로 전사 (서버판 cut과 같은 조각) · 인코더 토큰 재사용은 다음 단계')):
+    g.txt(20,62+i*26,l,13)
+g.box(780,1190,1480,40,['폰 마이크 1~4개 (보통 2~3개, 간격 약 0.1~0.15 m) · audio [1, 4, S] · mask · 기종별 좌표'],'fix',13)
+A=190
+g.line((A,1190),(A,1156)); g.box(A,1110,250,46,['log-mel 128 (기준 마이크)','[B, 128, F]'],'fix',12.5)
+g.line((A,1110),(A,1082)); g.box(A,1002,250,80,['Qwen3-ASR-0.6B 인코더 18층 ❄','2·3·6·9·14·18층 은닉','[B, 6, T, 896]'],'frz',12.5); hl(g,A,1002,250,80); tag(g,A+129,1002,'1.7B → 0.6B')
+g.line((A,1002),(A,972)); g.box(A,922,250,50,['층 가중합 softmax(w)','같은 순번 자리로 이어 받음'],'dec',12.5)
+g.line((A,922),(A,894)); g.box(A,848,250,46,['asr_in  LN → 896→256','0에서 시작'],'dec',12.5); hl(g,A,848,250,46)
+P=520
+g.line((P,1190),(P,1158)); g.box(P,1100,290,58,['쌍 특징 (학습 없음)','PHAT · 위상 · 크기 차','+ SRP 36방위'],'fix',12)
+g.line((P,1100),(P,1068)); g.box(P,1022,290,46,['pair_in · raw_in MLP','+ CLS'],'pos',12.5)
+g.line((P,1022),(P,996)); g.box(P,950,290,46,['2× Pair Block','쌍 어텐션'],'att',12.5)
+g.line((P,950),(P,926)); g.box(P,886,290,40,['CLS → 256  + srp_in'],'pos',12.5)
+g.line((P,886),(P,866)); g.box(P,816,290,50,['3× Space Block (RoPE) → LN','M = 1이면 학습 벡터 하나'],'att',12.5)
+V=850
+g.line((V,1190),(V,1158)); g.box(V,1100,270,58,['ECAPA ❄ 192 (21M) · log-mel','기준 마이크 1개','60초에 3초 창 120개'],'frz',12)
+g.line((V,1100),(V,1068)); g.box(V,1022,270,46,['ecapa_in + mel_in → voice_in','[B, T, 256]'],'voi',12.5)
+g.line((V,1022),(V,926)); g.box(V,880,270,46,['1× Voice Block (RoPE) → LN','목소리 토큰 v'],'att',12.5)
+F=1130
+g.line((F,1190),(F,1156)); g.box(F,1112,160,44,['토큰 음량','energy_in 1→256'],'fus',12.5)
+g.line((A,848),(A,760),(1090,760),arrow=False); g.txt(A+10,754,'a [B, T, 256]',12,c='mono')
+g.line((P,816),(P,775),(1090,775),arrow=False); g.txt(P+10,770,'s',12,c='mono')
+g.line((V,880),(V,790),(1090,790),arrow=False); g.txt(V+10,785,'v',12,c='mono')
+g.line((1090,760),(1090,790),arrow=False); g.line((1090,775),(F-13,775)); g.plus(F,775); g.line((F,1112),(F,788)); g.txt(F+16,800,'e',12,c='mono')
+g.txt(F+16,765,'s + v + e + a',12.5,c='mono')
+g.line((F,764),(F,742)); g.box(F,682,300,60,['3× Fusion Block (RoPE) → LN','H [B, T, 256]'],'att',12.5)
+g.line((F,682),(F,652)); g.box(F,592,300,60,['4× Decoder Block','질의 8개'],'att2',12.5)
+g.line((F,592),(F,552)); g.box(F,500,420,52,['활동 [8, T] · 존재 [8] · 방위 [8, 36]','meeting_x와 같은 머리'],'dec',12.5)
+g.line((1060,500),(1060,456)); g.box(1060,420,330,36,['헝가리안 짝 → 2·BCE+dice · BCE · 0.3 CE'],'loss',12)
+# teacher
+X=1395
+g.line((X,1190),(X,1118)); g.box(X,1062,190,56,['meeting_x ❄','교사 (학습 때만)'],'msk',12.5); hl(g,X,1062,190,56); tag(g,X+97,1062,'증류')
+g.line((X,1062),(X,1022)); g.box(X,972,190,50,['교사 활동 · 존재','질의끼리 헝가리안 짝'],'msk',12)
+g.line((X,972),(X,936)); g.box(X,890,190,46,['증류 BCE 0.5','학생 활동·존재와 비교'],'loss',12); hl(g,X,890,190,46)
+g.line((1340,526),(X,526),(X,888)); g.txt(X+8,700,'학생 활동',12,c='mono')
+# transcription (left, reuses the encoder output)
+g.line((45,1190),(45,560),(A-120,560)); g.txt(52,700,'기준 마이크',12,c='mono'); g.txt(52,718,'오디오',12,c='mono')
+g.line((920,500),(700,500),(700,560),(A+120,560)); g.txt(710,552,'활동 > 0.5 구간',12,c='mono')
+g.box(A,540,240,56,['화자 구간 자르기 (cut)','서버판과 같은 조각'],'fix',12)
+g.line((A,540),(A,512)); g.box(A,460,240,52,['Qwen3-ASR-0.6B ❄','학습 없이 그대로'],'frz',12.5); hl(g,A,460,240,52)
+g.line((A,460),(A,428)); g.box(A,384,240,44,['화자마다 글자 → cpWER'],'fix',12)
+# what goes onto the phone
+g.box(1130,212,780,112,[],'fix',12)
+for i,l in enumerate(('폰에 올리는 것 (추정, 폰에서 재지 않음)',
+                      '· Qwen3-ASR-0.6B int8: 9.38억 × 1바이트 ≈ 0.94 GB (인코더 1.86억 + 디코더)',
+                      '· ECAPA 21M · 화자 구분 11M (ONNX int8) · 합계 약 1 GB',
+                      '· 폰에서도 맥에서도 재지 않았다 — 크기만 가중치 파일에서 셈')):
+    g.txt(752,236+i*25,l,13 if i else 13.5,c='b' if i==0 else '')
+nextfigs.append(('MC-SA: 다채널 통합 화자·전사 모델 (설계만)','인코더 안쪽에서 마이크끼리 섞고, 화자 질의 하나가 언제·어디서·무엇을 함께 낸다. 겹쳐 그린 상자는 마이크마다 같은 가중치로 도는 부분, 주황은 지금 구조에 없는 새 부품이다. 학습하지 않는다. 그래프 파일 design/mc_sa.graph.yaml.',MCSA))
+nextfigs.append(('meeting_m: 스마트폰에서 도는 판 (설계)','소개글의 "스마트폰·일상 기기"에 맞춰, 무거운 Qwen3-ASR-1.7B를 0.6B 하나로 바꾸고 그 인코더를 화자 구분과 전사가 나눠 쓴다. 화자 구분 부분은 meeting_x와 같고 meeting_x에서 증류한다. 주황은 meeting_x에서 바뀐 것이다. 그래프 파일 design/meeting_m.graph.yaml.',g))
+
 css='''body{margin:0;background:#fff;color:#1b1b1b;font-family:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;line-height:1.55}main{max-width:1560px;margin:0 auto;padding:28px 20px 60px}h1{font-size:26px;margin:0 0 6px}h2{font-size:19px;margin:40px 0 4px}p{margin:0 0 12px;max-width:95ch}.s{overflow-x:auto;border:1px solid #ccc;border-radius:8px;padding:10px}svg{display:block;width:100%;height:auto}
 svg text{white-space:pre;font-family:inherit;fill:#1b1b1b}.mono,code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}svg text.mono{font-family:ui-monospace,Menlo,monospace}svg text.b{font-weight:600}
 rect{stroke:#555;stroke-width:1.2}.op{fill:#eee}.fix{fill:#f2f2f2}.frz{fill:#dfeaf7}.pos{fill:#cfe8d5}.voi{fill:#f6d3e0}.fus{fill:#fbeccb}.dec{fill:#ded3f2}.att{fill:#ffcfa8}.att2{fill:#f9a78b}.ffn{fill:#bfe3f2}.ln0{fill:#fdf6b2}.msk{fill:#e3e0da;stroke-dasharray:4 3}.loss{fill:#fff;stroke:#c0392b}.fr{fill:none;stroke:#888;stroke-dasharray:5 4}
@@ -864,7 +1039,9 @@ def figures(items, start=1):
 def page():
     body = (figures(figs) + '<h1 style="margin-top:56px">A100에서 학습하는 모델과 전사</h1><p>H·C2·C3는 학습을 마쳤다.</p>' + figures(more, len(figs) + 1)
             + '<h1 style="margin-top:56px">C4: 마이크 여러 개를 전사에 직접 쓴다 (학습 전)</h1><p>제출 페이지(index.html)에는 아직 넣지 않았다.</p>'
-            + figures(c4figs, len(figs) + len(more) + 1))
+            + figures(c4figs, len(figs) + len(more) + 1)
+            + '<h1 style="margin-top:56px">다음 모델 설계 (학습 전)</h1><p>design/*.graph.yaml이 기준이다. meeting_x·meeting_m은 코드로 구현했고(configs/meeting), MC-SA는 설계만 있다. 제출 페이지에는 아직 넣지 않았다.</p>'
+            + figures(nextfigs, len(figs) + len(more) + len(c4figs) + 1))
     return (f'<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             f'<title>회의 모델 구조</title><style>{css}</style></head><body><main><h1>회의 모델 meeting_b의 구조</h1><p>meeting/model.py(MODEL_VERSION 2)를 '
             f'실제로 흘려 본 크기다. 그림은 한 녹음의 순전파를 따른다.</p>{body}<h2>PyTorch 코드 흐름</h2><pre>{code}</pre><h2>파라미터 (meeting_b)</h2>'

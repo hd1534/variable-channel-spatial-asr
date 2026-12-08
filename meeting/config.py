@@ -18,7 +18,7 @@ N_FFT = 512
 MAX_TALKERS = 6
 MODEL_VERSION = 2
 """Raised whenever the same settings would build another model; runs of an older one are refused."""
-NEWER_FIELDS = ("asr", "n_rooms_extra", "noise_root", "point_noise_prob", "point_noise_db")
+NEWER_FIELDS = ("asr", "n_rooms_extra", "noise_root", "point_noise_prob", "point_noise_db", "same_place_prob", "distill", "distill_weight")
 DATA_FIELDS_OUTSIDE_FINGERPRINT = ("name", "max_steps", "num_workers", "val_every", "ckpt_every", "log_every")
 
 
@@ -50,6 +50,9 @@ class MeetingConfig:
     twin_prob: float = 0.0
     similar_prob: float = 0.0
     """Share of sessions whose talkers all have the same sex (training only)."""
+    same_place_prob: float = 0.0
+    """Share of training sessions whose second talker sits on the first one's seat (another voice, one place).
+    Never drawn together with a twin, who would then be told apart by nothing."""
     m_weights: tuple[float, float, float, float] = (1.0, 1.0, 1.0, 1.0)
     n_val: int = 60
     val_seed: int = 7
@@ -90,7 +93,13 @@ class MeetingConfig:
     point_noise_db: tuple[float, float] = (-20.0, 0.0)
     """Level of those noises against the talkers' average."""
     asr: str = ""
-    """``"qwen"`` adds hidden states of the frozen Qwen3-ASR encoder to the voice (``"stub"`` for tests)."""
+    """``"qwen"`` adds hidden states of the frozen Qwen3-ASR-1.7B encoder to the voice, ``"qwen0.6"`` those of
+    Qwen3-ASR-0.6B (the phone model), ``"stub"`` a tiny random encoder for tests."""
+    distill: str = ""
+    """Training only, from a frozen teacher run given with ``--teacher``: ``"affinity"`` follows the teacher's
+    "are these two instants the same talker" on one-microphone sessions (where each instant has one talker);
+    ``"queries"`` follows the activity and existence of the teacher's queries, matched one-to-one, everywhere."""
+    distill_weight: float = 0.5
     voice: str = "ecapa"
     d_model: int = 256
     d_pair: int = 128
@@ -127,6 +136,12 @@ class MeetingConfig:
             raise ValueError("banks are joined by whole shards of 20 rooms")
         if not (self.use_space or self.use_voice):
             raise ValueError("a model needs space or voice")
+        if self.asr not in ("", "qwen", "qwen0.6", "stub"):
+            raise ValueError(f"unknown asr {self.asr!r}")
+        if self.distill not in ("", "affinity", "queries"):
+            raise ValueError(f"unknown distill {self.distill!r}")
+        if not 0.0 <= self.same_place_prob <= 1.0:
+            raise ValueError("same_place_prob is a probability")
 
     @classmethod
     def load(cls, path: str | Path, overrides: dict[str, Any] | None = None) -> "MeetingConfig":

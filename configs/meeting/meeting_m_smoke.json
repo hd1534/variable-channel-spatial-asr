@@ -1,0 +1,29 @@
+{
+ "name": "meeting_m_smoke",
+ "twin_prob": 0.25,
+ "similar_prob": 0.25,
+ "same_place_prob": 0.15,
+ "voice_span_mask": 0.3,
+ "voice_full_mask_prob": 0.15,
+ "use_level": false,
+ "m_weights": [
+  2,
+  2,
+  1,
+  1
+ ],
+ "asr": "qwen0.6",
+ "distill": "queries",
+ "distill_weight": 0.5,
+ "n_rooms_train": 40,
+ "n_rooms_val": 20,
+ "n_val": 10,
+ "max_steps": 100,
+ "warmup_steps": 50,
+ "val_every": 100,
+ "ckpt_every": 50,
+ "log_every": 10,
+ "train_roots": [
+  "LibriSpeech/train-clean-100"
+ ]
+}

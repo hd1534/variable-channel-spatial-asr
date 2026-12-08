@@ -289,9 +289,9 @@ class MeetingModel(nn.Module):
         self.voice_in = nn.Sequential(nn.GELU(), nn.Linear(d, d))
         self.voice_hidden = nn.Parameter(torch.randn(d) * 0.02)
         if cfg.asr:
-            from meeting.asr import ASR_DIM, ASR_LAYERS
+            from meeting.asr import asr_shape
 
-            width, states = (ASR_DIM, len(ASR_LAYERS)) if cfg.asr == "qwen" else (32, 3)
+            width, states = asr_shape(cfg.asr)
             self.asr_mix = nn.Parameter(torch.zeros(states))
             self.asr_in = nn.Sequential(nn.LayerNorm(width), nn.Linear(width, d))
             nn.init.zeros_(self.asr_in[1].weight)  # starts as the model without it

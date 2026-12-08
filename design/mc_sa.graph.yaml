@@ -1,0 +1,187 @@
+model: mc_sa
+goal: |
+  다채널 통합 화자·전사 모델 (학습 시간 때문에 이번 일정에서는 돌리지 않는 설계).
+  2~6명이 말하는 60초 회의를 마이크 1~4개(한 가중치)로 듣고, 한 번의 순전파로
+  화자마다 언제 말했는지 · 어느 방위인지 · 무엇을 말했는지를 함께 낸다.
+  지금은 화자 구분(meeting)과 전사(C2·C4)가 따로 학습되고 Qwen 인코더는 얼려 있다.
+  여기서는 (1) 인코더를 마이크마다 공유 가중치로 돌리며 안쪽 여러 층에서 마이크끼리 섞고,
+  (2) 화자 질의가 활동과 그 사람의 글자를 함께 내며, (3) 화자 구분 손실과 글자 손실을 같이 학습한다.
+
+dims:
+  B: batch (회의 수), 1 + 누적
+  MS: 마이크 자리 4개
+  S: 오디오 표본 수 (16 kHz)
+  P: 순서쌍 12개
+  F: log-mel 프레임 수 (100/초)
+  NM: 멜 128
+  N: 인코더 토큰 수 (약 13/초)
+  C: 인코더 폭 1024
+  Dp: 쌍 폭 128
+  Q: 화자 질의 8개
+  A: 방위 36칸
+  Dd: 디코더 폭 2048
+  L: 화자 한 줄의 글자 토큰 수
+  V: 어휘 151,936
+
+inputs:
+  audio: {shape: [B, MS, S], note: 꺼진 마이크는 0}
+  mask: {shape: [B, MS], note: 켜진 마이크. 학습 때 1~4개}
+  mic_xy: {shape: [B, MS, 2], note: 마이크 좌표}
+
+info:
+  where:
+    why: 겹친 말을 가르는 가장 강한 단서. 지금은 인코더 밖(C4의 SpaceMix, 마지막 두 층 앞)에서만 쓴다.
+    from: 마이크끼리 위상·지연 차이
+    risk: 인코더 안에서 섞으면 마이크 1개일 때와 표현이 달라져 한 가중치가 흔들릴 수 있다. 섞는 층은 0에서 시작하고 M=1이면 0을 더한다.
+    carried_by: channel_mix
+  whose_voice:
+    why: 마이크 1개에서도 사람을 가르는 단서
+    from: 인코더 은닉층 (meeting_h에서 12층이 가장 쓸모 있었다)
+    risk: 질의가 목소리만 보고 위치를 무시하는 쉬운 길
+    carried_by: speaker_decoder
+  what_is_said:
+    why: 전사 자체. 또 글자 손실이 화자 경계를 바로잡는다(말이 끝나는 곳에서 사람이 바뀐다).
+    from: 같은 인코더
+    risk: 1.7B를 얼리지 않으면 과적합과 망각. 그래서 인코더는 LoRA r=32 + 섞는 층만, 디코더는 LoRA r=16
+    carried_by: asr_decoder
+
+nodes:
+  mel:
+    intent: 켜진 마이크마다 Whisper 방식 log-mel을 만든다.
+    op: log-mel 128, 10 ms
+    in: {audio: inputs.audio, mask: inputs.mask}
+    out: {x: [B, MS, NM, F]}
+    status: idea
+  stem:
+    intent: 마이크마다 같은 인코더 입구로 토큰을 만든다 (가중치 공유).
+    op: Qwen3-ASR conv2d ×3 → Linear, ❄
+    in: {x: mel.x}
+    out: {h: [B, MS, N, C]}
+    status: idea
+  pair_tokens:
+    intent: 마이크 쌍마다 시각별 방향 단서를 인코더 토큰 격자에 맞춰 둔다.
+    op: PHAT 지연 57 + 좌표차 2 · 위상 · 크기 차 → meeting 쌍 인코더(Pair 2층) → [B, P, N, 128]. meeting_x에서 가져와 함께 학습
+    in: {audio: inputs.audio, mask: inputs.mask, xy: inputs.mic_xy}
+    out: {p: [B, P, N, Dp]}
+    status: idea
+    why: meeting 모델에서 이미 위치를 담는 것이 검증된 부품이다(빼면 쌍둥이 0.911 → 0.629).
+  encoder:
+    intent: 말소리를 읽는 Qwen 인코더를 마이크마다 돌리되, 층 사이에서 마이크끼리 정보를 나눠 각 마이크 표현이 "이 소리가 어디서 왔나"를 품게 한다.
+    op: 24층 (LoRA r=32, q k v o) · 4·8·12·16·20층 뒤에 channel_mix
+    in: {h: stem.h, mask: inputs.mask}
+    out: {h: [B, MS, N, C]}
+    status: idea
+    why: C4는 마지막 6층 앞에서만 섞는다. 앞쪽 층에서 섞어야 겹친 말이 인코더 안에서 갈린다(빔포밍이 신호 단계에서 하는 일).
+  channel_mix:
+    intent: 같은 시각의 켜진 마이크끼리 어텐션해, 쌍 단서를 키로 읽어 각 마이크 토큰을 고친다.
+    op: 토큰마다 Q = 마이크 토큰, K·V = [다른 마이크 토큰 ‖ 쌍 토큰 p] (꺼진 마이크·쌍은 가림) → up(0에서 시작). M=1이면 0
+    in: {h: encoder.h, p: pair_tokens.p, mask: inputs.mask}
+    out: {h: [B, MS, N, C]}
+    status: idea
+    why: TAC처럼 마이크 수와 순서에 무관하다. 0에서 시작하므로 첫 걸음은 얼린 Qwen과 같다.
+  pool:
+    intent: 마이크 수와 상관없이 한 줄의 토큰으로 모은다.
+    op: 마이크 축 어텐션 풀링 (학습 질의 1개, 꺼진 마이크 가림)
+    in: {h: channel_mix.h, mask: inputs.mask}
+    out: {z: [B, N, C]}
+    status: idea
+  speaker_decoder:
+    intent: 화자 한 명에 질의 하나가 붙어, 녹음 전체에서 그 사람을 찾는다 (meeting 디코더와 같은 일).
+    op: 질의 8개 (폭 1024) → 4× (교차 어텐션 z → 질의 자기 어텐션 → FFN)
+    in: {z: pool.z}
+    out: {q: [B, Q, C]}
+    status: idea
+  diar_heads:
+    intent: 질의마다 언제 말했는지, 실제 사람인지, 어느 방위인지 답한다.
+    op: 활동 = q·zᵀ [Q, N] · 존재 C→1 · 방위 C→36 (마이크 2개 이상만 학습)
+    in: {q: speaker_decoder.q, z: pool.z}
+    out: {activity: [B, Q, N], exist: [B, Q], azimuth: [B, Q, A]}
+    status: idea
+  target_stream:
+    intent: 질의마다 그 사람에 맞춘 인코더 토큰 한 줄을 만든다.
+    op: 마이크별 토큰을 그 질의의 방향 가중치(질의→마이크 어텐션)로 섞고, 활동에서 상태(무음/나만/남만/겹침)를 만들어 StateTransform, 질의 벡터로 FiLM → 투영 1024→2048
+    in: {h: channel_mix.h, q: speaker_decoder.q, activity: diar_heads.activity, mask: inputs.mask}
+    out: {t: [B, Q, N, Dd]}
+    status: idea
+    why: C2의 상태 조건(StateTransform)과 C4의 공간 섞기를 질의 하나로 묶는다. 질의가 위치와 목소리를 다 알고 있으므로 같은 상태의 두 줄도 다르게 만든다.
+  asr_decoder:
+    intent: 화자 줄마다 그 사람의 말만 적는다.
+    op: Qwen3 디코더 28층 (LoRA r=16), 오디오 자리에 t, 존재 확률 낮은 질의는 건너뜀
+    in: {t: target_stream.t}
+    out: {logits: [B, Q, L, V]}
+    status: idea
+  state_head:
+    intent: 줄 표현이 자기 상태를 담는지 확인하는 보조 출력.
+    op: Linear 2048→4
+    in: {t: target_stream.t}
+    out: {state: [B, Q, N, 4]}
+    status: idea
+
+groups:
+  per_mic: [mel, stem, encoder, channel_mix]
+  space: [pair_tokens]
+  who: [pool, speaker_decoder, diar_heads]
+  words: [target_stream, asr_decoder, state_head]
+
+outputs:
+  activity: diar_heads.activity
+  azimuth: diar_heads.azimuth
+  text: asr_decoder.logits
+
+losses:
+  - name: activity
+    pred: diar_heads.activity
+    target: 정답 활동 (헝가리안으로 질의와 짝, meeting과 같은 비용)
+    loss: 2·BCE + dice
+    weight: 1.0
+    why: 누가 언제. 이 짝짓기가 글자 손실의 짝도 정한다(질의 k의 글자 = 짝지어진 화자의 글자).
+  - name: exist
+    pred: diar_heads.exist
+    target: 짝지어진 질의 1
+    loss: BCE
+    weight: 1.0
+    why: 인원
+  - name: azimuth
+    pred: diar_heads.azimuth
+    target: 정답 방위 (M≥2)
+    loss: CE
+    weight: 0.3
+    why: 질의가 위치를 품게 한다
+  - name: words
+    pred: asr_decoder.logits
+    target: 짝지어진 화자의 단어 (Qwen3-ForcedAligner 시각으로 자름)
+    loss: CE
+    weight: 1.0
+    why: 무엇을. 기울기가 인코더 LoRA와 channel_mix까지 흘러, 겹친 말을 가르는 섞기를 글자로 직접 배운다.
+  - name: state
+    pred: state_head.state
+    target: 정답 상태
+    loss: CE
+    weight: 0.2
+    why: C2와 같은 보조. 줄이 자기 상태를 잊지 않게.
+
+training:
+  start_from: Qwen3-ASR-1.7B, meeting_x의 쌍 인코더, C2의 StateTransform·디코더 LoRA
+  stages:
+    - 1단계 정답 활동으로 words만 (teacher forcing, 6,000걸음) — target_stream과 channel_mix를 먼저 세운다
+    - 2단계 전체 손실, 예측 활동으로 상태를 만든다 (20,000걸음 이상)
+  cost: |
+    추정(측정 아님). C2는 인코더를 얼리고 한 번만 돌려 A100에서 걸음당 2.3초였다.
+    여기서는 인코더를 마이크 수만큼(평균 2.5배) 돌리고 기울기까지 흘려(약 3배) 줄 수(최대 6)만큼 디코더를 돈다.
+    걸음당 약 15초 × 26,000걸음 ≈ 4.5일 (A100 하나). 12/10 동결 전에 끝나지 않는다.
+
+decisions:
+  - chose: 인코더 안쪽 여러 층에서 마이크끼리 섞는다
+    over: C4처럼 마지막 두 층 앞에서만
+    why: 겹친 말은 앞쪽 층에서 이미 섞여 버린다. 위치로 가르려면 섞기 전에 넣어야 한다.
+  - chose: 화자 질의 하나가 활동과 글자를 함께 낸다
+    over: meeting 활동 → C2·C4 (따로 학습, 지금)
+    why: 따로 학습하면 화자 구분의 실수가 그대로 전사로 간다. 함께 학습하면 글자 손실이 경계를 고친다.
+  - chose: 인코더 LoRA r=32
+    over: 전체 미세조정
+    why: 메모리와 망각. 전체를 풀면 A100 40GB에 회의 하나도 안 들어간다(추정).
+
+open:
+  - 마이크 1개에서 C2와 같은 결과를 보장하는가 (섞는 층이 0을 더해도 LoRA가 바뀐다).
+  - 시뮬레이션 데이터만으로 인코더 LoRA를 학습하면 실제 녹음에서 나빠질 수 있다.
+  - 메모리: 4마이크 × 60초 × 24층 활성값. 경사 체크포인팅 필요(추정).
