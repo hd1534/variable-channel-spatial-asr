@@ -107,6 +107,19 @@ class TestTeachers(unittest.TestCase):
         same, wrong = affinity_loss(b, a, self.batch), affinity_loss(answer([0, 0]), a, self.batch)
         self.assertLess(float(same), float(wrong))
 
+    def test_the_affinity_runs_under_mixed_precision(self) -> None:
+        # CUDA autocast refuses F.binary_cross_entropy; CPU autocast does not, so make it refuse here too.
+        from unittest import mock
+
+        a, b = answer([0, 1]), answer([4, 2])
+        plain = affinity_loss(b, a, self.batch)
+        half = {k: v.bfloat16() for k, v in b.items()}
+        with mock.patch("torch.nn.functional.binary_cross_entropy", side_effect=RuntimeError("unsafe to autocast")), \
+             torch.autocast("cpu", dtype=torch.bfloat16):
+            mixed = affinity_loss(half, a, self.batch)
+        self.assertEqual(mixed.dtype, torch.float32)
+        torch.testing.assert_close(mixed, plain, atol=0.05, rtol=0.05)
+
     def test_the_affinity_is_asked_only_of_one_microphone(self) -> None:
         many = {**self.batch, "mask": torch.ones(1, 4, dtype=torch.bool)}
         self.assertEqual(float(affinity_loss(answer([0, 0]), answer([0, 1]), many)), 0.0)

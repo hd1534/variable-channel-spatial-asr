@@ -65,15 +65,18 @@ def affinity_loss(student: dict[str, torch.Tensor], teacher: dict[str, torch.Ten
     keep = (batch["mask"].sum(1) == 1)[:, None] & (batch["activity"].sum(1) == 1)  # [B, T]
     if not bool(keep.any()):
         return student["activity"].sum() * 0.0
+    # π·πᵀ is a probability, not a logit, so the BCE is written out by hand in float32 with autocast off:
+    # F.binary_cross_entropy refuses to run under CUDA autocast (CPU autocast lets it through, so CPU tests miss it).
     losses = []
-    for b in keep.any(1).nonzero().flatten().tolist():
-        t = keep[b].nonzero().flatten()
-        s = talker_share(student["activity"][b : b + 1, :, t], student["exist"][b : b + 1])[0]
-        with torch.no_grad():
-            u = talker_share(teacher["activity"][b : b + 1, :, t], teacher["exist"][b : b + 1])[0]
-            target = (u @ u.T).clamp(0, 1)
-        same = (s @ s.T).clamp(1e-4, 1 - 1e-4)
-        losses.append(F.binary_cross_entropy(same.float(), target.float()))
+    with torch.autocast(device_type=student["activity"].device.type, enabled=False):
+        for b in keep.any(1).nonzero().flatten().tolist():
+            t = keep[b].nonzero().flatten()
+            s = talker_share(student["activity"][b : b + 1, :, t].float(), student["exist"][b : b + 1].float())[0]
+            with torch.no_grad():
+                u = talker_share(teacher["activity"][b : b + 1, :, t].float(), teacher["exist"][b : b + 1].float())[0]
+                target = (u @ u.T).clamp(0, 1)
+            same = (s @ s.T).clamp(1e-4, 1 - 1e-4)
+            losses.append(-(target * same.log() + (1 - target) * (1 - same).log()).mean())
     return torch.stack(losses).mean()
 
 
