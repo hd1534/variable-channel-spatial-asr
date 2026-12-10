@@ -741,6 +741,42 @@ class TestSasrSuite(unittest.TestCase):
         self.assertEqual(capped.X_ref.shape[0], 1)
         self.assertEqual(len(capped.owner_talker), 1)
 
+        # automatic GPU-tier hardware plan (L4 24GB -> A100 40GB -> A100/H100 80GB) keeps fingerprint invariant!
+        from sasr.train import REFERENCE_GPU_BYTES, auto_hardware_plan
+
+        cfg_turn = SasrConfig("hw_t", backbone="parakeet_0.6b", mode="turn", batch_size=2, grad_accum=2)
+        cfg_full = SasrConfig("hw_f", backbone="parakeet_0.6b", mode="full", batch_size=2, grad_accum=2)
+        fp_turn_before = cfg_turn.fingerprint()
+        fp_full_before = cfg_full.fingerprint()
+
+        hw_l4 = auto_hardware_plan(cfg_turn, REFERENCE_GPU_BYTES, gpu_major=8, gpu_name="NVIDIA L4", cpu_count=8)
+        self.assertEqual(hw_l4["tier"], "24GB")
+        self.assertTrue(hw_l4["tf32"])
+        self.assertEqual(hw_l4["row_frames"], 8000)
+        self.assertEqual((hw_l4["eff_batch_size"], hw_l4["eff_grad_accum"]), (2, 2))
+        self.assertEqual(hw_l4["eff_num_workers"], 4)
+
+        hw_a100_40 = auto_hardware_plan(cfg_turn, 40 * (2**30), gpu_major=8, gpu_name="NVIDIA A100-SXM4-40GB", cpu_count=12)
+        self.assertEqual(hw_a100_40["tier"], "40GB")
+        self.assertTrue(hw_a100_40["tf32"])
+        self.assertEqual(hw_a100_40["row_frames"], 14500)
+        self.assertEqual((hw_a100_40["eff_batch_size"], hw_a100_40["eff_grad_accum"]), (2, 2))
+        self.assertEqual(hw_a100_40["eff_num_workers"], 8)
+
+        hw_h100_turn = auto_hardware_plan(cfg_turn, 80 * (2**30), gpu_major=9, gpu_name="NVIDIA H100 80GB HBM3", cpu_count=16)
+        self.assertEqual(hw_h100_turn["tier"], "80GB+")
+        self.assertTrue(hw_h100_turn["tf32"])
+        self.assertEqual(hw_h100_turn["row_frames"], 29000)
+        # Turn mode on 80GB+ merges 2x2 into 4x1 (same 4 meetings/step, half the micro-batch passes!)
+        self.assertEqual((hw_h100_turn["eff_batch_size"], hw_h100_turn["eff_grad_accum"]), (4, 1))
+        self.assertEqual(hw_h100_turn["eff_num_workers"], 12)
+
+        hw_h100_full = auto_hardware_plan(cfg_full, 80 * (2**30), gpu_major=9, gpu_name="NVIDIA H100 80GB HBM3", cpu_count=16)
+        # Full mode on 80GB+ keeps 2x2 so total step capacity is 2 x 29000 = 58000 row-frames (~0% dropped rows!)
+        self.assertEqual((hw_h100_full["eff_batch_size"], hw_h100_full["eff_grad_accum"]), (2, 2))
+        self.assertEqual(cfg_turn.fingerprint(), fp_turn_before)
+        self.assertEqual(cfg_full.fingerprint(), fp_full_before)
+
     def test_end_to_end_train_loop_and_resume_smoke(self) -> None:
         from sasr.train import train_loop
 

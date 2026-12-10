@@ -22,6 +22,7 @@ import argparse
 import dataclasses
 import json
 import math
+import os
 import random
 import sys
 import time
@@ -104,6 +105,76 @@ def row_budget(max_row_frames: int, gpu_bytes: int) -> int:
     if max_row_frames <= 0 or gpu_bytes <= 0:
         return max_row_frames
     return max(500, int(max_row_frames * gpu_bytes / REFERENCE_GPU_BYTES) // 500 * 500)
+
+
+def auto_hardware_plan(
+    cfg: SasrConfig,
+    gpu_bytes: int,
+    gpu_major: int = 0,
+    gpu_name: str = "cpu",
+    cpu_count: int | None = None,
+) -> dict[str, Any]:
+    """Select GPU-tier runtime settings (L4 24GB / A100 40GB / A100-80GB & H100-80GB) without altering ``cfg.fingerprint()``."""
+    on_gpu = gpu_bytes > 0
+    gib = gpu_bytes / float(2**30) if on_gpu else 0.0
+    if not on_gpu:
+        tier = "cpu"
+    elif gib >= 70.0:
+        tier = "80GB+"
+    elif gib >= 35.0:
+        tier = "40GB"
+    else:
+        tier = "24GB"
+
+    tf32 = bool(on_gpu and gpu_major >= 8)
+    r_frames = row_budget(cfg.max_row_frames, gpu_bytes)
+
+    # On 80GB+ GPUs (A100-80GB / H100-80GB), merge turn-mode grad_accum into one micro-batch (same 4 meetings/step,
+    # ~20k <= 28.5k row-frames -> 0% row drop & 2x fewer forward/backward passes). Keep full-mode at 2x2 so total
+    # step capacity is 2 x 28.5k = 57k row-frames (also ~0% row drop across 40 s sessions).
+    if tier == "80GB+" and cfg.mode == "turn" and cfg.grad_accum > 1:
+        eff_bs = cfg.batch_size * cfg.grad_accum
+        eff_accum = 1
+    else:
+        eff_bs = cfg.batch_size
+        eff_accum = cfg.grad_accum
+
+    if cfg.num_workers <= 0:
+        eff_workers = 0
+    elif not on_gpu:
+        eff_workers = cfg.num_workers
+    else:
+        cpus = max(1, int(cpu_count if cpu_count is not None else (os.cpu_count() or 4)))
+        if tier == "80GB+":
+            eff_workers = min(12, max(cfg.num_workers, cpus - 2))
+        elif tier == "40GB":
+            eff_workers = min(8, max(cfg.num_workers, cpus - 2))
+        else:
+            eff_workers = min(max(cfg.num_workers, 2), max(2, cpus - 1))
+
+    return {
+        "tier": tier,
+        "gpu_name": gpu_name if on_gpu else "cpu",
+        "gpu_gb": round(gpu_bytes / 1e9, 1) if on_gpu else 0.0,
+        "tf32": tf32,
+        "row_frames": r_frames,
+        "eff_batch_size": eff_bs,
+        "eff_grad_accum": eff_accum,
+        "eff_num_workers": eff_workers,
+        "pin_memory": bool(on_gpu and eff_workers > 0),
+    }
+
+
+def apply_gpu_fast_paths(device: str) -> tuple[int, int, str]:
+    """Query CUDA properties and enable Ampere/Ada/Hopper TF32 Tensor Cores when supported."""
+    if not (device.startswith("cuda") and torch.cuda.is_available()):
+        return 0, 0, "cpu"
+    props = torch.cuda.get_device_properties(torch.device(device))
+    if props.major >= 8:
+        torch.backends.cuda.matmul.allow_tf32 = True
+        torch.backends.cudnn.allow_tf32 = True
+        torch.set_float32_matmul_precision("high")
+    return int(props.total_memory), int(props.major), str(props.name)
 
 
 def prepare_batch(
@@ -329,12 +400,21 @@ def train_loop(
         groups.append({"params": sep_params, "lr": cfg.lr_sep, "base_lr": cfg.lr_sep})
     if asr_params:
         groups.append({"params": asr_params, "lr": cfg.lr_asr, "base_lr": cfg.lr_asr})
-    opt = torch.optim.AdamW(groups, weight_decay=cfg.weight_decay)
+    gpu_bytes, gpu_major, gpu_label = apply_gpu_fast_paths(device)
+    on_gpu = gpu_bytes > 0
+    hw = auto_hardware_plan(cfg, gpu_bytes, gpu_major=gpu_major, gpu_name=gpu_label)
+    row_frames = int(hw["row_frames"])
+    eff_bs = int(hw["eff_batch_size"])
+    eff_accum = int(hw["eff_grad_accum"])
+    eff_workers = int(hw["eff_num_workers"])
 
-    on_gpu = device.startswith("cuda") and torch.cuda.is_available()
-    gpu_bytes = int(torch.cuda.get_device_properties(torch.device(device)).total_memory) if on_gpu else 0
-    row_frames = row_budget(cfg.max_row_frames, gpu_bytes)
-    print(f"[sasr:{cfg.name}] row budget {row_frames} row-frames per micro-batch (GPU memory {gpu_bytes / 1e9:.1f} GB)", flush=True)
+    opt = torch.optim.AdamW(groups, weight_decay=cfg.weight_decay, foreach=True if on_gpu else None)
+    print(
+        f"[sasr:{cfg.name}] hw tier={hw['tier']} ({hw['gpu_name']}, {hw['gpu_gb']:.1f} GB) | "
+        f"tf32={hw['tf32']} | micro_batch={eff_bs}x{eff_accum} ({eff_bs * eff_accum} meetings/step) | "
+        f"row_budget={row_frames} | workers={eff_workers} (pin_memory={hw['pin_memory']})",
+        flush=True,
+    )
 
     start_step = 0
     checked_step = -1
@@ -377,7 +457,16 @@ def train_loop(
     warm_started = bool(started_from_str)
     model.train()
     stream = SasrTrainStream(cfg, train_corpus, str(train_bank), alignments, start_step=start_step)
-    loader = DataLoader(stream, batch_size=cfg.batch_size, collate_fn=collate_sasr, num_workers=cfg.num_workers)
+    loader_kw: dict[str, Any] = {
+        "batch_size": eff_bs,
+        "collate_fn": collate_sasr,
+        "num_workers": eff_workers,
+        "pin_memory": bool(hw["pin_memory"]),
+    }
+    if eff_workers > 0:
+        loader_kw["persistent_workers"] = True
+        loader_kw["prefetch_factor"] = 2
+    loader = DataLoader(stream, **loader_kw)
     it = iter(loader)
 
     n_trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
@@ -391,6 +480,7 @@ def train_loop(
             "started_from_fingerprint": started_from_fp,
             "trainable_parameters": n_trainable,
             "lora_modules": lora_modules,
+            "hardware_plan": hw,
         },
         run_dir / "config.json",
     )
@@ -465,7 +555,7 @@ def train_loop(
         opt.zero_grad(set_to_none=True)
         step_stats: dict[str, float] = {}
         bad_micro = False
-        for _ in range(cfg.grad_accum):
+        for _ in range(eff_accum):
             batch = next(it)
             spans = prepare_batch(model, batch, voice_enc, device, rng, cfg.disturb_prob, row_frames)
             if spans is None:
@@ -474,9 +564,9 @@ def train_loop(
             if not bool(torch.isfinite(loss).all().item()):
                 bad_micro = True
                 break
-            (loss / cfg.grad_accum).backward()
+            (loss / eff_accum).backward()
             for k, v in st.items():
-                step_stats[k] = step_stats.get(k, 0.0) + v / cfg.grad_accum
+                step_stats[k] = step_stats.get(k, 0.0) + v / eff_accum
 
         # Clip separator and ASR backbone gradient norms independently and guard against NaN/Inf corruption
         gnorm_sep = float(torch.nn.utils.clip_grad_norm_(sep_params, cfg.grad_clip).item()) if (not bad_micro and sep_params) else float("nan") if bad_micro else 0.0
@@ -539,6 +629,7 @@ def train_loop(
         "gpu": gpu_name,
         "gpu_max_mem_gb": gpu_mem,
         "row_budget": row_frames,
+        "hardware_plan": hw,
     }
     write_json(summary, run_dir / "summary.json")
     return summary
@@ -566,6 +657,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     overrides = {"max_steps": args.max_steps} if args.max_steps is not None else None
     cfg = SasrConfig.load(args.config, overrides=overrides)
+    apply_gpu_fast_paths(args.device)
     if args.verify_0step:
         model = SASRModel(cfg, device=args.device)
         report = model.verify_0step_equivalence(args.device, data_root=args.data_root)
