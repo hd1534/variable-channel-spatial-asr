@@ -17,6 +17,7 @@ Key invariants enforced across Parakeet-0.6B, Cohere-Nano, and Moonshine-Base:
 
 from __future__ import annotations
 
+import inspect
 import math
 from abc import ABC, abstractmethod
 from typing import Any, Sequence
@@ -62,6 +63,29 @@ def _seq2seq_confidence_from_scores(
         valid_len = max(1, min(n_steps, valid_len))
         confs.append(float(step_max[b, :valid_len].mean().item()))
     return torch.tensor(confs, device=device, dtype=torch.float32)
+
+
+def _decode_first(processor: Any, seqs: torch.Tensor, audio_chunk_index: Any = None) -> str:
+    """Decode row 0 of 2-D token tensor ``seqs`` across Transformers v5 (``processor.decode`` -> list) and v4."""
+    if hasattr(processor, "decode"):
+        kw: dict[str, Any] = {"skip_special_tokens": True}
+        if audio_chunk_index is not None:
+            try:
+                if "audio_chunk_index" in inspect.signature(processor.decode).parameters:
+                    kw["audio_chunk_index"] = audio_chunk_index
+            except (TypeError, ValueError):
+                kw["audio_chunk_index"] = audio_chunk_index
+        try:
+            out = processor.decode(seqs, **kw)
+            return (out[0] if isinstance(out, (list, tuple)) else str(out)).strip()
+        except (TypeError, ValueError):
+            pass
+    if hasattr(processor, "batch_decode"):
+        return str(processor.batch_decode(seqs, skip_special_tokens=True)[0]).strip()
+    tok = getattr(processor, "tokenizer", None)
+    if tok is not None and hasattr(tok, "batch_decode"):
+        return str(tok.batch_decode(seqs, skip_special_tokens=True)[0]).strip()
+    raise AttributeError(f"{type(processor).__name__} provides neither decode() nor batch_decode()")
 
 
 def freeze_batchnorms(module: nn.Module) -> None:
@@ -860,15 +884,16 @@ class CohereAsrBackbone(SpatialBackbone):
         self._model_dtype: torch.dtype = dtype
         self.processor = AutoProcessor.from_pretrained(cfg.default_model_id())
         self.model = AutoModelForSpeechSeq2Seq.from_pretrained(cfg.default_model_id(), torch_dtype=dtype).to(device)
+        self.model.eval()
         for p in self.model.parameters():
             p.requires_grad_(False)
 
         fe = getattr(self.processor, "feature_extractor", self.processor)
+        # Cohere's processor_config.json enables dither=1e-5 by default; disable it for deterministic 0-step equivalence
+        if hasattr(fe, "dither"):
+            fe.dither = 0.0
         dummy_np = np.sin(2 * np.pi * 440.0 * np.arange(16000, dtype=np.float32) / 16000.0).astype(np.float32) * 0.1
-        if hasattr(self.processor, "apply_transcription_request"):
-            probed = self.processor.apply_transcription_request(dummy_np, language=cfg.language)
-        else:
-            probed = self.processor(dummy_np, sampling_rate=16000, return_tensors="pt")
+        probed = self._apply_request(dummy_np)
         probe_feat = probed["input_features"]
         self._time_first = bool(probe_feat.shape[-1] == N_MELS and probe_feat.shape[-2] != N_MELS)
         self._expects_attn_mask = "attention_mask" in probed
@@ -879,6 +904,8 @@ class CohereAsrBackbone(SpatialBackbone):
         self._pad_id = int(getattr(self.model.config, "pad_token_id", None) or tok.pad_token_id or self._eos_id)
         if "decoder_input_ids" in probed and probed["decoder_input_ids"] is not None:
             self._prefix_ids = [int(x) for x in probed["decoder_input_ids"][0].tolist()]
+        elif "input_ids" in probed and probed["input_ids"] is not None:
+            self._prefix_ids = [int(x) for x in probed["input_ids"][0].tolist()]
         else:
             self._prefix_ids = [start_id]
 
@@ -895,6 +922,26 @@ class CohereAsrBackbone(SpatialBackbone):
         self._preemph = float(getattr(fe, "preemphasis", getattr(fe, "preemph", 0.97)) or 0.0)
         self._log_guard = float(getattr(fe, "mel_floor", getattr(fe, "log_zero_guard_value", 2**-24)))
         self._center = bool(getattr(fe, "center", True))
+        if getattr(fe, "window", None) is not None:
+            self._win: torch.Tensor | None = torch.as_tensor(fe.window, dtype=torch.float32).flatten().clone()
+        else:
+            # HF audio_utils.window_function defaults to periodic=True; pick whichever matches probe_feat closer
+            ref_probe = (probe_feat[0].T if self._time_first else probe_feat[0]).float().cpu()
+            dummy_t = torch.from_numpy(dummy_np).unsqueeze(0)
+            dummy_l = torch.tensor([len(dummy_np)], dtype=torch.long)
+            best_w, best_err = None, float("inf")
+            for periodic in (True, False):
+                cand_w = torch.hann_window(self._win_len, periodic=periodic, dtype=torch.float32)
+                cand_m, cand_len = differentiable_log_mel(
+                    dummy_t, dummy_l, fb=self._fb, n_fft=self._n_fft, win_length=self._win_len,
+                    hop_length=self._hop_len, window=cand_w, preemph=self._preemph,
+                    log_guard=self._log_guard, log_base="ln", norm_mode="per_feature", center=self._center,
+                )
+                tc = max(1, min(int(cand_len[0].item()), ref_probe.shape[-1], cand_m.shape[-1]) - 1)
+                err = float((cand_m[0, :, :tc] - ref_probe[:, :tc]).square().mean().item())
+                if err < best_err:
+                    best_err, best_w = err, cand_w
+            self._win = best_w
 
         encoder = self.model.get_encoder()
         self.stem_path, self.stem_kind, stem_conv, orig_dtype = expand_stem_to_4ch_fp32(encoder, N_MELS)
@@ -951,6 +998,21 @@ class CohereAsrBackbone(SpatialBackbone):
                 self.lora_count += inject_lora(self.model.get_decoder(), r=cfg.lora_r, alpha=cfg.lora_alpha, dropout=cfg.lora_dropout)
         freeze_batchnorms(self)
 
+    def _apply_request(self, wav_np: Any) -> Any:
+        if hasattr(self.processor, "apply_transcription_request"):
+            fn = self.processor.apply_transcription_request
+            kw: dict[str, Any] = {"language": self.cfg.language}
+            try:
+                params = inspect.signature(fn).parameters
+                if "sampling_rate" in params:
+                    kw["sampling_rate"] = 16000
+                if "audio" in params:
+                    return fn(audio=wav_np, **kw)
+            except (TypeError, ValueError):
+                pass
+            return fn(wav_np, **kw)
+        return self.processor(wav_np, sampling_rate=16000, return_tensors="pt")
+
     def _native_mel(self, wave: torch.Tensor, sample_lens: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         return differentiable_log_mel(
             wave,
@@ -959,6 +1021,7 @@ class CohereAsrBackbone(SpatialBackbone):
             n_fft=self._n_fft,
             win_length=self._win_len,
             hop_length=self._hop_len,
+            window=self._win,
             preemph=self._preemph,
             log_guard=self._log_guard,
             log_base="ln",
@@ -970,10 +1033,7 @@ class CohereAsrBackbone(SpatialBackbone):
     def check_native_mel_against_official(self, wave: torch.Tensor, sample_lens: torch.Tensor) -> dict[str, float]:
         L = int(sample_lens[0].item())
         wav_np = wave[0, :L].detach().cpu().float().numpy()
-        if hasattr(self.processor, "apply_transcription_request"):
-            probed = self.processor.apply_transcription_request(wav_np, language=self.cfg.language)
-        else:
-            probed = self.processor(wav_np, sampling_rate=16000, return_tensors="pt")
+        probed = self._apply_request(wav_np)
         ref_f = probed["input_features"][0].float().to(wave.device)
         if self._time_first:
             ref_f = ref_f.T  # -> [128, T_ref]
@@ -996,23 +1056,31 @@ class CohereAsrBackbone(SpatialBackbone):
         for r in range(len(wave)):
             L = int(sample_lens[r].item())
             wav_np = wave[r, :L].detach().cpu().float().numpy()
+            cap_r = duration_capped_max_tokens(sample_lens[r : r + 1], max_new_tokens)
             if hasattr(self.processor, "apply_transcription_request"):
-                req = self.processor.apply_transcription_request(wav_np, language=self.cfg.language).to(
-                    self.model.device, dtype=self._model_dtype
-                )
-                gen = self.model.generate(**req, max_new_tokens=duration_capped_max_tokens(sample_lens[r : r + 1], max_new_tokens))
-                if "audio_chunk_index" in req:
-                    txt = self.processor.decode(gen, skip_special_tokens=True, audio_chunk_index=req["audio_chunk_index"])[0]
-                else:
-                    txt = self.processor.batch_decode(gen, skip_special_tokens=True)[0]
+                req = self._apply_request(wav_np).to(self.model.device, dtype=self._model_dtype)
+                chunk_idx = req.get("audio_chunk_index")
+                gen_kw = dict(req)
+                if "audio_chunk_index" in gen_kw:
+                    try:
+                        accepts = (
+                            "audio_chunk_index" in inspect.signature(self.model.generate).parameters
+                            or "audio_chunk_index" in inspect.signature(self.model.forward).parameters
+                        )
+                    except (TypeError, ValueError):
+                        accepts = False
+                    if not accepts:
+                        gen_kw.pop("audio_chunk_index", None)
+                gen = self.model.generate(**gen_kw, max_new_tokens=cap_r)
+                txt = _decode_first(self.processor, gen, audio_chunk_index=chunk_idx)
             else:
                 req = self.processor(wav_np, sampling_rate=16000, return_tensors="pt").to(self.model.device)
                 gen = self.model.generate(
                     input_features=req["input_features"].to(self._model_dtype),
-                    max_new_tokens=duration_capped_max_tokens(sample_lens[r : r + 1], max_new_tokens),
+                    max_new_tokens=cap_r,
                 )
-                txt = self.processor.batch_decode(gen, skip_special_tokens=True)[0]
-            outs.append(txt.strip())
+                txt = _decode_first(self.processor, gen)
+            outs.append(txt)
         return outs
 
     def build_native_mel4(self, sep_out: dict[str, torch.Tensor], sample_lens: torch.Tensor,
@@ -1095,7 +1163,7 @@ class CohereAsrBackbone(SpatialBackbone):
                 )
             finally:
                 self._pending_mel4 = None
-            texts.append(self.processor.batch_decode(gen.sequences, skip_special_tokens=True)[0].strip())
+            texts.append(_decode_first(self.processor, gen.sequences))
             c_r = _seq2seq_confidence_from_scores(gen.sequences, gen.scores, len(self._prefix_ids), self._eos_id, mel4.device)
             confs.append(float(c_r[0].item()))
         return texts, torch.tensor(confs, device=mel4.device, dtype=torch.float32)

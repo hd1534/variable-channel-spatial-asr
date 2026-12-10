@@ -629,6 +629,64 @@ class TestSasrSuite(unittest.TestCase):
         self.assertTrue(any("numba-cuda" in req for req in SASR_PROFILES["parakeet"]))
         self.assertIn("cuda.is_available()", SASR_CHECKS["parakeet"])
 
+        # Cohere v5 processor compatibility: decode(2D) without batch_decode, v4 fallback, and audio_chunk_index stripping
+        from sasr.backbones import CohereAsrBackbone, _decode_first
+
+        class _V5Proc:
+            def decode(self, seqs: torch.Tensor, skip_special_tokens: bool = True, audio_chunk_index: object = None) -> list[str]:
+                assert seqs.ndim == 2 and skip_special_tokens
+                return [f"v5 text chunk={audio_chunk_index}"]
+
+        class _V4Proc:
+            def decode(self, seqs: torch.Tensor, skip_special_tokens: bool = True) -> str:
+                raise TypeError("1D only")
+
+            def batch_decode(self, seqs: torch.Tensor, skip_special_tokens: bool = True) -> list[str]:
+                return ["  v4 text  "]
+
+        s2d = torch.tensor([[1, 2, 3]])
+        self.assertEqual(_decode_first(_V5Proc(), s2d), "v5 text chunk=None")
+        self.assertEqual(_decode_first(_V5Proc(), s2d, audio_chunk_index=[0]), "v5 text chunk=[0]")
+        self.assertEqual(_decode_first(_V4Proc(), s2d), "v4 text")
+
+        cb = CohereAsrBackbone.__new__(CohereAsrBackbone)
+        torch.nn.Module.__init__(cb)
+        cb.cfg = SasrConfig("cohere_mock", backbone="cohere_nano")
+        cb._model_dtype = torch.float32
+        cb._pending_mel4 = None
+        seen_gen_kw: list[dict[str, object]] = []
+
+        class _Req(dict):
+            def to(self, *_a: object, **_k: object) -> "_Req":
+                return self
+
+        class _MockCohereProc(_V5Proc):
+            def apply_transcription_request(self, *, audio: object, language: str = "en") -> _Req:
+                return _Req({
+                    "input_features": torch.zeros(1, 10, 128),
+                    "decoder_input_ids": torch.tensor([[7, 8]]),
+                    "audio_chunk_index": [0],
+                })
+
+        class _MockCohereModel:
+            device = torch.device("cpu")
+
+            def eval(self) -> None:
+                return None
+
+            def forward(self, input_features: torch.Tensor, decoder_input_ids: torch.Tensor | None = None) -> None:
+                return None
+
+            def generate(self, input_features: torch.Tensor, decoder_input_ids: torch.Tensor, max_new_tokens: int = 16) -> torch.Tensor:
+                seen_gen_kw.append({"has_feat": input_features.shape, "dec": decoder_input_ids.tolist(), "cap": max_new_tokens})
+                return torch.tensor([[7, 8, 11, 12]])
+
+        cb.processor = _MockCohereProc()
+        cb.model = _MockCohereModel()
+        out_txt = cb.official_transcribe(torch.zeros(1, 16000), torch.tensor([16000]), max_new_tokens=32)
+        self.assertEqual(out_txt, ["v5 text chunk=[0]"])
+        self.assertEqual(len(seen_gen_kw), 1)
+
     def test_round4_nonfinite_run_stops_and_counters_survive_resume(self) -> None:
         """A run that only skips steps must not finish; skipped steps and elapsed time carry over a resume."""
         from unittest import mock
