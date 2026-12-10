@@ -84,6 +84,28 @@ def build_corpora(cfg: SasrConfig, data_root: Path, alignments: dict[str, Any]) 
     return aligned_corpus(train, alignments), aligned_corpus(val, alignments)
 
 
+REFERENCE_GPU_BYTES = 23_659_151_360
+"""Memory of the L4 the row budget was measured on (what ``torch.cuda`` reports for a 22 GiB card)."""
+
+
+def row_budget(max_row_frames: int, gpu_bytes: int) -> int:
+    """Row budget of one micro-batch on a GPU with ``gpu_bytes`` of memory.
+
+    ``max_row_frames`` is the budget on the reference L4; memory use grows in step with the budget, so the budget
+    grows in step with the card.  Rounded down to a whole 500 so runs on the same kind of card agree.
+
+    >>> row_budget(8000, REFERENCE_GPU_BYTES)
+    8000
+    >>> row_budget(8000, 80 * 2**30), row_budget(8000, 40 * 2**30), row_budget(8000, 15 * 2**30)
+    (29000, 14500, 5000)
+    >>> row_budget(8000, 0), row_budget(0, 80 * 2**30)
+    (8000, 0)
+    """
+    if max_row_frames <= 0 or gpu_bytes <= 0:
+        return max_row_frames
+    return max(500, int(max_row_frames * gpu_bytes / REFERENCE_GPU_BYTES) // 500 * 500)
+
+
 def prepare_batch(
     model: SASRModel,
     batch: dict[str, Any],
@@ -91,6 +113,7 @@ def prepare_batch(
     device: str,
     rng: random.Random | None,
     disturb_prob: float,
+    max_row_frames: int | None = None,
 ) -> PreparedSpans | None:
     moved = {k: (v.to(device, non_blocking=True) if torch.is_tensor(v) else v) for k, v in batch.items()}
     rendered = render_with_targets(moved, early_ms=model.cfg.early_rir_ms)
@@ -110,7 +133,7 @@ def prepare_batch(
         target_audios=rendered["target_audio"],
         words_per_meeting=batch["words"],
         turns_per_meeting=batch["turns"],
-        max_row_frames=model.cfg.max_row_frames,
+        max_row_frames=model.cfg.max_row_frames if max_row_frames is None else max_row_frames,
         row_rng=rng,
     )
 
@@ -308,6 +331,11 @@ def train_loop(
         groups.append({"params": asr_params, "lr": cfg.lr_asr, "base_lr": cfg.lr_asr})
     opt = torch.optim.AdamW(groups, weight_decay=cfg.weight_decay)
 
+    on_gpu = device.startswith("cuda") and torch.cuda.is_available()
+    gpu_bytes = int(torch.cuda.get_device_properties(torch.device(device)).total_memory) if on_gpu else 0
+    row_frames = row_budget(cfg.max_row_frames, gpu_bytes)
+    print(f"[sasr:{cfg.name}] row budget {row_frames} row-frames per micro-batch (GPU memory {gpu_bytes / 1e9:.1f} GB)", flush=True)
+
     start_step = 0
     checked_step = -1
     skipped_steps = 0
@@ -439,7 +467,7 @@ def train_loop(
         bad_micro = False
         for _ in range(cfg.grad_accum):
             batch = next(it)
-            spans = prepare_batch(model, batch, voice_enc, device, rng, cfg.disturb_prob)
+            spans = prepare_batch(model, batch, voice_enc, device, rng, cfg.disturb_prob, row_frames)
             if spans is None:
                 continue
             loss, st = model.compute_loss(spans)
@@ -510,6 +538,7 @@ def train_loop(
         "wall_sec": round(_elapsed(), 1),
         "gpu": gpu_name,
         "gpu_max_mem_gb": gpu_mem,
+        "row_budget": row_frames,
     }
     write_json(summary, run_dir / "summary.json")
     return summary
