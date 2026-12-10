@@ -1,0 +1,188 @@
+model: sasr
+goal: |
+  다채널 공간-음색 분리·전사 통합 아키텍처 (Multi-Backbone Spatial-Acoustic Speech Recognition).
+  2~6명이 말하는 60초 회의를 마이크 1~4개(단일 가중치)로 듣고:
+  (1) 물리 기반 가변채널 공간 통계(최소제곱 공간 공분산 + 선형 MVDR + T-F 방향 코히어런스 지도)와
+      전역 음색 서명(ECAPA v_q)을 결합한 경량 신경망 분리기(SpatialVoiceSeparator, ~2.2M)로
+      화자별 깨끗한 분리 파형 트랙(ŷ_q, 편집·라우팅용 스템)과 복소 스펙트럼(Ŷ_q)을 복원하고,
+  (2) [정제 Mel, 원본 기준 마이크 Mel, 타겟 방향 코히어런스 Mel, 방해 방향 코히어런스+상태 Mel]의
+      4채널 시간×주파수(10 ms × 128-mel) 지도를 경량·중경량 ASR 인코더 입구(Stem)에 직접 주입하며,
+  (3) 합성 데이터의 화자별 초기 반사 원음(s_q, ≤50 ms RIR)을 이용한 **겹침 집중 분리 손실(L_sep)**과
+      **글자 전사 손실(L_asr)**을 끝에서 끝까지 함께 학습한다.
+
+  3종 백본 × 2종 입력 단위의 3×2 실험 격자 및 하이브리드 추론을 한 코드베이스로 지원한다:
+    - 백본 3종: parakeet_0.6b (FastConformer-TDT, 600M) · cohere_nano (FastConformer-GQA Seq2Seq, 450M) · moonshine_base (Raw-Wave RoPE Seq2Seq, 61M)
+    - 입력 단위 2종: turn (60초 전역 서명 + 발화 구간 창 전사) · full (세션 전체 연속 전사. ASR 백본에는 30초 이하 창으로 나눠 넣는다. C2/C4와 동일 입출력 계약)
+    - 응용 모드 2종: stems (오디오 편집용 화자별 멀티트랙 WAV 추출) · hybrid (로컬 경량 분리+Moonshine 후 저신뢰·고겹침 구간만 상위 ASR 재전사)
+
+dims:
+  B: batch (회의 수)
+  R: 활성 화자 줄(또는 발화 턴 조각) 수
+  MS: 마이크 자리 4개 (꺼진 마이크는 mask로 가림)
+  S: 오디오 표본 수 (16 kHz)
+  F: STFT 주파수 칸 257 (N_FFT 512, HOP 160 = 10 ms)
+  T: 10 ms STFT / Mel 프레임 수 (100/초)
+  Ta: 화자 활동 격자 수 (0.125초 = 8/초)
+  NM: Mel 대역 수 128
+  Dv: 목소리 서명 차원 192 (동결 ECAPA-TDNN)
+  Ds: 분리기 내부 폭 96
+  C: ASR 인코더 폭 (Parakeet 1024 · Cohere-Nano 768 · Moonshine 416)
+  L: 전사 토큰 길이
+
+inputs:
+  audio: {shape: [B, MS, S], note: 4채널 마이크 파형. 꺼진 마이크는 0}
+  mask: {shape: [B, MS], note: 켜진 마이크(1~4개)}
+  mic_xy: {shape: [B, MS, 2], note: 마이크 좌표 (m)}
+  activity: {shape: [R, Ta], note: 화자별 활동 (학습 시 정답 또는 disturb 흔듦, 추론 시 meeting 예측)}
+
+info:
+  spatial_phase:
+    why: 반경 5~12 cm 배열에서 화자 방향 단서의 본체(최대 도달 지연 0.7 ms ≈ 11표본). log-mel로 바꾼 뒤에는 사라지므로 반드시 복소 STFT에서 먼저 뽑아야 한다.
+    from: 60초 전체 활동으로 최소제곱 분해한 화자별 공간 공분산 Φ_target(f), 방해+잡음 공분산 Φ_interf(f)
+    risk: M=1에서는 정의되지 않고, together(같은 자리 두 사람)나 M=2 거울상 배치에서는 두 사람의 공분산이 겹친다.
+    carried_by: spatial_stats
+  voice_signature:
+    why: M=1과 together(같은 자리 두 사람)에서 타겟 화자를 가르는 단서.
+    from: 기준 마이크에서 타겟 화자가 말한 구간의 동결 ECAPA 임베딩 가중 평균(혼자 말한 구간 우선)
+    risk: twin(쌍둥이, 같은 목소리·다른 자리)에서는 두 화자의 v_q가 같아지므로 공간 단서가 이겨야 한다.
+    carried_by: voice_enroll_film
+  raw_backup_and_confidence:
+    why: 어떤 공간 필터·분리기도 심한 겹침에서는 자음을 뭉개거나 잔류 간섭을 남긴다. 정제 소리와 함께 원본 소리 및 주파수별 공간 우세도를 ASR 인코더 1층에 같이 주면 ASR이 오염된 대역만 문맥으로 복원한다.
+    from: 4채널 공간 Mel 텐서 [정제 Mel, 원본 기준 Mel, 타겟 코히어런스 Mel, 방해 코히어런스+상태 Mel]
+    carried_by: spatial_mel_stem
+
+nodes:
+  reference_mic:
+    intent: 켜진 마이크 중 클리핑이 없고 신호 대 잡음 동적 범위(80백분위 - 20백분위 dB)가 가장 큰 채널을 기준 마이크로 고른다.
+    op: trackc2.space.choose_reference
+    in: {audio: inputs.audio, mask: inputs.mask}
+    out: {ref_idx: [B], x_ref: [B, S]}
+    status: decided
+
+  voice_signature:
+    intent: 60초 녹음 전체에서 각 화자 줄의 대표 목소리 벡터 v_q를 뽑는다 (혼자 말한 구간에 높은 가중치, 없으면 겹친 구간 사용).
+    op: FrozenECAPA (1.5s 창, 0.5s 이동) → 활동 가중 평균 및 L2 정규화
+    in: {x_ref: reference_mic.x_ref, activity: inputs.activity}
+    out: {v_q: [R, Dv]}
+    status: decided
+
+  spatial_stats:
+    intent: 가변 마이크(M=1~4)와 임의 마이크 좌표를 고정된 4장의 [F, T] 물리 특징 지도로 정규화한다 (학습 파라미터 0개).
+    op: |
+      STFT(512, hop 160) → X [B, MS, F, T].
+      M≥2이면 60초 전체에서 활동 행렬 최소제곱 해로 Φ_target(f), Φ_interf(f) 추정 →
+      (1) 선형 MVDR 복소 스펙트럼 Y_mvdr(f, t) = w_q(f)ᴴ X(f, t)
+      (2) 타겟 방향 코히어런스 C_target(f, t) ∈ [0, 1] (순간 공간 벡터와 Φ_target의 정규화 일치도)
+      (3) 방해 방향 코히어런스 C_interf(f, t) ∈ [0, 1]
+      M=1이거나 공분산 분해 불능이면 Y_mvdr = X_ref, C_target = C_interf = 0, has_space = 0.
+    in: {audio: inputs.audio, mask: inputs.mask, activity: inputs.activity}
+    out: {X_ref: [R, F, T], Y_mvdr: [R, F, T], C_target: [R, F, T], C_interf: [R, F, T], has_space: [R]}
+    status: decided
+    why: 마이크 개수나 순서가 바뀌어도 뒤따르는 신경망 입력 채널 수가 항상 일정하며, 첫 걸음부터 물리적으로 정확한 위상 상쇄에서 출발한다.
+
+  mode_slicer:
+    intent: turn 모드면 발화 활동 구간(짧은 쉼 병합 + 앞뒤 여유 패딩)만 잘라 낸다. full 모드면 세션 전체를 덮되, 30초(full_max_sec)를 넘는 세션은 그 화자가 말하지 않는 지점에서 잘라 30초 이하 창 여러 개로 나누고 그 화자의 활동이 전혀 없는 창은 뺀다. 분리기만 학습하는 실행과 스템 추출은 세션을 나누지 않는다.
+    op: 'mode == "turn" ? crop_turns(..., pad_sec=0.35, merge_gap_sec=0.6) : full_windows(..., max_sec=30)'
+    in: {X_ref: spatial_stats.X_ref, Y_mvdr: spatial_stats.Y_mvdr, C_target: spatial_stats.C_target, C_interf: spatial_stats.C_interf, activity: inputs.activity}
+    out: {spans: [R_eff, F, T_eff]}
+    status: decided
+    why: 같은 모델 구조로 turn(속도·환각 차단)과 full(경계 복구·긴 문맥·C2/C4 동일 규격) 2종을 모두 실험한다. Moonshine은 30초 이하 음성으로 학습됐고 Cohere 공식 전처리도 그보다 긴 음성은 나눠 넣으므로, full도 백본에는 30초 이하로 넣는다. 각 창의 정답 글은 강제 정렬된 단어 시각으로 배정한다.
+
+  separator:
+    intent: 물리 공간 지도와 타겟 목소리 서명(v_q)을 결합해 잔차 복소 마스크를 예측하고, 편집·재전사용 깨끗한 분리 파형 ŷ_q와 정제 스펙트럼 Ŷ_q를 만든다.
+    op: |
+      주파수 64대역 압축 → 유효길이 마스킹 2D Conv + MaskedGroupNorm + 주파수 축 BiGRU + 패킹 시간 축 BiGRU (v_q FiLM scale·shift) → 257 주파수 복원 →
+      복소 잔차 마스크(0 초기화): Ŷ_q = m_base · Y_mvdr + Δm_ref · X_ref (시작점: m_base=1, Δm_ref=0).
+      행별 유효길이 iSTFT(Ŷ_q) → 패딩 불변 분리 파형 ŷ_q [R_eff, S_eff].
+    in: {spans: mode_slicer.spans, v_q: voice_signature.v_q}
+    out: {Y_hat: [R_eff, F, T_eff], wave_hat: [R_eff, S_eff], sep_conf: [R_eff, T_eff]}
+    status: decided
+    why: 0 초기화 덕분에 학습 0걸음에서도 M≥2는 순수 MVDR, M=1은 무왜곡 원음과 같으며, MaskedGroupNorm과 행별 iSTFT로 1초·20초 혼합 배치에서도 패딩 왜곡이 없다.
+
+  spatial_mel_4ch:
+    intent: ASR 인코더가 분리된 소리뿐 아니라 원본 소리와 주파수별 공간 신뢰도를 백본 고유의 Mel 스케일 그대로 읽도록 4채널 128-Mel 지도를 만든다.
+    op: |
+      Ch 0: BackboneNativeMel(ŷ_q)     — 각 백본 고유의 미분 가능 전처리(preemphasis·창·자연로그·유효길이 정규화)로 뽑은 정제 스펙트럼
+      Ch 1: BackboneNativeMel(x_ref)   — 같은 백본 네이티브 전처리로 뽑은 원본 기준 마이크 스펙트럼
+      Ch 2: MelBank(C_target)          — 대역별 선형 가중평균 타겟 방향 일치도 [0, 1] (M=1이면 0)
+      Ch 3: MelBank(C_interf) + 상태 부호 — 대역별 방해 화자 오염도 및 화자 상태(침묵/나만/남만/겹침)
+    in: {Y_hat: separator.Y_hat, X_ref: mode_slicer.spans, C_target: mode_slicer.spans, C_interf: mode_slicer.spans}
+    out: {mel4: [R_eff, 4, NM, T_eff]}
+    status: decided
+
+  asr_backbone:
+    intent: 3종 백본 인코더 입구(Stem)에 4채널 공간 Mel 지도를 주입하고 인코더+디코더/Joint LoRA로 공간 인지형 음향 표현과 정규화 문체를 학습한다.
+    op: |
+      - parakeet_0.6b: FastConformer pre_encode 첫 Conv2d(fp32 1→4채널 확장, 추가 3채널 0 초기화, BatchNorm eval 고정) + Encoder/Joint LoRA(r=16) + TDT 헤드
+      - cohere_nano: FastConformer subsampling 첫 Conv(fp32 1→4채널 확장, orig_dtype 복원 hook, 명시적 decoder_input_ids 프롬프트) + Encoder/Decoder LoRA(r=16)
+      - moonshine_base: 행별 무패딩 wave_hat(GroupNorm(1) 패딩 스케일 왜곡 원천 차단) + 병렬 SpatialMelBranch(Ch 1~3 → 24 ms 격자, 0 초기화) 합산 + Encoder/Decoder LoRA(r=16)
+    in: {mel4: spatial_mel_4ch.mel4, wave_hat: separator.wave_hat}
+    out: {text: [R_eff, L], token_conf: [R_eff]}
+    status: decided
+
+  hybrid_router:
+    intent: 로컬에서는 경량 분리 + Moonshine(61M)으로 빠르게 처리하고, 겹침 비중이 높거나 분리·전사 신뢰도가 낮은 구간만 spatial_slice(4채널 분포 정합) 또는 wave_hat(단채널 외부 ASR)으로 재전사한다.
+    op: score = w_ov · overlap_share + w_sep · (1 - sep_conf) + w_asr · (1 - token_conf); 예산 비율만큼 상위 SASR 4채널 재추론
+    in: {wave_hat: separator.wave_hat, sep_conf: separator.sep_conf, token_conf: asr_backbone.token_conf}
+    out: {final_text: [R_eff, L]}
+    status: decided
+
+groups:
+  physics: [reference_mic, voice_signature, spatial_stats]
+  separation: [mode_slicer, separator]
+  spatial_asr: [spatial_mel_4ch, asr_backbone]
+  applications: [hybrid_router]
+
+outputs:
+  stems_wav: separator.wave_hat
+  text: asr_backbone.text
+  hybrid_text: hybrid_router.final_text
+
+losses:
+  - name: asr_words
+    pred: asr_backbone.text
+    target: 화자(또는 턴)의 정답 단어 (TDT loss 또는 Cross-Entropy)
+    weight: 1.0
+    why: 최종 목표인 cpWER을 직접 낮추며, 기울기가 4채널 공간 Stem과 앞단 separator까지 흘러 ASR이 가장 잘 읽는 방향으로 분리를 조율한다.
+
+  - name: sep_overlap
+    pred: separator.Y_hat, separator.wave_hat
+    target: 타겟 화자 초기 반사 원음 s_q (기준 마이크 RIR 앞 50 ms만 합성한 탈잔향 깨끗한 타겟 소리), state == 3(겹침) 유효 구간
+    loss: Masked STFT L1 + 0.5 · Negated(0.5·SI-SDR + 0.5·SNR)
+    weight: 0.45
+    why: 오류의 대부분이 터지는 겹침 구간에서 방해 화자를 정확히 도려내도록 분리기에 가장 강한 감독 신호를 준다.
+
+  - name: sep_conf
+    pred: separator.conf_logits
+    target: exp(-3 · | |Ŷ_q|^0.3 - |S_q|^0.3 |) 프레임별 실제 스펙트럼 복원 정확도
+    loss: Masked BCE
+    weight: 0.05
+    why: 하이브리드 라우팅에 쓰이는 분리기 신뢰도 헤드(conf_head)가 실제로 보정된 확률을 내도록 학습시킨다.
+
+  - name: sep_solo
+    pred: separator.Y_hat, separator.wave_hat
+    target: 타겟 화자 초기 반사 원음 s_q, state == 1(혼자 말함) 구간
+    loss: Complex·LogMag STFT L1 + 파형 L1
+    weight: 0.15
+    why: 혼자 말하는 구간에서 불필요한 필터 왜곡을 막고 배경 잡음과 늦은 잔향(>50 ms)만 정돈한다.
+
+  - name: sep_mute
+    pred: separator.Y_hat
+    target: 0 (무음), state == 2(남만 말함) 및 state == 0(침묵) 구간
+    loss: log(1 + |Ŷ_q|² / ε²) 평균 에너지 페널티
+    weight: 0.20
+    why: SI-SDR은 정답이 0인 구간에서 정의되지 않는다. 남만 말하는 구간을 확실히 무음(-40 dB 이하)으로 눌러야 오디오 편집 트랙에서 남의 목소리가 새지 않고, full 모드에서 Seq2Seq 디코더 환각이 사라진다.
+
+matrix_3x2:
+  backbones: [parakeet_0.6b, cohere_nano, moonshine_base]
+  modes: [turn, full]
+  runs:
+    - sasr_parakeet_turn
+    - sasr_parakeet_full
+    - sasr_cohere_turn
+    - sasr_cohere_full
+    - sasr_moonshine_turn
+    - sasr_moonshine_full
+  standalone_and_hybrid:
+    - sasr_sep_only: 분리기 단독 학습 후 (a) 멀티트랙 WAV 스템 추출, (b) 동결 Qwen-1.7B에 넣어 GSS+Qwen-1.7B와 1:1 분리 대결
+    - sasr_hybrid_moonshine_to_parakeet: 로컬 Moonshine + 저신뢰 구간만 Parakeet/Qwen 라우팅 파레토 곡선

@@ -1,0 +1,15 @@
+{
+  "name": "sasr_sep_only",
+  "backbone": "sep_only",
+  "mode": "full",
+  "asr_weight": 0.0,
+  "sep_overlap_weight": 0.55,
+  "sep_solo_weight": 0.20,
+  "sep_mute_weight": 0.25,
+  "m_weights": [0.25, 0.25, 0.25, 0.25],
+  "val_ms": [1, 2, 3, 4],
+  "batch_size": 4,
+  "grad_accum": 1,
+  "max_steps": 5000,
+  "lr_sep": 0.0004
+}

@@ -1,0 +1,13 @@
+{
+  "name": "sasr_moonshine_full",
+  "backbone": "moonshine_base",
+  "mode": "full",
+  "freeze_decoder": false,
+  "m_weights": [0.25, 0.25, 0.25, 0.25],
+  "val_ms": [1, 2, 3, 4],
+  "batch_size": 2,
+  "grad_accum": 2,
+  "max_steps": 6000,
+  "lr_sep": 0.0003,
+  "lr_asr": 0.0001
+}
