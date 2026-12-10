@@ -698,6 +698,49 @@ class TestSasrSuite(unittest.TestCase):
             self.assertIn("m1_reference", vals[2])
             self.assertIn("m1_reference", vals[3])
 
+    def test_training_rows_fit_the_memory_budget(self) -> None:
+        import random as _random
+
+        from sasr.model import pick_rows_within_budget
+
+        def rows(lens):
+            return [{"X_ref": torch.zeros(1, n), "id": i} for i, n in enumerate(lens)]
+
+        # everything fits: untouched, same objects in the same order
+        small = rows([1000, 2000, 1500])
+        self.assertIs(pick_rows_within_budget(small, 8000, _random.Random(0)), small)
+        # 24 whole 40 s rows (the batch that ran out of memory): only two fit in 8000 row-frames
+        big = rows([4000] * 24)
+        kept = pick_rows_within_budget(big, 8000, _random.Random(0))
+        self.assertEqual(len(kept), 2)
+        self.assertEqual([r["id"] for r in kept], sorted(r["id"] for r in kept))
+        # mixed lengths: the padded size (rows x longest row) never exceeds the budget, whatever the draw
+        seen = set()
+        for seed in range(50):
+            mixed = rows([300, 1900, 700, 2000, 450, 1200, 800, 1600, 250, 1000])
+            kept = pick_rows_within_budget(mixed, 6000, _random.Random(seed))
+            longest = max(r["X_ref"].shape[-1] for r in kept)
+            self.assertLessEqual(len(kept) * longest, 6000)
+            self.assertGreaterEqual(len(kept), 3)
+            seen.update(r["id"] for r in kept)
+        self.assertEqual(seen, set(range(10)), "every row must be reachable over many steps")
+        # a single row longer than the budget is still trained on
+        self.assertEqual(len(pick_rows_within_budget(rows([9000, 9000]), 8000, _random.Random(0))), 1)
+
+        # through the model: the cap applies only when asked for (training), never by default (validation, scoring)
+        cfg = SasrConfig("budget", backbone="stub_mel", mode="full", synthetic=True, full_max_sec=0.0)
+        self.assertEqual(SasrConfig("d", backbone="sep_only").max_row_frames, 8000)
+        model = SASRModel(cfg, device="cpu")
+        S = 16000 * 4
+        audio = torch.randn(1, 4, S) * 0.01
+        mask = torch.ones(1, 4, dtype=torch.bool)
+        act = torch.ones(3, int(4 / 0.25), dtype=torch.bool)
+        whole = model.prepare_spans(audio, mask, [act], None)
+        capped = model.prepare_spans(audio, mask, [act], None, max_row_frames=450, row_rng=_random.Random(1))
+        self.assertEqual(whole.X_ref.shape[0], 3)
+        self.assertEqual(capped.X_ref.shape[0], 1)
+        self.assertEqual(len(capped.owner_talker), 1)
+
     def test_end_to_end_train_loop_and_resume_smoke(self) -> None:
         from sasr.train import train_loop
 

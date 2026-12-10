@@ -66,6 +66,12 @@ class SasrConfig:
     """Longest ``full``-mode window handed to an ASR backbone.  Moonshine is trained on clips up to 30 s and the
     Cohere extractor splits anything longer; 0 keeps the session whole.  The separator-only run is never split."""
 
+    max_row_frames: int = 8000
+    """Training only: most separator input a micro-batch may hold, counted as rows x frames of the longest row
+    (10 ms frames, so 8000 is 80 s of row audio).  The separator keeps about 1.4 MB of activations per row-frame for
+    the backward pass, and a batch of whole 40 s sessions (up to 24 rows) asked for more than 30 GB.  Rows over the
+    budget are dropped at random for that step; 0 keeps every row.  Validation and scoring are never capped."""
+
     # Spatial-Voice Separator architecture
     d_sep: int = 96
     n_sep_blocks: int = 2

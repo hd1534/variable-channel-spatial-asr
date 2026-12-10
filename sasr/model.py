@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import random
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Sequence
@@ -84,6 +85,26 @@ def _load_real_speech_sample(data_root: Path | None, device: torch.device, allow
     return synth, "synthetic_stub_tone"
 
 
+def pick_rows_within_budget(items: list[dict[str, Any]], max_row_frames: int, rng: Any = None) -> list[dict[str, Any]]:
+    """Random subset of rows whose padded size (rows x longest row, in frames) fits ``max_row_frames``.
+
+    Rows are tried in random order and one that would push the padded size over the budget is skipped, so short
+    rows can still fill what a long row left.  At least one row is always kept.  The original order is preserved.
+    """
+    lens = [int(it["X_ref"].shape[-1]) for it in items]
+    if len(items) * max(lens) <= max_row_frames:
+        return items
+    order = list(range(len(items)))
+    (rng or random).shuffle(order)
+    kept: list[int] = []
+    longest = 0
+    for i in order:
+        if not kept or (len(kept) + 1) * max(longest, lens[i]) <= max_row_frames:
+            kept.append(i)
+            longest = max(longest, lens[i])
+    return [items[i] for i in sorted(kept)]
+
+
 class SASRModel(nn.Module):
     """Unified Spatial-Voice Separator + Plug-and-Play Spatial ASR supporting ``turn`` and ``full`` modes."""
 
@@ -130,6 +151,8 @@ class SASRModel(nn.Module):
         activity_step_sec: float = ACTIVITY_STEP_SEC,
         mode_override: str | None = None,
         split_full: bool = True,
+        max_row_frames: int = 0,
+        row_rng: Any = None,
     ) -> PreparedSpans | None:
         """Cut every meeting into the rows the separator and the ASR backbone see.
 
@@ -213,6 +236,8 @@ class SASRModel(nn.Module):
 
         if not items:
             return None
+        if max_row_frames > 0:
+            items = pick_rows_within_budget(items, max_row_frames, row_rng)
 
         max_T = max(it["X_ref"].shape[-1] for it in items)
         max_S = max(it["n_samples"] for it in items)

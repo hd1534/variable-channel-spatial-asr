@@ -110,6 +110,8 @@ def prepare_batch(
         target_audios=rendered["target_audio"],
         words_per_meeting=batch["words"],
         turns_per_meeting=batch["turns"],
+        max_row_frames=model.cfg.max_row_frames,
+        row_rng=rng,
     )
 
 
