@@ -24,9 +24,12 @@ SASR_PROFILES: dict[str, list[str]] = {
         "soundfile==0.13.1",
     ],
     "moonshine": ["transformers>=4.49.0", "accelerate", "tokenizers", "soundfile==0.13.1"],
-    # NeMo 3 lists numba for macOS only: on Linux the CUDA target that the TDT loss needs comes from the ``cu12`` extra
-    # (``numba-cuda[cu12]``), and the CUDA-graph decoder asks for cuda-python >= 12.6 (nemo/core/utils/optional_libs.py).
-    "parakeet": ["nemo_toolkit[asr,cu12]>=2.1.0", "numba-cuda[cu12]", "cuda-python>=12.6,<13", "soundfile==0.13.1"],
+    # NeMo pulls its own torch into the venv, so torchvision and torchaudio are resolved together with it: the base
+    # runtime's copies are built for a different torch and fail on import ("operator torchvision::nms does not exist").
+    # NeMo 3 lists numba for macOS only: on Linux the CUDA target that the TDT loss needs comes from ``numba-cuda``,
+    # and the CUDA-graph decoder asks for cuda-python >= 12.6 (nemo/core/utils/optional_libs.py).  The two CUDA
+    # packages are installed in a second step, matched to the CUDA major version of the venv's own torch.
+    "parakeet": ["nemo_toolkit[asr]>=2.1.0", "torchvision", "torchaudio", "soundfile==0.13.1", "numba-cuda[cu12]", "cuda-python>=12.6,<13"],
 }
 
 SASR_CHECKS: dict[str, str] = {
@@ -40,7 +43,9 @@ SASR_CHECKS: dict[str, str] = {
     # missing, the 0-step check stops at the TDT loss with NeMo's own message, which names the cause.
     "parakeet": (
         "import torch, nemo, nemo.collections.asr as nemo_asr\n"
-        "print('parakeet env ok: nemo', nemo.__version__, '| torch', torch.__version__, '| torch CUDA', torch.version.cuda)\n"
+        "import torchvision, torchaudio\n"
+        "print('parakeet env ok: nemo', nemo.__version__, '| torch', torch.__version__, '| torch CUDA', torch.version.cuda, "
+        "'| GPU visible', torch.cuda.is_available(), '| torchvision', torchvision.__version__, '| torchaudio', torchaudio.__version__)\n"
         "try:\n"
         "    from numba import cuda\n"
         "    print('numba cuda.is_available():', cuda.is_available())\n"
@@ -50,25 +55,38 @@ SASR_CHECKS: dict[str, str] = {
 }
 
 
-def _cuda_major() -> str:
-    """CUDA major version of the runtime's torch build ("12" or "13"); the numba-cuda wheels must match it."""
-    try:
-        import torch
-
-        major = (torch.version.cuda or "").split(".")[0]
-    except Exception:  # noqa: BLE001
-        major = ""
-    return major if major in ("12", "13") else "12"
+def _is_cuda_package(req: str) -> bool:
+    return req.startswith(("numba-cuda", "cuda-python"))
 
 
-def profile_requirements(profile: str) -> list[str]:
-    """Packages of one profile, with the Parakeet CUDA extras matched to the runtime's CUDA major version."""
-    reqs = list(SASR_PROFILES[profile])
-    major = _cuda_major()
-    if profile == "parakeet" and major != "12":
-        nxt = str(int(major) + 1)
-        reqs = [r.replace("cu12", f"cu{major}").replace("cuda-python>=12.6,<13", f"cuda-python>={major},<{nxt}") for r in reqs]
+def cuda_requirements(profile: str, cuda_major: str) -> list[str]:
+    """The profile's CUDA-specific packages for one CUDA major version ("12" or "13"; anything else means 12).
+
+    >>> cuda_requirements("parakeet", "13")
+    ['numba-cuda[cu13]', 'cuda-python>=13,<14']
+    >>> cuda_requirements("parakeet", "12")
+    ['numba-cuda[cu12]', 'cuda-python>=12.6,<13']
+    >>> cuda_requirements("moonshine", "13")
+    []
+    """
+    reqs = [r for r in SASR_PROFILES[profile] if _is_cuda_package(r)]
+    if cuda_major == "13":
+        reqs = [r.replace("cu12", "cu13").replace("cuda-python>=12.6,<13", "cuda-python>=13,<14") for r in reqs]
     return reqs
+
+
+def _venv_cuda_major(python: Path) -> str:
+    done = subprocess.run([str(python), "-c", "import torch; print((torch.version.cuda or '').split('.')[0])"],
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    return done.stdout.strip().splitlines()[-1] if done.returncode == 0 and done.stdout.strip() else ""
+
+
+def _pip(python: Path, profile: str, args: list[str]) -> None:
+    # A notebook does not show a child process's output, so it is captured and put into the error.
+    print(f"[env:{profile}] pip {' '.join(args)}", flush=True)
+    done = subprocess.run([str(python), "-m", "pip", *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if done.returncode != 0:
+        raise RuntimeError(f"[env:{profile}] pip failed ({' '.join(args)}):\n" + "\n".join(done.stdout.splitlines()[-40:]))
 
 
 def _run_check(python: Path, profile: str) -> subprocess.CompletedProcess[str]:
@@ -85,17 +103,15 @@ def setup_sasr_env(profile: str, root: Path = Path("/content/vcsasr-envs")) -> P
     if first.returncode == 0:
         print(first.stdout.strip(), flush=True)
         return python
-    # A notebook does not show a child process's output, so everything below is captured and printed here.
-    reqs = profile_requirements(profile)
-    print(f"[env:{profile}] pip install {' '.join(reqs)}", flush=True)
-    for cmd in ([str(python), "-m", "pip", "install", "--upgrade", "pip"], [str(python), "-m", "pip", "install", *reqs]):
-        done = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        if done.returncode != 0:
-            raise RuntimeError(f"[env:{profile}] pip failed ({' '.join(cmd[2:])}):\n" + "\n".join(done.stdout.splitlines()[-40:]))
+    _pip(python, profile, ["install", "--upgrade", "pip"])
+    _pip(python, profile, ["install", *[r for r in SASR_PROFILES[profile] if not _is_cuda_package(r)]])
+    cuda_reqs = cuda_requirements(profile, _venv_cuda_major(python))
+    if cuda_reqs:
+        _pip(python, profile, ["install", *cuda_reqs])
     check = _run_check(python, profile)
     print(check.stdout.strip(), flush=True)
     if check.returncode != 0:
-        raise RuntimeError(f"[env:{profile}] the import check failed after installing {reqs}:\n" + "\n".join(check.stdout.splitlines()[-40:]))
+        raise RuntimeError(f"[env:{profile}] the import check failed after installing {SASR_PROFILES[profile]}:\n" + "\n".join(check.stdout.splitlines()[-40:]))
     return python
 
 
