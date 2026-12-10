@@ -68,7 +68,7 @@ SASR_CHECKS: dict[str, str] = {
         "    def _one(a):\n"
         "        a[0] = 1.0\n"
         "    arr = cuda.to_device(np.zeros(1, dtype=np.float32))\n"
-        "    _one(arr)\n"
+        "    _one[1, 1](arr)\n"
         "    assert arr.copy_to_host()[0] == 1.0\n"
         "    print('numba CUDA kernel compiled and ran | numpy', np.__version__)\n"
     ),
