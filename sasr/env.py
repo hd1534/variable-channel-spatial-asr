@@ -17,6 +17,10 @@ from pathlib import Path
 
 from setup_asr_env import ensure_pip
 
+# numba-cuda still registers ``np.row_stack``, which newer NumPy no longer has; the TDT loss then dies while compiling
+# its first CUDA kernel.  2.2 is the line this repository already pins (requirements.txt).
+NUMPY_FOR_NUMBA = "numpy>=2.1,<2.3"
+
 SASR_PROFILES: dict[str, list[str]] = {
     "cohere": [
         "git+https://github.com/huggingface/transformers.git",
@@ -33,7 +37,7 @@ SASR_PROFILES: dict[str, list[str]] = {
     # and the CUDA-graph decoder asks for cuda-python >= 12.6 (nemo/core/utils/optional_libs.py).  The two CUDA
     # packages are installed in a second step, matched to the CUDA major version of the venv's own torch.
     "parakeet": [
-        "nemo_toolkit[asr]>=2.1.0", "torchvision", "torchaudio", "soundfile==0.13.1",
+        "nemo_toolkit[asr]>=2.1.0", "torchvision", "torchaudio", "soundfile==0.13.1", NUMPY_FOR_NUMBA,
         "speechbrain==1.1.2", "scipy", "safetensors", "huggingface_hub",
         "pyroomacoustics @ git+https://github.com/LCAV/pyroomacoustics@v0.8.5",
         "numba-cuda[cu12]", "cuda-python>=12.6,<13",
@@ -50,18 +54,23 @@ SASR_CHECKS: dict[str, str] = {
     ),
     "moonshine": "from transformers import MoonshineForConditionalGeneration; print('moonshine env ok')",
     # The TDT loss raises without numba's CUDA target, so a GPU runtime must see it; a CPU runtime only needs the import.
-    # Only the NeMo import decides whether the env is usable.  numba's CUDA target is reported, not asserted: when it is
-    # missing, the 0-step check stops at the TDT loss with NeMo's own message, which names the cause.
+    # On a GPU runtime a one-line CUDA kernel is compiled and run, because that is what the TDT loss does on its first
+    # step: an env where the imports work but numba cannot compile (NumPy too new, missing NVVM) must be rebuilt.
     "parakeet": (
         "import torch, nemo, nemo.collections.asr as nemo_asr\n"
         "import torchvision, torchaudio, speechbrain, pyroomacoustics, scipy, safetensors, soundfile\n"
         "print('parakeet env ok: nemo', nemo.__version__, '| torch', torch.__version__, '| torch CUDA', torch.version.cuda, "
         "'| GPU visible', torch.cuda.is_available(), '| torchvision', torchvision.__version__, '| torchaudio', torchaudio.__version__)\n"
-        "try:\n"
+        "if torch.cuda.is_available():\n"
+        "    import numpy as np\n"
         "    from numba import cuda\n"
-        "    print('numba cuda.is_available():', cuda.is_available())\n"
-        "except Exception as exc:\n"
-        "    print('numba CUDA target could not be loaded:', type(exc).__name__, exc)\n"
+        "    @cuda.jit\n"
+        "    def _one(a):\n"
+        "        a[0] = 1.0\n"
+        "    arr = cuda.to_device(np.zeros(1, dtype=np.float32))\n"
+        "    _one(arr)\n"
+        "    assert arr.copy_to_host()[0] == 1.0\n"
+        "    print('numba CUDA kernel compiled and ran | numpy', np.__version__)\n"
     ),
 }
 
@@ -131,7 +140,8 @@ def setup_sasr_env(profile: str, root: Path = Path("/content/vcsasr-envs")) -> P
     _pip(python, profile, ["install", *[r for r in SASR_PROFILES[profile] if not _is_cuda_package(r)]])
     cuda_reqs = cuda_requirements(profile, _venv_cuda_major(python))
     if cuda_reqs:
-        _pip(python, profile, ["install", *cuda_reqs])
+        # repeat the NumPy bound so this second step cannot move NumPy out of the range numba-cuda accepts
+        _pip(python, profile, ["install", *cuda_reqs, *[r for r in SASR_PROFILES[profile] if r.startswith("numpy")]])
     check = _run_check(python, profile)
     print(check.stdout.strip(), flush=True)
     if check.returncode != 0:
