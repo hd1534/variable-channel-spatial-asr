@@ -745,6 +745,22 @@ class TestSasrSuite(unittest.TestCase):
             self.assertEqual(resumed["skipped_nan_steps"], 1)
             self.assertGreaterEqual(resumed["wall_sec"], saved["wall_sec"])
 
+            # A step that runs out of GPU memory is skipped the same way and the run goes on to finish
+            calls["n"] = 0
+
+            def _oom_first(self_m: SASRModel, spans: object) -> tuple[torch.Tensor, dict[str, float]]:
+                calls["n"] += 1
+                if calls["n"] == 1:
+                    raise torch.cuda.OutOfMemoryError("CUDA out of memory (test)")
+                return orig_compute(self_m, spans)  # type: ignore[arg-type]
+
+            with mock.patch.object(SASRModel, "compute_loss", _oom_first):
+                oom = sasr_train.train_loop(cfg, tmp / "data", tmp / "oom", tmp / "banks", [], "cpu")
+            self.assertEqual(oom["trained_steps"], 2)
+            self.assertEqual(oom["skipped_nan_steps"], 1)
+            oom_rows = [json.loads(line) for line in (tmp / "oom" / "metrics.jsonl").read_text(encoding="utf-8").splitlines()]
+            self.assertTrue(any(row.get("skipped_oom") == 1.0 for row in oom_rows))
+
             # the true-activity pass is scored only at the last step of a run; model selection reads the disturbed one
             vals = {}
             for line in (tmp / "keep" / "metrics.jsonl").read_text(encoding="utf-8").splitlines():

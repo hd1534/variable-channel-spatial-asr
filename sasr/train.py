@@ -32,6 +32,9 @@ from typing import Any, Sequence
 if __package__ in (None, "") and str(Path(__file__).resolve().parents[1]) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+# Read when CUDA starts: lets the allocator grow segments instead of failing while reserved memory sits unused.
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+
 import numpy as np  # noqa: E402
 import soundfile as sf  # noqa: E402
 import torch  # noqa: E402
@@ -555,16 +558,30 @@ def train_loop(
         opt.zero_grad(set_to_none=True)
         step_stats: dict[str, float] = {}
         bad_micro = False
+        out_of_memory = False
         for _ in range(eff_accum):
             batch = next(it)
-            spans = prepare_batch(model, batch, voice_enc, device, rng, cfg.disturb_prob, row_frames)
-            if spans is None:
-                continue
-            loss, st = model.compute_loss(spans)
-            if not bool(torch.isfinite(loss).all().item()):
+            loss = spans = None
+            try:
+                spans = prepare_batch(model, batch, voice_enc, device, rng, cfg.disturb_prob, row_frames)
+                if spans is None:
+                    continue
+                loss, st = model.compute_loss(spans)
+                if not bool(torch.isfinite(loss).all().item()):
+                    bad_micro = True
+                    break
+                (loss / eff_accum).backward()
+            except torch.cuda.OutOfMemoryError:
+                # The row budget bounds the separator input, not the transducer joint (rows x frames x tokens x
+                # vocabulary), so a rare long batch can exceed the card.  Drop this step instead of ending the run.
+                out_of_memory = True
+            if out_of_memory:
+                loss = spans = batch = None
+                opt.zero_grad(set_to_none=True)
+                torch.cuda.empty_cache()
                 bad_micro = True
+                print(f"[sasr:{cfg.name}] step {step}: out of GPU memory, step skipped", flush=True)
                 break
-            (loss / eff_accum).backward()
             for k, v in st.items():
                 step_stats[k] = step_stats.get(k, 0.0) + v / eff_accum
 
@@ -581,11 +598,11 @@ def train_loop(
             opt.zero_grad(set_to_none=True)
             skipped_steps += 1
             bad_in_a_row += 1
-            step_stats["skipped_nan"] = 1.0
+            step_stats["skipped_oom" if out_of_memory else "skipped_nan"] = 1.0
             if bad_in_a_row >= MAX_CONSECUTIVE_BAD_STEPS:
                 # Skipping forever would reach max_steps and write a summary that reads as a finished run.
                 raise RuntimeError(
-                    f"[sasr:{cfg.name}] {bad_in_a_row} optimiser steps in a row had a non-finite loss or gradient "
+                    f"[sasr:{cfg.name}] {bad_in_a_row} optimiser steps in a row ran out of GPU memory or had a non-finite loss or gradient "
                     f"(last at step {step}); stopping instead of recording an untrained run as complete"
                 )
 
