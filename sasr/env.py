@@ -36,12 +36,43 @@ SASR_CHECKS: dict[str, str] = {
     ),
     "moonshine": "from transformers import MoonshineForConditionalGeneration; print('moonshine env ok')",
     # The TDT loss raises without numba's CUDA target, so a GPU runtime must see it; a CPU runtime only needs the import.
+    # Only the NeMo import decides whether the env is usable.  numba's CUDA target is reported, not asserted: when it is
+    # missing, the 0-step check stops at the TDT loss with NeMo's own message, which names the cause.
     "parakeet": (
-        "import torch, nemo.collections.asr as nemo_asr; from numba import cuda; "
-        "assert (not torch.cuda.is_available()) or cuda.is_available(), 'numba CUDA target is unavailable'; "
-        "print('parakeet env ok, numba cuda:', cuda.is_available())"
+        "import torch, nemo, nemo.collections.asr as nemo_asr\n"
+        "print('parakeet env ok: nemo', nemo.__version__, '| torch', torch.__version__, '| torch CUDA', torch.version.cuda)\n"
+        "try:\n"
+        "    from numba import cuda\n"
+        "    print('numba cuda.is_available():', cuda.is_available())\n"
+        "except Exception as exc:\n"
+        "    print('numba CUDA target could not be loaded:', type(exc).__name__, exc)\n"
     ),
 }
+
+
+def _cuda_major() -> str:
+    """CUDA major version of the runtime's torch build ("12" or "13"); the numba-cuda wheels must match it."""
+    try:
+        import torch
+
+        major = (torch.version.cuda or "").split(".")[0]
+    except Exception:  # noqa: BLE001
+        major = ""
+    return major if major in ("12", "13") else "12"
+
+
+def profile_requirements(profile: str) -> list[str]:
+    """Packages of one profile, with the Parakeet CUDA extras matched to the runtime's CUDA major version."""
+    reqs = list(SASR_PROFILES[profile])
+    major = _cuda_major()
+    if profile == "parakeet" and major != "12":
+        nxt = str(int(major) + 1)
+        reqs = [r.replace("cu12", f"cu{major}").replace("cuda-python>=12.6,<13", f"cuda-python>={major},<{nxt}") for r in reqs]
+    return reqs
+
+
+def _run_check(python: Path, profile: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run([str(python), "-c", SASR_CHECKS[profile]], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 
 
 def setup_sasr_env(profile: str, root: Path = Path("/content/vcsasr-envs")) -> Path:
@@ -50,11 +81,21 @@ def setup_sasr_env(profile: str, root: Path = Path("/content/vcsasr-envs")) -> P
     if not python.is_file():
         venv.EnvBuilder(with_pip=False, system_site_packages=True).create(directory)
     ensure_pip(python)
-    if subprocess.run([str(python), "-c", SASR_CHECKS[profile]], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
+    first = _run_check(python, profile)
+    if first.returncode == 0:
+        print(first.stdout.strip(), flush=True)
         return python
-    subprocess.run([str(python), "-m", "pip", "install", "--upgrade", "pip"], check=True)
-    subprocess.run([str(python), "-m", "pip", "install", *SASR_PROFILES[profile]], check=True)
-    subprocess.run([str(python), "-c", SASR_CHECKS[profile]], check=True)
+    # A notebook does not show a child process's output, so everything below is captured and printed here.
+    reqs = profile_requirements(profile)
+    print(f"[env:{profile}] pip install {' '.join(reqs)}", flush=True)
+    for cmd in ([str(python), "-m", "pip", "install", "--upgrade", "pip"], [str(python), "-m", "pip", "install", *reqs]):
+        done = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        if done.returncode != 0:
+            raise RuntimeError(f"[env:{profile}] pip failed ({' '.join(cmd[2:])}):\n" + "\n".join(done.stdout.splitlines()[-40:]))
+    check = _run_check(python, profile)
+    print(check.stdout.strip(), flush=True)
+    if check.returncode != 0:
+        raise RuntimeError(f"[env:{profile}] the import check failed after installing {reqs}:\n" + "\n".join(check.stdout.splitlines()[-40:]))
     return python
 
 
