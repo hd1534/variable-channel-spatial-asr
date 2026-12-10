@@ -18,6 +18,7 @@ Key invariants enforced across Parakeet-0.6B, Cohere-Nano, and Moonshine-Base:
 from __future__ import annotations
 
 import inspect
+import logging
 import math
 from abc import ABC, abstractmethod
 from typing import Any, Sequence
@@ -33,6 +34,31 @@ from sasr.physics import SR
 
 MAX_TOKENS_PER_SEC = 7.0
 MIN_CAP_TOKENS = 12
+
+
+class _DropMaxLengthNotice(logging.Filter):
+    """Drop the per-call notice that ``max_new_tokens`` overrides the checkpoint's ``max_length``.
+
+    Decoding is unchanged: ``max_new_tokens`` already took precedence. Validation decodes row by row,
+    so the notice otherwise prints hundreds of identical lines per validation.
+
+    >>> f = _DropMaxLengthNotice()
+    >>> rec = lambda m: logging.LogRecord("x", logging.WARNING, "", 0, m, None, None)
+    >>> f.filter(rec("Both `max_new_tokens` (=36) and `max_length`(=194) seem to have been set."))
+    False
+    >>> f.filter(rec("another warning"))
+    True
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return "Both `max_new_tokens`" not in record.getMessage()
+
+
+def quiet_max_length_notice() -> None:
+    """Attach the filter once to the logger that emits the notice."""
+    logger = logging.getLogger("transformers.generation.utils")
+    if not any(isinstance(f, _DropMaxLengthNotice) for f in logger.filters):
+        logger.addFilter(_DropMaxLengthNotice())
 
 
 def duration_capped_max_tokens(sample_lens: torch.Tensor, limit: int) -> int:
@@ -879,6 +905,7 @@ class CohereAsrBackbone(SpatialBackbone):
         import numpy as np
         from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
 
+        quiet_max_length_notice()
         self.cfg = cfg
         dtype = torch.bfloat16 if device.startswith("cuda") and torch.cuda.is_bf16_supported() else torch.float32
         self._model_dtype: torch.dtype = dtype
@@ -1180,6 +1207,7 @@ class MoonshineBackbone(SpatialBackbone):
         super().__init__()
         from transformers import AutoProcessor, MoonshineForConditionalGeneration
 
+        quiet_max_length_notice()
         self.cfg = cfg
         dtype = torch.bfloat16 if device.startswith("cuda") and torch.cuda.is_bf16_supported() else torch.float32
         self._model_dtype: torch.dtype = dtype
