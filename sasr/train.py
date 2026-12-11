@@ -300,8 +300,12 @@ def score_eval_hard(
     device: str,
     limit: int = 0,
     masks: Sequence[str] | None = None,
+    keep_turns: bool = False,
 ) -> dict[str, Any]:
-    """Score cpWER on an ``eval-hard`` set using ``activity.jsonl`` (from ``meeting_asr.py activity``) or oracle."""
+    """Score cpWER on an ``eval-hard`` set using ``activity.jsonl`` (from ``meeting_asr.py activity``) or oracle.
+
+    ``keep_turns`` also keeps every transcribed turn ``{talker, start, end, text}`` (talker = row of the activity), for the demo.
+    """
     model.eval()
     truth_rows, meta = read_set(set_dir)
     keep_sessions = set(list(dict.fromkeys(r["session_id"] for r in truth_rows))[: limit or None])
@@ -350,6 +354,8 @@ def score_eval_hard(
             "spk_acc": None,
             "errors": err,
             "words": words,
+            **({"turns": [{"talker": int(r["talker"]), "start": t["start_sec"], "end": t["end_sec"], "text": t["text"]}
+                          for r in pred_rows for t in r["turns"] if t["text"].strip()]} if keep_turns else {}),
         })
 
     tot_e = sum(e for e, _ in by_m.values())
@@ -663,6 +669,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     p.add_argument("--ecapa-dir", type=str, default=None)
     p.add_argument("--device", type=str, default="cuda" if torch.cuda.is_available() else "cpu")
     p.add_argument("--eval-set", type=Path, default=None)
+    p.add_argument("--keep-turns", action="store_true", help="with --eval-set: keep every transcribed turn (demo)")
     p.add_argument("--export-stems-set", type=Path, default=None)
     p.add_argument("--activity", type=Path, default=None)
     p.add_argument("--masks", type=str, nargs="*", default=None)
@@ -695,7 +702,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         model.load_trainable(kept["model"], strict_separator=True)
 
         if args.eval_set is not None:
-            res = score_eval_hard(model, args.eval_set, args.activity, voice_enc, args.device, limit=args.limit, masks=args.masks)
+            res = score_eval_hard(model, args.eval_set, args.activity, voice_enc, args.device, limit=args.limit, masks=args.masks,
+                                  keep_turns=args.keep_turns)
             res["best_step"] = kept.get("step")
             res["warm_started"] = kept.get("warm_started", bool(kept.get("started_from", "")))
             if args.out is not None:

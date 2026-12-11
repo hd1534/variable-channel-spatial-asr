@@ -299,8 +299,8 @@ def all_space_embeddings(set_dir: Path, window_sec: float, cases: Sequence[str],
 
 
 def run_cluster(set_dir: Path, system: str, count: str, window_sec: float, limit: int = 0, workers: int = 1,
-                cache_file: Path | None = None, vad: str = "energy") -> list[dict[str, Any]]:
-    """One result per case."""
+                cache_file: Path | None = None, vad: str = "energy", with_pred: bool = False) -> list[dict[str, Any]]:
+    """One result per case; ``with_pred`` adds the talker chosen in every window (``pred``, for the demo)."""
     import numpy as np
     import soundfile as sf
 
@@ -340,7 +340,8 @@ def run_cluster(set_dir: Path, system: str, count: str, window_sec: float, limit
             pred = cluster(E, speech, row["n_talkers"] if count == "known" else None)
         results.append({"case_id": row["case_id"], "M": len(channels), "n_talkers": row["n_talkers"],
                         "spk_acc": speaker_accuracy(truth_labels(row, T), pred),
-                        "found": int(len(set(pred[speech].tolist())))})
+                        "found": int(len(set(pred[speech].tolist()))),
+                        **({"pred": pred.tolist()} if with_pred else {})})
     return results
 
 
@@ -420,8 +421,11 @@ def run_trained(set_dir: Path, run_dir: Path, device: str, limit: int = 0, ecapa
     return results
 
 
-def run_segments(set_dir: Path, segments_path: Path, partial: bool = False) -> list[dict[str, Any]]:
-    """Score native segments; every case uses the recording of its reference microphone."""
+def run_segments(set_dir: Path, segments_path: Path, partial: bool = False, with_pred: bool = False) -> list[dict[str, Any]]:
+    """Score native segments; every case uses the recording of its reference microphone.
+
+    ``with_pred`` also keeps the talker of every window and the segments (talker numbered as in ``pred``), for the demo.
+    """
     import numpy as np
 
     from modern_asr import moss_resync_rows, normalize_segments
@@ -469,6 +473,10 @@ def run_segments(set_dir: Path, segments_path: Path, partial: bool = False) -> l
         if transcribes:
             result["errors"], result["words"] = cp_word_errors(row["final_transcripts_reference"],
                                                                {k: " ".join(v) for k, v in texts.items()})
+        if with_pred:
+            result["pred"] = pred.tolist()
+            result["segments"] = [{"talker": ids[s["speaker_id"]], "start": round(float(s["start_time"]), 2),
+                                   "end": round(float(s["end_time"]), 2), "text": s["text"]} for s in sorted(segments, key=lambda s: s["start_time"])]
         results.append(result)
     return results
 
@@ -530,6 +538,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     s.add_argument("--set", type=Path, required=True)
     s.add_argument("--segments", type=Path, required=True)
     s.add_argument("--partial", action="store_true", help="skip cases whose recording was not run")
+    s.add_argument("--with-pred", action="store_true", help="keep the talker per window and the segments (demo)")
     s.add_argument("--out", type=Path, required=True)
     j = sub.add_parser("jobs")
     j.add_argument("--sets", nargs="+", required=True)
@@ -558,7 +567,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         results = run_trained(args.set, args.run, args.device or ("cuda" if torch.cuda.is_available() else "cpu"), args.limit,
                               args.ecapa_dir)
     else:
-        results = run_segments(args.set, args.segments, args.partial)
+        results = run_segments(args.set, args.segments, args.partial, args.with_pred)
     used = finished_run(args.run) if args.action == "model" else {}
     report = {"scoring": SCORING, **used, "set": args.set.name, "observation_mode": "full_audio", "official": False,
               "system": getattr(args, "system", None) or (args.run.name if args.action == "model" else str(args.segments)),
