@@ -3797,6 +3797,7 @@ layout();show(null);window.sasrLayout=layout;
           <div class="subtopic-block">
             <h3 id="demo-how" class="subtopic-h3" data-subtopic="16.1 읽는 법과 출처"><span class="sub-num">16.1</span>읽는 법과 출처</h3>
             <p>색은 사람, 빨간 상자는 틀린 곳, 띠 아래 숫자는 구간별 <code>Spk Acc</code>입니다. A와 D는 같은 사람의 목소리를 다른 자리에서 낸 것이고, E는 A와 같은 자리에 앉은 다른 사람입니다.</p>
+            <p>실제 회의에서는 말하는 구간이 이렇게 반듯하게 나뉘지 않습니다. 이 데모는 조건마다 차이가 눈에 보이도록, 구간을 가르기 쉽게 나눠서 만든 회의입니다.</p>
             <details><summary>자세한 읽는 법과 출처</summary>
             <ul>
               <li><strong>사람과 구간</strong>: A와 D는 같은 사람(LibriSpeech 화자 하나)의 서로 다른 문장을 다른 자리에서 냅니다(<code>twin</code>). E는 A와 같은 자리에 앉은 다른 사람입니다(<code>together</code>). C는 B와 같은 성별이면서 <code>test-clean</code>에서 B와 목소리 임베딩(ECAPA)이 가장 가까운 사람입니다(<code>similar</code>). 구간마다 두 사람이 문장 하나씩 번갈아 말하고, <code>overlap</code> 구간에서는 앞사람이 끝나기 0.5~2초 전에 다음 사람이 시작합니다.</li>
@@ -3830,15 +3831,7 @@ layout();show(null);window.sasrLayout=layout;
             </ul>
           </div>
 
-          <div class="subtopic-block">
-            <h3 id="concl-open" class="subtopic-h3" data-subtopic="17.2 남은 것"><span class="sub-num">17.2</span>남은 것</h3>
-            <ul>
-              <li><strong>덜 채점한 것</strong>: 공개 모델(Nemotron-3-Diarization, MOSS-Transcribe-Diarize, VibeVoice-ASR)은 6세트만(VibeVoice-ASR는 세트마다 5세션), 자르기·GSS + 동결 Qwen3-ASR의 전사(<code>cpWER</code>)는 3세트 × 5세션만 채점했습니다.</li>
-              <li><strong>풀지 못한 것</strong>: 같은 목소리 둘을 마이크 하나로 가르는 것(<code>twin</code> M = 1에서 가장 높은 <code>meeting_h</code>도 clean 0.825 · noisy 0.787). <code>meeting_b</code>의 인원 맞힘은 M = 1에서 0.472이고, 겹친 구간의 DER은 M = 4에서도 0.26입니다.</li>
-              <li><strong>결과의 범위</strong>: 시드가 하나라 2~4위(차이 0.3%p)는 순위를 가를 만한 차이가 아닙니다. 평가는 모두 같은 시뮬레이터로 만든 합성 데이터 안에서의 일반화입니다(<a href="#data-table" data-goto-anchor="data-table">5.1절</a>).</li>
-            </ul>
-          </div>
-        </section>
+</section>
 
         <nav class="tab-pager" aria-label="이전 및 다음 구분 이동"><a href="#results" class="pager-link pager-prev" data-goto-tab="results"><span class="pager-dir">← 이전 구분</span><span class="pager-title">리더보드</span></a><a href="#history" class="pager-link pager-next" data-goto-tab="history"><span class="pager-dir">다음 구분 →</span><span class="pager-title">히스토리</span></a></nav>
       </div>
