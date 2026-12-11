@@ -1340,6 +1340,58 @@ def loss_chart() -> str:
             </figure>"""
 
 
+VAL_BY_M = {  # meeting_b, validation scenes "twin": Spk Acc by number of mics, (step, acc) from metrics.jsonl (kind = val)
+    "M = 4": [(2000, 0.937), (4000, 0.968), (6000, 0.964), (8000, 0.96), (10000, 0.972), (12000, 0.981), (14000, 0.98), (16000, 0.984), (18000, 0.986), (20000, 0.989), (22000, 0.984), (24000, 0.984), (26000, 0.987), (28000, 0.987), (30000, 0.987)],
+    "M = 3": [(2000, 0.925), (4000, 0.948), (6000, 0.963), (8000, 0.947), (10000, 0.962), (12000, 0.973), (14000, 0.965), (16000, 0.974), (18000, 0.975), (20000, 0.985), (22000, 0.981), (24000, 0.981), (26000, 0.978), (28000, 0.983), (30000, 0.982)],
+    "M = 2": [(2000, 0.828), (4000, 0.888), (6000, 0.887), (8000, 0.909), (10000, 0.915), (12000, 0.937), (14000, 0.927), (16000, 0.943), (18000, 0.942), (20000, 0.953), (22000, 0.947), (24000, 0.956), (26000, 0.953), (28000, 0.953), (30000, 0.955)],
+    "M = 1": [(2000, 0.626), (4000, 0.649), (6000, 0.712), (8000, 0.73), (10000, 0.724), (12000, 0.722), (14000, 0.747), (16000, 0.747), (18000, 0.751), (20000, 0.763), (22000, 0.755), (24000, 0.745), (26000, 0.764), (28000, 0.765), (30000, 0.771)],
+}
+VAL_MODELS = {  # validation scenes "easy": Spk Acc averaged over M = 1..4 with equal weight, (step, acc)
+    "meeting_h": [(2000, 0.882), (4000, 0.911), (6000, 0.921), (8000, 0.926), (10000, 0.932), (12000, 0.939), (14000, 0.941), (16000, 0.943), (18000, 0.953), (20000, 0.952), (22000, 0.951), (24000, 0.954), (26000, 0.958), (28000, 0.96), (30000, 0.961)],
+    "meeting_b12": [(2000, 0.796), (4000, 0.851), (6000, 0.876), (8000, 0.896), (10000, 0.904), (12000, 0.912), (14000, 0.927), (16000, 0.931), (18000, 0.937), (20000, 0.943), (22000, 0.946), (24000, 0.946), (26000, 0.949), (28000, 0.946), (30000, 0.95)],
+    "meeting_b_nolevel": [(2000, 0.841), (4000, 0.87), (6000, 0.887), (8000, 0.903), (10000, 0.906), (12000, 0.917), (14000, 0.921), (16000, 0.925), (18000, 0.929), (20000, 0.939), (22000, 0.944)],
+    "meeting_b": [(2000, 0.837), (4000, 0.872), (6000, 0.888), (8000, 0.895), (10000, 0.91), (12000, 0.919), (14000, 0.915), (16000, 0.94), (18000, 0.933), (20000, 0.939), (22000, 0.94), (24000, 0.944), (26000, 0.952), (28000, 0.947), (30000, 0.948)],
+    "meeting_voice": [(2000, 0.71), (4000, 0.8), (6000, 0.846), (8000, 0.812), (10000, 0.873), (12000, 0.886), (14000, 0.9), (16000, 0.913), (18000, 0.897), (20000, 0.914)],
+}
+
+
+def _steps_chart(tid: str, title: str, ylabel: str, series, colors, lo: float, hi: float, ticks, caption: str) -> str:
+    X0, X1, Y0, Y1 = 70, 440, 30, 250
+    X = lambda step: X0 + step / 30000 * (X1 - X0)  # noqa: E731
+    Y = lambda v: Y1 - (v - lo) / (hi - lo) * (Y1 - Y0)  # noqa: E731
+    g = []
+    for v in ticks:
+        g.append(f'<line x1="{X0}" x2="{X1}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" class="ln"/><text class="mut" x="{X0 - 8}" y="{Y(v) + 4:.1f}" text-anchor="end">{v:.1f}</text>')
+    for s in (0, 10000, 20000, 30000):
+        g.append(f'<text class="mut" x="{X(s):.1f}" y="{Y1 + 20}" text-anchor="middle">{s:,}</text>')
+    g.append(f'<text class="mut" x="{(X0 + X1) / 2}" y="{Y1 + 40}" text-anchor="middle">학습 걸음</text>')
+    g.append(f'<text class="mut" x="{X0 - 50}" y="{Y0 - 12}">{ylabel}</text>')
+    for k, (name, pts) in enumerate(series.items()):
+        color = colors[k]
+        line = " ".join(f"{X(s):.1f},{Y(v):.1f}" for s, v in pts)
+        g.append(f'<polyline points="{line}" fill="none" style="stroke:{color}" stroke-width="2"/>')
+        g.extend(f'<circle cx="{X(s):.1f}" cy="{Y(v):.1f}" r="2.5" style="fill:{color}"><title>{name}, {s:,}걸음: {v:.3f}</title></circle>' for s, v in pts)
+        y = 44 + k * 26
+        g.append(f'<line x1="466" x2="494" y1="{y - 4}" y2="{y - 4}" style="stroke:{color}" stroke-width="2"/><text x="502" y="{y}">{name}</text>')
+    return f"""<figure class="fig-box fig-new"{SMALL}>
+              <svg class="vf" viewBox="0 0 680 300" role="img" aria-labelledby="{tid}">
+                <title id="{tid}">{title}</title>
+                {"".join(g)}
+              </svg>
+              <figcaption>{caption}</figcaption>
+            </figure>"""
+
+
+def val_charts() -> str:
+    a = _steps_chart("val-m-t", "meeting_b의 검증 Spk Acc, 마이크 수별 (같은 목소리 둘인 검증 장면)", "검증 Spk Acc (twin 장면)", VAL_BY_M,
+                     [SPK[0], SPK[1], SPK[4], SPK[2]], 0.5, 1.0, (0.5, 0.6, 0.7, 0.8, 0.9, 1.0),
+                     "<code>meeting_b</code>를 학습하는 동안 2,000걸음마다 잰 검증 <code>Spk Acc</code>입니다(같은 목소리 둘이 다른 자리에 앉은 검증 장면). 마이크 2개 이상에서는 학습이 진행될수록 올라 0.95를 넘고, 마이크 하나에서는 0.8 아래에 머뭅니다. 검증 장면의 값이고 평가셋 점수(표 15.1)가 아닙니다.")
+    b = _steps_chart("val-models-t", "회의 모델 다섯 개의 검증 Spk Acc (보통 검증 장면, M = 1~4 평균)", "검증 Spk Acc (easy 장면)", VAL_MODELS,
+                     [LOSS_STYLE[k] for k in VAL_MODELS], 0.6, 1.0, (0.6, 0.7, 0.8, 0.9, 1.0),
+                     "회의 모델 다섯 개의 검증 <code>Spk Acc</code>입니다(보통 검증 장면, M = 1~4를 같은 비중으로 평균). <code>meeting_b_nolevel</code>과 <code>meeting_voice</code>는 내려받아 둔 기록이 중간까지만 있습니다. 검증 장면의 값이고 평가셋 점수가 아닙니다.")
+    return a + "\n" + b
+
+
 # ---------------------------------------------------------------- inject
 
 
@@ -1675,6 +1727,7 @@ def inject(html: str) -> str:
     html = put(html, "wer-chart", wer_chart(), '<div tabindex="0" role="region" aria-labelledby="cap-wer-res"')
     html = put(html, "lb-both", lb_both(), "")
     html = put(html, "loss", loss_chart(), "<!-- ARCH:meeting -->")
+    html = put(html, "val-curves", val_charts(), "<!-- ARCH:meeting -->")
     # the stage-1 model is drawn under the stage-1 systems (14.3), where its "4. Proposed" row is
     if "<!-- fig:carry -->" in html:
         a, b = html.index("<!-- fig:carry -->"), html.index("<!-- /fig:carry -->") + len("<!-- /fig:carry -->")
