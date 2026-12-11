@@ -1205,7 +1205,7 @@ CHART = [  # copied from table 9.1 (M = 1, 2, 3, 4)
 ]
 
 
-def chart() -> str:
+def _spk_body() -> str:
     X0, X1, Y0, Y1 = 70, 440, 30, 250
     lo, hi = 0.4, 1.0
     X = lambda m: X0 + (m - 1) * (X1 - X0) / 3  # noqa: E731
@@ -1226,14 +1226,81 @@ def chart() -> str:
         y = 44 + k * 26
         legend.append(f'<line x1="466" x2="494" y1="{y - 4}" y2="{y - 4}" style="stroke:{color}" stroke-width="2"{d}/>'
                       f'<text x="502" y="{y}">{k + 1}. {name}</text>')
-    return f"""<figure class="fig-box fig-new">
+    legend.append(f'<text class="mut" x="466" y="{44 + len(CHART) * 26 + 6}">번호는 순위(네 M의 평균)</text>')
+    return "".join(g) + "".join(legend)
+
+
+WER = [  # copied from table 15.2 (cpWER at M = 4, M = 1; SASR rows are the turn runs); None = not applicable
+    ("자르기 + Qwen3-ASR", 0.061, 0.341),
+    ("GSS + Qwen3-ASR", 0.030, None),
+    ("C2", 0.173, 0.409),
+    ("C3", 0.171, 0.464),
+    ("SASR · Parakeet", 0.060, 0.350),
+    ("SASR · Cohere", 0.061, 0.357),
+    ("SASR · Moonshine", 0.186, 0.509),
+    ("MOSS (공개 모델)", None, 0.323),
+    ("VibeVoice (공개 모델)", None, 0.399),
+]
+
+
+def _wer_body() -> str:
+    X0, W, top, rh, hi = 150, 250, 44, 27, 0.55
+    g = [f'<text class="mut" x="{X0}" y="18">cpWER (낮을수록 좋음)</text>']
+    for v in (0.0, 0.1, 0.2, 0.3, 0.4, 0.5):
+        x = X0 + v / hi * W
+        g.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{top - 6}" y2="{top + len(WER) * rh}" class="ln"/>'
+                 f'<text class="mut" x="{x:.1f}" y="{top + len(WER) * rh + 16}" text-anchor="middle">{v:.1f}</text>')
+    for k, (name, m4, m1) in enumerate(WER):
+        y = top + k * rh
+        g.append(f'<text x="{X0 - 8}" y="{y + 14}" text-anchor="end">{name}</text>')
+        for n, (v, color, lab) in enumerate(((m4, SPK[0], "M = 4"), (m1, SPK[2], "M = 1"))):
+            yy = y + 2 + n * 10
+            if v is None:
+                g.append(f'<text class="mut" x="{X0 + 4}" y="{yy + 8}" style="font-size:9px">{lab} 해당 없음</text>')
+                continue
+            g.append(f'<rect x="{X0}" y="{yy}" width="{v / hi * W:.1f}" height="8" style="fill:{color}"><title>{name}, {lab}: {v:.3f}</title></rect>'
+                     f'<text class="mut" x="{X0 + v / hi * W + 4:.1f}" y="{yy + 8}" style="font-size:9px">{v:.3f}</text>')
+    ly = top + len(WER) * rh + 36
+    g.append(f'<rect x="{X0}" y="{ly - 8}" width="14" height="8" style="fill:{SPK[0]}"/><text class="mut" x="{X0 + 20}" y="{ly}">마이크 4개</text>'
+             f'<rect x="{X0 + 100}" y="{ly - 8}" width="14" height="8" style="fill:{SPK[2]}"/><text class="mut" x="{X0 + 120}" y="{ly}">마이크 1개</text>')
+    return "".join(g)
+
+
+WER_H = 44 + len(WER) * 27 + 46
+SMALL = ' style="max-inline-size: 38rem; margin-inline: auto;"'
+
+
+def chart() -> str:
+    return f"""<figure class="fig-box fig-new"{SMALL}>
               <svg class="vf" viewBox="0 0 680 300" role="img" aria-labelledby="ch-t">
                 <title id="ch-t">켜진 마이크 수에 따른 Spk Acc (표 15.1의 값)</title>
-                {"".join(g)}
-                {"".join(legend)}
-                <text class="mut" x="466" y="{44 + len(CHART) * 26 + 6}">번호는 순위(네 M의 평균)</text>
+                {_spk_body()}
               </svg>
               <figcaption>표 15.1의 값을 그대로 그렸습니다. 학습한 회의 모델은 마이크 2개까지 크게 오르고 3·4개에서는 거의 같으며, 마이크 하나에서는 위치를 뺀 <code>meeting_voice</code>가 평균으로 가장 높고 ASR 은닉층을 더한 <code>meeting_h</code>가 그다음입니다. 위치만 쓰는 SRP 군집은 마이크 하나에서 무너집니다. 마이크 하나로 화자를 나누는 공개 모델(Nemotron-3-Diarization 등)은 6세트만 채점해 조건이 달라 빠져 있습니다.</figcaption>
+            </figure>"""
+
+
+def wer_chart() -> str:
+    return f"""<figure class="fig-box fig-new"{SMALL}>
+              <svg class="vf" viewBox="0 0 470 {WER_H}" role="img" aria-labelledby="wer-t">
+                <title id="wer-t">전사 방식별 cpWER, 마이크 4개와 1개 (표 15.2의 값)</title>
+                {_wer_body()}
+              </svg>
+              <figcaption>표 15.2의 값을 그대로 그렸습니다. 화자 구간은 모두 <code>meeting_b</code>의 것이고, SASR은 turn 실행의 값입니다. GSS는 마이크가 2개 이상일 때만, 공개 모델은 마이크 하나로만 쟀습니다. 세션 수가 행마다 달라(5~10세션) 작은 차이는 가를 수 없습니다.</figcaption>
+            </figure>"""
+
+
+def lb_both() -> str:
+    return f"""<figure class="fig-box fig-new">
+              <svg class="vf" viewBox="0 0 1160 {WER_H + 20}" role="img" aria-labelledby="lb-both-t">
+                <title id="lb-both-t">화자 구분(Spk Acc)과 전사(cpWER) 결과를 한 장에 (표 15.1, 표 15.2의 값)</title>
+                <text x="70" y="14" style="font-weight:600">화자 구분 (높을수록 좋음)</text>
+                <g transform="translate(0 14)">{_spk_body()}</g>
+                <line x1="676" x2="676" y1="10" y2="{WER_H + 20 - 10}" class="ln"/>
+                <text x="840" y="14" style="font-weight:600">전사 (낮을수록 좋음)</text>
+                <g transform="translate(690 14)">{_wer_body()}</g>
+              </svg>
+              <figcaption>두 리더보드를 한 장에 그렸습니다. 왼쪽은 켜진 마이크 수에 따른 <code>Spk Acc</code>(표 15.1), 오른쪽은 <code>meeting_b</code>의 화자 구간 위에 전사를 얹은 방식별 <code>cpWER</code>(표 15.2)입니다.</figcaption>
             </figure>"""
 
 
@@ -1569,6 +1636,8 @@ def inject(html: str) -> str:
     html = put(html, "drop", drop(), "", replace_div_from='<div class="manim-studio"') if '<div class="manim-studio"' in html else put(html, "drop", drop(), "")
     html = put(html, "eval-sets", eval_sets(), '<div tabindex="0" role="region" aria-labelledby="cap-hard"')
     html = put(html, "chart", chart(), '<div tabindex="0" role="region" aria-labelledby="cap-hard-res"')
+    html = put(html, "wer-chart", wer_chart(), '<div tabindex="0" role="region" aria-labelledby="cap-wer-res"')
+    html = put(html, "lb-both", lb_both(), "")
     # the stage-1 model is drawn under the stage-1 systems (14.3), where its "4. Proposed" row is
     if "<!-- fig:carry -->" in html:
         a, b = html.index("<!-- fig:carry -->"), html.index("<!-- /fig:carry -->") + len("<!-- /fig:carry -->")
