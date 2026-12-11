@@ -2368,7 +2368,32 @@ details.arch-more > :not(summary) { margin: 0.75rem; }
             </div>
           </details>
           </div>
-        </section>
+        <div class="subtopic-block">
+            <h3 id="participate" class="subtopic-h3" data-subtopic="4.4 참가 방법과 규칙"><span class="sub-num">4.4</span>참가 방법과 규칙</h3>
+            <ol>
+              <li><strong>실행</strong>: 위의 Colab 통합 노트북에서 평가 세트를 만들고 모델을 채점합니다. 평가 세트는 <strong>고정 시드</strong>(생성기의 기본값)로 만들어야 모두가 같은 회의로 비교됩니다.</li>
+              <li><strong>제출</strong>: 채점 결과 파일(JSON)과 사용한 설정 파일을 <a href="https://github.com/hd1534/variable-channel-spatial-asr" target="_blank" rel="noopener">코드 저장소</a>에 Pull Request로 올려 주세요. PR 설명에 모델을 한두 줄로 적습니다.</li>
+              <li><strong>반영</strong>: 결과 파일의 값을 확인한 뒤 리더보드(15장)에 올립니다.</li>
+            </ol>
+            <p><strong>규칙</strong>:</p>
+            <ul>
+              <li>가중치 하나로 마이크 4 · 3 · 2 · 1개를 모두 채점합니다. 마이크 수마다 다른 모델을 쓰지 않습니다.</li>
+              <li>평가 세트의 시드와 생성 설정을 바꾸지 않습니다.</li>
+              <li>평가 세트에 쓰이는 LibriSpeech <code>test-clean</code> 화자를 학습에 쓰지 않습니다.</li>
+            </ul>
+            <p><strong>로컬에서 재현하기</strong> (Colab 없이 같은 일을 하는 명령입니다. 꺾쇠 안은 각자 경로로 바꿉니다):</p>
+            <pre><code>git clone https://github.com/hd1534/variable-channel-spatial-asr.git vcsasr
+cd vcsasr
+python3 -m pip install -r requirements.txt
+
+# 평가 세트 만들기 (시드는 기본값 그대로)
+python3 make_eval_hard.py --librispeech-root &lt;LibriSpeech 경로&gt; --out data/eval-hard
+
+# 학습한 회의 모델 채점하기
+python3 eval_hard.py model --set &lt;평가 세트 폴더&gt; --run &lt;학습 결과 폴더&gt; --out &lt;결과.json&gt;</code></pre>
+          </div>
+
+          </section>
 
         <nav class="tab-pager" aria-label="이전 및 다음 구분 이동"><a href="#overview" class="pager-link pager-prev" data-goto-tab="overview"><span class="pager-dir">← 이전 구분</span><span class="pager-title">소개</span></a><a href="#dataset" class="pager-link pager-next" data-goto-tab="dataset"><span class="pager-dir">다음 구분 →</span><span class="pager-title">데이터셋</span></a></nav>
       </div>
