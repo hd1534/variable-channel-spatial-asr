@@ -4,6 +4,7 @@
 
 | 노트북 | 하는 일 | 런타임 |
 |---|---|---|
+| [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/hd1534/variable-channel-spatial-asr/blob/main/notebooks/vcsasr.ipynb) [`vcsasr.ipynb`](notebooks/vcsasr.ipynb) | **통합 노트북**: `TASK`(`노트북 / 작업`) 하나를 고르면 아래 노트북과 `meeting`·`meeting_a100`·`sasr_a100` 중 그 노트북을 설정만 바꿔 그대로 실행한다. 모든 실험을 여기 하나에서 돌린다 (`notebooks/make_vcsasr_notebook.py`가 만든다) | 고른 작업에 따름 |
 | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/hd1534/variable-channel-spatial-asr/blob/main/notebooks/datasets.ipynb) [`datasets.ipynb`](notebooks/datasets.ipynb) | 데이터셋 만들기: `DATASET` 하나를 고르면 회의 모델의 학습 장면·검증셋 또는 평가셋 eval-hard를 파일(4채널 FLAC + 정답 JSON)로 쓴다. 마지막 칸은 `best.pt`를 불러와 검증셋에서 시험하는 예시 (`meeting.export`) | GPU 권장 (T4 가능). Drive 인증 불필요 |
 | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/hd1534/variable-channel-spatial-asr/blob/main/notebooks/train_template.ipynb) [`train_template.ipynb`](notebooks/train_template.ipynb) | 학습·검증: 비교군 3종의 임계값과 제안 모델 3종·Track A 2종의 학습, 최고 체크포인트 선택 (`CONFIG="all"`) | GPU (T4 가능, A100 권장) |
 | [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/hd1534/variable-channel-spatial-asr/blob/main/notebooks/benchmark.ipynb) [`benchmark.ipynb`](notebooks/benchmark.ipynb) | 본 평가: 학습한 시스템 6종을 두 평가셋에서 Qwen3-ASR-1.7B·wav2vec2로 채점하고, 최신 단일채널 비교군(Nemotron, VibeVoice, MOSS)과 Track B(`SYSTEMS="track_b"`)도 같은 채점기로 잰다 (`SYSTEMS="all"`) | GPU. 단일채널 비교군은 A100 |
@@ -666,6 +667,7 @@ tools_make_demo_audio.py     웹페이지 7.2절 샘플 오디오(단일 채널 
 docs/index.html              GitHub Pages 배포용 벤치마크 웹페이지 (제출 HTML과 동일 본)
 meeting/                     2~6명 회의 화자 구분(full_audio): 방 뱅크, 장면, 모델, 손실, 학습
 make_eval_hard.py, eval_hard.py  2~6명 정지 회의 세트 생성·채점 (공식 채점 범위 밖)
+notebooks/vcsasr.ipynb       통합 노트북: TASK 하나로 아래 모든 노트북의 작업을 실행 (make_vcsasr_notebook.py가 만듦)
 notebooks/meeting.ipynb      위 모델의 학습·채점 노트북
 notebooks/datasets.ipynb     학습 장면·검증셋·eval-hard를 파일로 쓰고 모델을 검증셋에서 시험 (meeting/export.py)
 demo.py                      웹페이지 13장 회의 데모: eval-hard에서 모델 결과와 예시 회의를 JSON으로 만들고(build) 페이지에 넣는다(inject). A100 노트북 JOB="demo"
