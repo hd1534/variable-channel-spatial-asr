@@ -1033,7 +1033,7 @@ def index_seq():
 
 # chapters 12-14 are cut by how far a model reaches into the ASR (the same groups as the cards): a new chapter starts before the first figure of the group
 SUBHEADS={'GSS와 전사 경로':('12','model-g-frozen',GROUPS[1],'<ul><li><strong>공통 흐름에서 바뀌는 칸</strong>: ② GSS로 화자별 소리를 나누고, ③ 동결한 Qwen3-ASR로 전사합니다. ①은 <code>meeting_b</code> 그대로입니다.</li><li><strong>새로 학습하는 것</strong>: 없음</li><li><strong>상태</strong>: 채점 전</li></ul>'),
-          '모델 H':('13','model-g-hidden',GROUPS[2],'<ul><li><strong>공통 흐름에서 바뀌는 칸</strong>: ①의 회의 모델에 동결 ASR 인코더의 은닉층을 입력으로 더합니다. ②·③은 없습니다.</li><li><strong>새로 학습하는 것</strong>: 264,454개(전체 11,143,825개). 추론할 때 동결 ASR 인코더(317,477,504개)를 함께 돌립니다.</li><li><strong>상태</strong>: 학습 완료, 채점 전(검증 값은 15.3절)</li></ul>'),
+          '모델 H':('13','model-g-hidden',GROUPS[2],'<ul><li><code>meeting_h</code>는 <code>meeting_b</code>에 동결한 ASR 인코더의 특징을 추가해 화자를 구분합니다. 전사 단계는 없습니다.</li><li><strong>새로 학습하는 것</strong>: 264,454개(전체 11,143,825개). 추론할 때 동결 ASR 인코더(317,477,504개)를 함께 돌립니다.</li><li><strong>상태</strong>: 학습 완료, 채점 전(검증 값은 15.3절)</li></ul>'),
           '모델 C2':('14','model-g-tuned',GROUPS[3],'<ul><li><strong>공통 흐름에서 바뀌는 칸</strong>: ②·③. C2·C3는 활동을 화자별 상태로 바꿔 Qwen3-ASR 안에 넣고, SASR은 분리기로 소리를 나눈 뒤 경량 백본으로 적습니다. ①은 <code>meeting_b</code> 그대로입니다.</li><li><strong>새로 학습하는 것</strong>: C2 17,702,916개 · C3 19,877,892개(LoRA 포함), SASR은 분리기 538,906개 + 백본 LoRA</li><li><strong>상태</strong>: 학습과 채점 완료(<code>cpWER</code>는 15.2절)</li></ul><p>C2와 C3는 그림 하나(Fig. 11)에, SASR의 백본 셋도 그림 하나(Fig. 14)에 그렸고 그림 위 단추로 바꿉니다.</p>')}
 
 
