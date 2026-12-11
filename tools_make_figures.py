@@ -46,7 +46,7 @@ CSS = """
   border-radius: 6px; padding: .2rem .6rem; cursor: pointer; }
 .scene-bar .mut { font-size: .8rem; color: var(--muted); }
 .scene-bar button:hover { border-color: var(--muted); }
-#mir-b2[aria-pressed="true"], #mir-b3[aria-pressed="true"], .df-pos[aria-pressed="true"], .df-snr[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+#mir-b2[aria-pressed="true"], #mir-b3[aria-pressed="true"], .drop-m[aria-pressed="true"], .df-pos[aria-pressed="true"], .df-snr[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
 .scene-dots { display: flex; gap: .35rem; }
 .scene-dots button { inline-size: .75rem; block-size: .75rem; padding: 0; border-radius: 50%; }
 .scene-dots button[aria-current="true"] { background: var(--accent); border-color: var(--accent); }
@@ -740,6 +740,221 @@ MIR_JS = r"""
 """
 
 
+# ---------------------------------------------------------------- 4b. channel drop (7.1)
+# Device microphones as drawn in 8.1 (ch0 at 0°, ch1 at 90°, ch2 lower left, ch3 lower right), scaled to the device box.
+# SVG coordinates (y down), px from the device centre.
+DROP_MICS = [(15.6, 0.0), (0.0, -12.0), (-13.8, 7.2), (7.2, 15.0)]
+DROP_MASKS = ["1111", "1110", "1010", "1000"]  # the transcription masks (M = 4, 3, 2, 1)
+DROP_CX, DROP_CY, DROP_R = 175, 172, 112
+DROP_K = 7.5  # px on the time axis per px of path difference (delays drawn far larger than real)
+DROP_SEC = 8.0
+DROP_TURNS = [[0, 0.2, 1.8, "A"], [1, 2.0, 3.6, "B"], [2, 3.8, 5.4, "C"], [3, 5.6, 7.4, "D"]]
+
+
+def _reflect(p, a, b):  # noqa: ANN001
+    """Mirror point p across the line through a and b."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)
+    fx, fy = a[0] + t * dx, a[1] + t * dy
+    return (2 * fx - p[0], 2 * fy - p[1])
+
+
+def drop_geometry() -> dict:
+    seat = lambda az: (DROP_R * math.cos(math.radians(az)), -DROP_R * math.sin(math.radians(az)))  # noqa: E731
+    a, b, c = seat(140), seat(70), seat(-160)
+    d = _reflect(b, DROP_MICS[0], DROP_MICS[2])  # D sits where B's mirror image is for the 1010 pair
+    people = [a, b, c, d]
+    patterns = {}
+    for mask in DROP_MASKS:
+        on = [k for k in range(4) if mask[k] == "1"]
+        rows = []
+        for p in people:
+            dist = [math.hypot(p[0] - DROP_MICS[k][0], p[1] - DROP_MICS[k][1]) for k in on]
+            rows.append([round((x - min(dist)) * DROP_K, 1) for x in dist])
+        patterns[mask] = rows
+    # what the caption claims, checked on the drawn numbers
+    def same(r1, r2):  # noqa: ANN001
+        return max(abs(x - y) for x, y in zip(r1, r2)) < 4  # under 4 px: indistinguishable on the drawing
+    for mask in ("1111", "1110"):
+        rows = patterns[mask]
+        assert all(not same(rows[i], rows[j]) for i in range(4) for j in range(i + 1, 4)), mask
+    assert same(patterns["1010"][1], patterns["1010"][3])
+    assert all(r == [0.0] for r in patterns["1000"])
+    return {"people": [[DROP_CX + x, DROP_CY + y] for x, y in people],
+            "mics": [[DROP_CX + x, DROP_CY + y] for x, y in DROP_MICS], "masks": DROP_MASKS, "patterns": patterns}
+
+
+def drop() -> str:
+    g = drop_geometry()
+    data = json.dumps({**g, "turns": DROP_TURNS, "sec": DROP_SEC, "colors": SPK[:4], "letters": LETTERS[:4]}, ensure_ascii=False)
+    buttons = "".join(f'<button type="button" class="drop-m" data-mask="{m}" aria-pressed="{"true" if i == 0 else "false"}">M = {m.count("1")} ({m})</button>'
+                      for i, m in enumerate(DROP_MASKS))
+    return f"""<figure class="fig-box fig-new" id="drop-fig">
+              <svg class="vf" viewBox="0 0 680 340" role="img" aria-labelledby="drop-t">
+                <title id="drop-t">같은 회의에서 켜진 마이크만 4개에서 1개로 줄이면, 사람마다 마이크에 닿는 시각의 모양이 같아지기 시작합니다</title>
+                <text class="ttl" x="20" y="24">같은 회의, 켜진 마이크만 바꾼다</text>
+                <text class="ttl" x="372" y="24">마이크에 닿는 시각 (먼저 닿은 마이크 기준)</text>
+                <g id="drop-stage"></g>
+                <script type="application/json" id="drop-data">{data}</script>
+              </svg>
+              <div class="scene-bar">{buttons}<button type="button" id="drop-pause" aria-pressed="false">일시정지</button></div>
+              <figcaption id="drop-cap">A·B·C·D가 차례로 말합니다. 파동이 켜진 마이크에 닿는 순간 오른쪽 줄에 그 마이크 번호가 찍힙니다. 모델은 이 시각 차이의 모양으로 말하는 사람의 방향을 짐작합니다. 반사와 잡음이 없고 사람이 멀리 있다고 보고 방향(방위각)만 그린 이상적인 그림입니다. 위치(x, y, z)와 말을 시작한 시각까지 구하려면 미지수가 넷이라 같은 평면에 있지 않은 마이크 4개가 필요하지만, 이 과제는 방향만 씁니다. 실제 방에서는 반사와 잡음 때문에 마이크가 셋이어도 방향이 흔들리고, 같은 방향에 앉은 두 사람(평가 세트의 together)은 마이크가 몇 개든 목소리로 가려야 합니다. 마이크 배치는 8.1절 그림과 같고, 시각 차이는 실제(1 ms 미만)보다 크게 늘려 그렸습니다.</figcaption>
+            </figure>"""
+
+
+DROP_JS = r"""
+(function () {
+  var fig = document.getElementById('drop-fig');
+  if (!fig) return;
+  var D = JSON.parse(document.getElementById('drop-data').textContent), NS = 'http://www.w3.org/2000/svg';
+  var stage = document.getElementById('drop-stage'), btns = fig.querySelectorAll('.drop-m'), pauseBtn = document.getElementById('drop-pause');
+  var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var cx = 175, cy = 172, X0 = 420, SPEED = 140, EMIT = 0.6, FLASH = 0.4, HOLD = 1.2, POP = 0.35;
+  var VERDICT = {
+    '1111': ['네 사람의 모양이 모두 다릅니다', '→ 방향 단서가 가장 많습니다', 2],
+    '1110': ['셋이어도 평면 위 방향은 정해집니다', '→ 다만 반사·잡음 속에서는 넷보다 약합니다', 2],
+    '1010': ['B와 D는 ch0 · ch2를 잇는 축에 대칭이라 모양이 같습니다', '→ 위치만으로는 둘을 못 가르고, 목소리가 필요합니다', 3],
+    '1000': ['마이크가 하나라 시각 차이가 없습니다', '→ 목소리로만 사람을 가립니다', 3]
+  };
+  var mask = D.masks[0], paused = still, t0 = performance.now(), last = t0, P = null;
+  function el(tag, attrs, parent) { var e = document.createElementNS(NS, tag); for (var k in attrs) e.setAttribute(k, attrs[k]); (parent || stage).appendChild(e); return e; }
+  function text(s, attrs, parent) { var e = el('text', attrs, parent); e.textContent = s; return e; }
+  function person(x, y, color, label, ghost) {
+    var g = el('g', ghost ? { opacity: 0 } : {});
+    var st = ghost ? 'fill:none;stroke:' + color + ';stroke-dasharray:3 3;stroke-width:1.3' : 'fill:' + color;
+    el('circle', { cx: x, cy: y - 9, r: 7, style: st }, g);
+    el('path', { d: 'M' + (x - 13) + ' ' + (y + 12) + ' C' + (x - 13) + ' ' + (y + 1) + ' ' + (x - 8) + ' ' + (y - 1) + ' ' + x + ' ' + (y - 1) +
+      ' C' + (x + 8) + ' ' + (y - 1) + ' ' + (x + 13) + ' ' + (y + 1) + ' ' + (x + 13) + ' ' + (y + 12) + ' Z', style: st }, g);
+    if (!ghost) text(label, { 'class': 'on-color', x: x, y: y + 8.5, 'text-anchor': 'middle' }, g);
+    return g;
+  }
+  function reflect(p, a, b) {
+    var dx = b[0] - a[0], dy = b[1] - a[1], t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy);
+    return [2 * (a[0] + t * dx) - p[0], 2 * (a[1] + t * dy) - p[1]];
+  }
+  function build() {
+    while (stage.firstChild) stage.removeChild(stage.firstChild);
+    var on = D.mics.map(function (_, k) { return mask[k] === '1'; }), m = on.filter(Boolean).length;
+    el('rect', { x: 20, y: 36, width: 310, height: 290, rx: 10, 'class': 'ln', 'stroke-dasharray': '4 4' });
+    el('ellipse', { cx: cx, cy: cy, rx: 84, ry: 74, 'class': 'table' });
+    if (m === 2) {  // the axis through the two microphones that are on
+      var a = D.mics[mask.indexOf('1')], b = D.mics[mask.lastIndexOf('1')], dx = b[0] - a[0], dy = b[1] - a[1], n = Math.hypot(dx, dy);
+      var clip = el('clipPath', { id: 'drop-clip' }, el('defs', {}));
+      el('rect', { x: 20, y: 36, width: 310, height: 290, rx: 10 }, clip);
+      el('line', { x1: a[0] - dx / n * 220, y1: a[1] - dy / n * 220, x2: a[0] + dx / n * 220, y2: a[1] + dy / n * 220, 'class': 'ln2', 'stroke-dasharray': '2 4', 'clip-path': 'url(#drop-clip)' });
+    }
+    var waves = el('g', {}), aims = el('g', {});
+    el('rect', { x: cx - 24, y: cy - 19, width: 48, height: 38, rx: 9, 'class': 'device' });
+    var mics = D.mics.map(function (p, k) {
+      var halo = el('circle', { cx: p[0], cy: p[1], r: 4, fill: 'none', 'class': 'mic-halo', opacity: 0 });
+      var dot = el('circle', { cx: p[0], cy: p[1], r: 3.6, 'class': on[k] ? 'mic-on' : 'mic-off', opacity: on[k] ? 0.5 : 1 });
+      return { x: p[0], y: p[1], on: on[k], halo: halo, dot: dot };
+    });
+    text('켜진 마이크 ' + m + '개 · ' + mask, { 'class': 'mut', x: cx, y: cy + 52, 'text-anchor': 'middle' });
+    var ghosts = D.people.map(function (p, k) {
+      if (m !== 2) return null;
+      var q = reflect(p, D.mics[mask.indexOf('1')], D.mics[mask.lastIndexOf('1')]);
+      return { g: person(q[0], q[1], D.colors[k], '', true), line: el('line', { x1: cx, y1: cy, x2: q[0], y2: q[1], stroke: D.colors[k], 'stroke-width': 1.4, 'stroke-dasharray': '2 4', opacity: 0 }, aims) };
+    });
+    D.people.forEach(function (p, k) { person(p[0], p[1], D.colors[k], D.letters[k]); });
+    var aimLines = D.people.map(function (p, k) { return el('line', { x1: cx, y1: cy, x2: p[0], y2: p[1], stroke: D.colors[k], 'stroke-width': 1.6, 'stroke-dasharray': '5 4', opacity: 0 }, aims); });
+    var fronts = D.people.map(function (_, k) { return [0, 1, 2, 3].map(function () { return el('path', { fill: 'none', stroke: D.colors[k], 'stroke-width': 2.2, 'stroke-linecap': 'round', opacity: 0 }, waves); }); });
+    // right: one row per talker; a stamp per microphone that is on, at its delay after the first one
+    var rows = D.patterns[mask], idx = D.mics.map(function (_, k) { return k; }).filter(function (k) { return on[k]; });
+    var stamps = D.people.map(function (_, k) {
+      var y = 62 + k * 46;
+      text(D.letters[k], { 'class': 'ttl', x: 384, y: y + 5, style: 'fill:' + D.colors[k] });
+      el('line', { x1: X0, y1: y, x2: 660, y2: y, 'class': 'ln' });
+      return idx.map(function (j, n) {
+        // each microphone has its own lane in the row, so stamps that land together stay readable
+        var x = X0 + rows[k][n], yy = y + (n - (idx.length - 1) / 2) * 10;
+        var g = el('g', { opacity: 0 });
+        var c = el('circle', { cx: x, cy: yy, r: 5.5, style: 'fill:' + D.colors[k] }, g);
+        text(String(j), { 'class': 'on-color', x: x, y: yy + 3, 'text-anchor': 'middle', style: 'font-size:8.5px' }, g);
+        return { g: g, c: c, mic: j, at: null };
+      });
+    });
+    text('먼저', { 'class': 'mut', x: X0, y: 44, 'text-anchor': 'middle' });
+    text('늦게', { 'class': 'mut', x: 660, y: 44, 'text-anchor': 'end' });
+    var v = VERDICT[mask];
+    if (mask === '1010') text('= B와 같은 모양', { x: 660, y: 62 + 3 * 46 - 12, 'text-anchor': 'end', style: 'fill: var(--spk-3); font-weight: 600; font-size: 12px' });
+    text(v[0], { x: 384, y: 266, style: 'fill: var(--spk-' + v[2] + '); font-weight: 600' });
+    text(v[1], { x: 384, y: 286, style: 'fill: var(--spk-' + v[2] + '); font-weight: 600' });
+    var src = D.people.map(function (p) {
+      var dist = D.mics.map(function (q) { return Math.hypot(q[0] - p[0], q[1] - p[1] + 4); });
+      return { x: p[0], y: p[1] - 4, a: Math.atan2(cy - p[1] + 4, cx - p[0]), dist: dist, reach: Math.max.apply(null, dist) + 14 };
+    });
+    var end = D.turns.reduce(function (acc, u) { return Math.max(acc, u[2] + src[u[0]].reach / SPEED + FLASH); }, D.sec);
+    return { m: m, mics: mics, fronts: fronts, aimLines: aimLines, ghosts: ghosts, stamps: stamps, src: src, end: end + HOLD };
+  }
+  function draw(t) {
+    var lit = P.mics.map(function () { return -1; }), used = D.people.map(function () { return 0; });
+    var now = D.turns.filter(function (u) { return t >= u[1] && t <= u[2]; }).map(function (u) { return u[0]; });
+    D.people.forEach(function (_, k) {
+      var talking = now.indexOf(k) >= 0;
+      P.aimLines[k].setAttribute('opacity', talking && P.m > 1 ? 0.5 : 0);
+      if (P.ghosts[k]) { P.ghosts[k].g.setAttribute('opacity', talking ? 0.8 : 0); P.ghosts[k].line.setAttribute('opacity', talking ? 0.45 : 0); }
+    });
+    D.turns.forEach(function (u) {
+      var k = u[0], S = P.src[k];
+      for (var e = u[1]; e <= Math.min(t, u[2]); e += EMIT) {
+        var r = (t - e) * SPEED;
+        if (r < 24 || r > S.reach) continue;
+        var f = P.fronts[k][used[k]++];
+        if (f) {
+          var w = 0.28, near = r / S.reach;
+          f.setAttribute('d', 'M' + (S.x + r * Math.cos(S.a - w)) + ' ' + (S.y + r * Math.sin(S.a - w)) + 'A' + r + ' ' + r + ' 0 0 1 ' +
+            (S.x + r * Math.cos(S.a + w)) + ' ' + (S.y + r * Math.sin(S.a + w)));
+          f.setAttribute('opacity', 0.95 - 0.8 * near);
+        }
+        P.mics.forEach(function (mc, j) {
+          if (!mc.on) return;
+          var dt = (r - S.dist[j]) / SPEED;
+          if (dt >= 0 && dt < FLASH) lit[j] = k;
+          if (dt >= 0) P.stamps[k].forEach(function (st) { if (st.mic === j && st.at === null) st.at = t; });  // lands with the first wave
+        });
+      }
+    });
+    P.fronts.forEach(function (fs, k) { fs.forEach(function (f, j) { if (j >= used[k]) f.setAttribute('opacity', 0); }); });
+    P.mics.forEach(function (mc, j) {
+      if (!mc.on) return;
+      var k = lit[j];
+      mc.dot.setAttribute('opacity', k >= 0 ? 1 : 0.5);
+      mc.dot.style.fill = k >= 0 ? D.colors[k] : '';
+      mc.halo.setAttribute('opacity', k >= 0 ? 0.9 : 0);
+      if (k >= 0) mc.halo.style.stroke = D.colors[k];
+    });
+    P.stamps.forEach(function (row) {
+      row.forEach(function (st) {
+        st.g.setAttribute('opacity', st.at === null ? 0 : 1);
+        st.c.setAttribute('r', st.at === null ? 5.5 : 5.5 + 4 * Math.max(0, 1 - (t - st.at) / POP));
+      });
+    });
+  }
+  function show(m) {
+    mask = m; t0 = performance.now();
+    Array.prototype.forEach.call(btns, function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-mask') === m ? 'true' : 'false'); });
+    P = build();
+    if (still) { P.stamps.forEach(function (row) { row.forEach(function (st) { st.at = -99; }); }); draw(99); } else draw(0);
+  }
+  Array.prototype.forEach.call(btns, function (b) { b.addEventListener('click', function () { show(b.getAttribute('data-mask')); }); });
+  function label() { pauseBtn.textContent = paused ? '재생' : '일시정지'; pauseBtn.setAttribute('aria-pressed', paused ? 'true' : 'false'); }
+  pauseBtn.addEventListener('click', function () { paused = !paused; label(); });
+  label(); show(mask);
+  function tick(nowTs) {
+    if (paused || document.hidden) t0 += nowTs - last;  // the clock stands still while paused or hidden
+    last = nowTs;
+    if (!paused && !document.hidden) {
+      var t = (nowTs - t0) / 1000;
+      if (t > P.end) show(D.masks[(D.masks.indexOf(mask) + 1) % D.masks.length]); else draw(t);
+    }
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
+"""
+
+
 # ---------------------------------------------------------------- 5. how data is made (데이터셋 5장)
 
 
@@ -1002,12 +1217,12 @@ def chart() -> str:
                       f'<text x="502" y="{y}">{k + 1}. {name}</text>')
     return f"""<figure class="fig-box fig-new">
               <svg class="vf" viewBox="0 0 680 300" role="img" aria-labelledby="ch-t">
-                <title id="ch-t">켜진 마이크 수에 따른 Spk Acc (표 9.1의 값)</title>
+                <title id="ch-t">켜진 마이크 수에 따른 Spk Acc (표 13.1의 값)</title>
                 {"".join(g)}
                 {"".join(legend)}
                 <text class="mut" x="466" y="{44 + len(CHART) * 26 + 6}">번호는 순위(네 M의 평균)</text>
               </svg>
-              <figcaption>표 9.1의 값을 그대로 그렸습니다. 학습한 회의 모델은 마이크 2개까지 크게 오르고 3·4개에서는 거의 같으며, 마이크 하나에서는 위치를 뺀 <code>meeting_voice</code>가 가장 높습니다. 위치만 쓰는 SRP 군집은 마이크 하나에서 무너집니다. 마이크 하나로 화자를 나누는 공개 모델(Nemotron-3-Diarization, MOSS-Transcribe-Diarize)은 아직 채점 전이라 빠져 있습니다.</figcaption>
+              <figcaption>표 13.1의 값을 그대로 그렸습니다. 학습한 회의 모델은 마이크 2개까지 크게 오르고 3·4개에서는 거의 같으며, 마이크 하나에서는 위치를 뺀 <code>meeting_voice</code>가 가장 높습니다. 위치만 쓰는 SRP 군집은 마이크 하나에서 무너집니다. 마이크 하나로 화자를 나누는 공개 모델(Nemotron-3-Diarization, MOSS-Transcribe-Diarize)은 아직 채점 전이라 빠져 있습니다.</figcaption>
             </figure>"""
 
 
@@ -1110,6 +1325,7 @@ def inject(html: str) -> str:
     if "<!-- fig:data-flow -->" not in html:
         html = html[:lead_end] + "\n<!-- fig:data-flow -->\n<!-- /fig:data-flow -->" + html[lead_end:]
     html = put(html, "data-flow", data_flow(), "")
+    html = put(html, "drop", drop(), "", replace_div_from='<div class="manim-studio"') if '<div class="manim-studio"' in html else put(html, "drop", drop(), "")
     html = put(html, "eval-sets", eval_sets(), '<div tabindex="0" role="region" aria-labelledby="cap-hard"')
     html = put(html, "chart", chart(), '<div tabindex="0" role="region" aria-labelledby="cap-hard-res"')
     # the stage-1 model is drawn under the stage-1 systems (14.3), where its "4. Proposed" row is
@@ -1129,7 +1345,7 @@ def inject(html: str) -> str:
     else:
         i = html.index("</style>")
         html = html[:i] + "/* fig-css */" + CSS + CARRY_CSS + ARCH_UI_CSS + "/* /fig-css */\n" + html[i:]
-    js = "<!-- fig-js --><script>" + SCENE_JS + TIO_JS + MIR_JS + ROOM_JS + "</script><!-- /fig-js -->"
+    js = "<!-- fig-js --><script>" + SCENE_JS + TIO_JS + MIR_JS + DROP_JS + ROOM_JS + "</script><!-- /fig-js -->"
     if "<!-- fig-js -->" in html:
         a, b = html.index("<!-- fig-js -->"), html.index("<!-- /fig-js -->") + len("<!-- /fig-js -->")
         html = html[:a] + js + html[b:]

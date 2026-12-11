@@ -726,7 +726,7 @@ def embed_tail():
         '<div tabindex="0" role="region" aria-labelledby="cap-sasr-val" class="table-wrap" style="margin-block-start: 1.25rem;">'
         '<table style="min-inline-size: 52rem;">'
         '<caption id="cap-sasr-val">표 12.1 · SASR 여섯 실행의 검증 단어 오류율 (낮을수록 좋음)'
-        '<span class="cap-sub">평가셋(eval-hard) 점수가 아닙니다. dev-clean 화자로 만든 40초 회의 12개(2~6명)에서, 정답 화자마다 그 화자의 행이 쓴 글을 정답과 비교한 단어 오류율입니다. '
+        '<span class="cap-sub">평가 세트 점수가 아닙니다. dev-clean 화자로 만든 40초 회의 12개(2~6명)에서, 정답 화자마다 그 화자의 행이 쓴 글을 정답과 비교한 단어 오류율입니다. '
         '‘흐트린 활동’은 정답 활동의 경계를 옮기고 일부를 지우거나 다른 화자와 바꾼 것으로, <code>meeting_b</code>의 실제 출력이 아닙니다. '
         '값은 6,000걸음의 검증이고, 마지막 칸은 체크포인트를 고른 걸음과 그때의 기준값(흐트린 활동, M = 1~4 평균)입니다. 학습 파라미터에는 분리기 538,906개가 들어 있습니다. 시드 하나, 회의 12개라 몇 %p 차이는 우연일 수 있습니다.</span></caption>'
         '<thead><tr><th scope="col">백본 · 방식</th><th scope="col">학습 파라미터</th><th scope="col">L4 학습 시간(h)</th>'

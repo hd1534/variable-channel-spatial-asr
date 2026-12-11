@@ -626,7 +626,7 @@ def stack(g,cx,y,w,h,n=3,d=7):  # copies behind a box: the same weights run once
 g=G(1560,1250,'meeting_x'); G.n-=1; g.key='ahx1'  # own marker id: the figures counted after this one keep theirs
 g.txt(20,28,'meeting_x: 이제까지 효과가 확인된 것을 한 모델에 모은다 (구현됨, 학습 전)',14.5,c='b')
 for i,l in enumerate(('구조 = meeting_h에서 절대 크기 입력만 뺀 것. 대부분의 변화는 학습 장면·마이크 비중·손실에 있다 (주황 = meeting_h에서 바뀐 것, 점선 = 학습 때만 쓰는 교사)',
-                      '① 같은 자리 두 사람 장면 0.15 새로 (학습 코드가 지금은 한 번도 뽑지 않는다) → eval-hard together: M4 0.910 < M2 0.930',
+                      '① 같은 자리 두 사람 장면 0.15 새로 (학습 코드가 지금은 한 번도 뽑지 않는다) → 평가 세트 together: M4 0.910 < M2 0.930',
                       '② 마이크 수 비중 1:1:1:1 → 2:2:1:1 (b12는 M1 +3%p, 대신 M3·4 하락) → M1 0.829 < 목소리 전용 0.883',
                       '③ 증류: M=1 장면에서 meeting_voice의 "두 토큰이 같은 사람인가" 행렬을 따라가게 → 같은 약점',
                       '④ 데이터는 meeting_h_big과 같게 (train-other-500, 방 +2,400, 점 소음) · meeting_h(_big) best.pt에서 이어 20,000걸음 (A100 약 4~5시간, 추정)',
@@ -679,7 +679,7 @@ g.line((1520,1190),(1520,1140),arrow=False); g.line((1520,1140),(1540,1140),(154
 g.box(T_,376,200,56,['C4 ❄','C2 + 마이크 쌍(SpaceMix)'],'frz',12.5)
 g.line((T_,376),(T_,346)); g.box(T_,300,200,46,['화자마다 글자','→ cpWER'],'fix',12.5)
 g.txt(1532,800,'오디오',12,'end','mono')
-nextfigs.append(('meeting_x: 이제까지 한 것을 모은 회의 모델 (설계)','meeting_h를 바탕으로 eval-hard의 세 약점을 하나씩 겨냥한다. 탑 안쪽은 Fig. 1~6과 같다. 바뀐 것은 주황, 학습 때만 쓰는 교사(증류)는 점선이다. 그래프 파일 design/meeting_x.graph.yaml.',g))
+nextfigs.append(('meeting_x: 이제까지 한 것을 모은 회의 모델 (설계)','meeting_h를 바탕으로 평가 세트의 세 약점을 하나씩 겨냥한다. 탑 안쪽은 Fig. 1~6과 같다. 바뀐 것은 주황, 학습 때만 쓰는 교사(증류)는 점선이다. 그래프 파일 design/meeting_x.graph.yaml.',g))
 
 # MC-SA
 g=G(1560,1250,'MC-SA'); G.n-=1; g.key='ahx2'  # own marker id: the figures counted after this one keep theirs
