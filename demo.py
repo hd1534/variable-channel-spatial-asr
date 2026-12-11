@@ -53,7 +53,7 @@ SEGMENTS = (("easy", 0, 1), ("similar", 1, 2), ("twin", 0, 3), ("together", 0, 4
 SEATS = ((40.0, 1.3), (150.0, 1.6), (-105.0, 1.1), (-35.0, 1.5))
 """(azimuth, distance) of the four seats; E sits on A's seat."""
 SEAT_OF = (0, 1, 2, 3, 0)
-MASKS = ("1000", "1010", "1111")
+MASKS = ("1000", "1010", "1110", "1111")  # M = 1, 2, 3, 4
 SNR_DB = 10.0
 SEED = 20261211
 N_PEAKS = 480
@@ -289,21 +289,8 @@ def build(out: Path, work: Path, runs: Sequence[Path], root: Path | None, device
         bounds.append((lo, hi))
         s["windows"] = [lo, hi]
 
-    def entry(label: str, sub: str, kind: str, group: str, mask: str, pred, speaking=None) -> dict[str, Any]:  # noqa: ANN001
-        pred = np.asarray(pred)[:T]
-        named = matched(truth, pred)
-        rename = {str(int(p)): int(n) for p, n in zip(pred, named) if p >= 0}
-        extra = {}
-        if speaking is not None:
-            extra["active_talkers"] = [k for k in range(len(speaking)) if np.asarray(speaking[k]).any()]
-            name = {int(p): int(n) for p, n in zip(pred, named) if p >= 0}
-            spare = iter(range(max(name.values(), default=-1) + 1, 36))
-            # a talker the model keeps but who never wins a window (always overlapped) still gets a number of its own
-            on = {name[k] if k in name else next(spare): np.asarray(speaking[k])[:T].tolist() for k in range(len(speaking))}
-            extra["also"] = who(second(named.tolist(), on))
-        return {"label": label, "sub": sub, "kind": kind, "group": group, "mask": mask, "who": who(named), "rename": rename, **extra,
-                "acc": round(float(speaker_accuracy(truth, pred)), 4), "found": int(len(set(pred[pred >= 0].tolist()))),
-                "stretches": stretch_scores(truth, named, bounds)}
+    def entry(*a, **k):  # noqa: ANN002, ANN003, ANN202
+        return system_entry(truth, bounds, T, *a, **k)
 
     systems = []
     window = 1.5
@@ -313,21 +300,8 @@ def build(out: Path, work: Path, runs: Sequence[Path], root: Path | None, device
         got = {r["case_id"]: r for r in run_cluster(set_dir, system, "auto", window, with_pred=True)}
         systems.append(entry(label, sub, system, "none", mask, got[row[mask]["case_id"]]["pred"]))
         log(f"[demo] {system} cluster: {time.time() - t0:.0f} s")
-    models = []
-    if runs:
-        from eval_hard import finished_run, trained_answers
-    for i, run in enumerate(runs):
-        # the first run is shown with 1, 2 and 4 microphones, the others with 4
-        masks = MASKS if i == 0 else ("1111",)
-        config = Path(__file__).resolve().parent / "configs" / "meeting" / f"{run.name}.json"
-        uses_asr = config.is_file() and bool(json.loads(config.read_text(encoding="utf-8")).get("asr"))
-        group, sub = ("hidden", "회의 모델 · 동결 ASR 인코더 은닉층 사용") if uses_asr else ("none", "회의 모델 · ASR 안 씀")
-        models.append({"run": run.name, "group": group, **finished_run(run)})
-        t0 = time.time()
-        got_rows = sorted(trained_answers(set_dir, run, device, 0, ecapa_dir, masks), key=lambda x: masks.index(x[0]["mask_bits"]))
-        for r, _, got in got_rows:
-            systems.append(entry(run.name, sub, "model", group, r["mask_bits"], got["talkers"], got["speaking"]))
-        log(f"[demo] {run.name}: {time.time() - t0:.0f} s")
+    models, found = model_entries(set_dir, runs, device, ecapa_dir, entry, log)
+    systems += found
     wave = sf.read(set_dir / m["audio"]["path"], dtype="float32", always_2d=True)[0][:, 0]
     people = [{"letter": LETTERS[i], "speaker": names[i], "sex": sex.get(names[i]), "seat": SEAT_OF[i],
                "azimuth_deg": SEATS[SEAT_OF[i]][0], "distance_m": SEATS[SEAT_OF[i]][1]} for i in range(len(names))]
@@ -342,6 +316,73 @@ def build(out: Path, work: Path, runs: Sequence[Path], root: Path | None, device
     out.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     log(f"[demo] {out}: {out.stat().st_size / 1e6:.2f} MB; stretches " + ", ".join(f"{s['name']} {s['start']}-{s['end']} s" for s in stretches))
     return data
+
+
+
+def system_entry(truth, bounds, T: int, label: str, sub: str, kind: str, group: str, mask: str, pred, speaking=None) -> dict[str, Any]:  # noqa: ANN001
+    """One strip of the demo: who the system picked in every window, matched to the truth's letters, and its scores."""
+    import numpy as np
+
+    from eval_hard import speaker_accuracy
+
+    pred = np.asarray(pred)[:T]
+    named = matched(truth, pred)
+    rename = {str(int(p)): int(n) for p, n in zip(pred, named) if p >= 0}
+    extra = {}
+    if speaking is not None:
+        extra["active_talkers"] = [k for k in range(len(speaking)) if np.asarray(speaking[k]).any()]
+        name = {int(p): int(n) for p, n in zip(pred, named) if p >= 0}
+        spare = iter(range(max(name.values(), default=-1) + 1, 36))
+        # a talker the model keeps but who never wins a window (always overlapped) still gets a number of its own
+        on = {name[k] if k in name else next(spare): np.asarray(speaking[k])[:T].tolist() for k in range(len(speaking))}
+        extra["also"] = who(second(named.tolist(), on))
+    return {"label": label, "sub": sub, "kind": kind, "group": group, "mask": mask, "who": who(named), "rename": rename, **extra,
+            "acc": round(float(speaker_accuracy(truth, pred)), 4), "found": int(len(set(pred[pred >= 0].tolist()))),
+            "stretches": stretch_scores(truth, named, bounds)}
+
+
+def model_entries(set_dir: Path, runs: Sequence[Path], device: str, ecapa_dir: str | None, entry, log=print) -> tuple[list, list]:  # noqa: ANN001
+    """Every trained run on the meeting with 1, 2, 3 and 4 microphones (``MASKS``)."""
+    import time
+
+    models, systems = [], []
+    if runs:
+        from eval_hard import finished_run, trained_answers
+    for run in runs:
+        masks = MASKS
+        config = Path(__file__).resolve().parent / "configs" / "meeting" / f"{run.name}.json"
+        uses_asr = config.is_file() and bool(json.loads(config.read_text(encoding="utf-8")).get("asr"))
+        group, sub = ("hidden", "회의 모델 · 동결 ASR 인코더 은닉층 사용") if uses_asr else ("none", "회의 모델 · ASR 안 씀")
+        models.append({"run": run.name, "group": group, **finished_run(run)})
+        t0 = time.time()
+        got_rows = sorted(trained_answers(set_dir, run, device, 0, ecapa_dir, masks), key=lambda x: masks.index(x[0]["mask_bits"]))
+        for r, _, got in got_rows:
+            systems.append(entry(run.name, sub, "model", group, r["mask_bits"], got["talkers"], got["speaking"]))
+        log(f"[demo] {run.name}: {time.time() - t0:.0f} s")
+    return models, systems
+
+
+def redo_models(data_path: Path, set_dir: Path, runs: Sequence[Path], device: str, ecapa_dir: str | None, log=print) -> None:
+    """Score the trained runs again on the meeting already built (same audio), now with every mask in ``MASKS``."""
+    import numpy as np
+
+    data = json.loads(data_path.read_text(encoding="utf-8"))
+    truth = np.array([-1 if c == "." else int(c, 36) for c in data["truth"]])
+    bounds = [tuple(s["windows"]) for s in data["stretches"]]
+
+    def entry(*a, **k):  # noqa: ANN002, ANN003, ANN202
+        return system_entry(truth, bounds, len(truth), *a, **k)
+
+    models, found = model_entries(set_dir, runs, device, ecapa_dir, entry, log)
+    names = {m["run"] for m in models}
+    at = next((i for i, s in enumerate(data["systems"]) if s["kind"] == "model" and s["label"] in names), len(data["systems"]))
+    kept = [s for s in data["systems"] if not (s["kind"] == "model" and s["label"] in names)]
+    at = min(at, len(kept))
+    data["systems"] = kept[:at] + found + kept[at:]
+    data["models"] = models + [m for m in data.get("models", []) if m["run"] not in names]
+    data["masks"] = list(MASKS)
+    data_path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    log(f"[demo] {data_path}: " + ", ".join(f"{s['label']} {s['mask']} {s['acc']}" for s in found))
 
 
 PUBLIC = {"moss": ("MOSS-Transcribe-Diarize", "공개 모델 · 화자 구분 + 전사, 녹음 전체"),
@@ -475,6 +516,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     t.add_argument("--texts", type=Path, default=None, help="meeting_asr.py transcribe output")
     t.add_argument("--public", type=Path, nargs="*", default=[], help="eval_hard.py segments --with-pred reports, <backend>.json")
     t.add_argument("--sasr", type=Path, nargs="*", default=[], help="sasr.train --eval-set --keep-turns reports, <run>.json")
+    r = sub.add_parser("models", help="score the trained runs again on a built demo, with every mask in MASKS")
+    r.add_argument("--json", type=Path, required=True, help="demo JSON (rewritten in place; transcripts kept)")
+    r.add_argument("--set", type=Path, required=True, help="the rendered meeting (<work>/demo-noisy)")
+    r.add_argument("--run", type=Path, nargs="+", required=True)
+    r.add_argument("--device", default=None)
+    r.add_argument("--ecapa-dir", default=None)
     i = sub.add_parser("inject")
     i.add_argument("--json", type=Path, default=None, help="leave out to empty the demo")
     i.add_argument("--html", type=Path, nargs="+", required=True)
@@ -493,6 +540,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.works and args.texts is None:
             parser.error("--texts is required with --works")
         add_asr(args.json, args.set, args.texts, args.works, args.public, args.sasr)
+    elif args.cmd == "models":
+        import torch
+
+        redo_models(args.json, args.set, args.run, args.device or ("cuda" if torch.cuda.is_available() else "cpu"), args.ecapa_dir)
     else:
         inject(args.json, args.html)
     return 0
