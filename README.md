@@ -670,7 +670,7 @@ make_eval_hard.py, eval_hard.py  2~6명 정지 회의 세트 생성·채점 (공
 notebooks/vcsasr.ipynb       통합 노트북: TASK 하나로 아래 모든 노트북의 작업을 실행 (make_vcsasr_notebook.py가 만듦)
 notebooks/meeting.ipynb      위 모델의 학습·채점 노트북
 notebooks/datasets.ipynb     학습 장면·검증셋·eval-hard를 파일로 쓰고 모델을 검증셋에서 시험 (meeting/export.py)
-demo.py                      웹페이지 14장 회의 데모: 다섯 경우를 구간으로 담은 회의 하나를 만들어 기준선 둘과 모델을 돌려 JSON으로 만들고(build) 페이지에 넣는다(inject). notebooks/demo.ipynb
+demo.py                      웹페이지 16장 회의 데모: 다섯 경우를 구간으로 담은 회의 하나를 만들어 기준선 둘과 모델을 돌려 JSON으로 만들고(build) 페이지에 넣는다(inject). notebooks/demo.ipynb
 docs/review-meeting-model.md 새 회의 모델과 평가 기준 검토 요청서 (다른 AI 리뷰용)
 docs/progress.md             지금까지 잰 것·정한 것·남은 일 정리 (2026-12-01)
 docs/model-registry.md       벤치마크 모델 목록: 체크포인트, 점수, 다시 올리는 법

@@ -701,8 +701,8 @@ EMBED_JS = ('<script>(function(){const f=window.frameElement;if(!f)return;let w=
             'document.addEventListener("click",()=>setTimeout(fit,60));fit()})();</script>')
 EMBED_HEAD = ('<div class="subtopic-block"><h3 id="arch-fig-14" class="subtopic-h3" data-subtopic="Fig. 14 SASR: 분리기와 경량 전사 백본 3종"><span class="sub-num">Fig. 14</span>SASR: 분리기와 경량 전사 백본 3종</h3>'
               '<p>전사기를 Qwen3-ASR-1.7B 대신 가벼운 공개 모델 셋(Parakeet-TDT-0.6b-v2, Cohere transcribe nano, Moonshine-base)으로 바꾼 경로입니다. 화자 구분은 새로 만들지 않고 <code>meeting_b</code>의 활동 표를 받습니다. '
-              '그 표와 여러 마이크로 화자별 방향 단서와 목소리 서명을 구하고, 분리기가 그 화자의 소리만 남긴 뒤, LoRA를 붙인 전사 백본이 적습니다. 실시간이 아니라 녹음이 끝난 회의 전체를 처리합니다. '
-              '상자를 누르면 펼쳐지고, 위 단추로 전사 백본, 행 자르기 방식(turn · full), 마이크 수를 바꿉니다. <code>sasr/</code> 코드를 읽고 그렸으며, 백본 안쪽의 층 수와 폭은 모델을 내려받아 확인하지 않아 적지 않았습니다. 여섯 실행(백본 3종 × turn · full)은 학습을 마쳤고, 평가셋 채점은 아직입니다. 검증 값은 그림 아래 표 12.1에 있습니다.</p>')
+              '분리기가 그 화자의 소리만 남기고, LoRA를 붙인 전사 백본이 적습니다. 위 단추로 전사 백본, 행 자르기 방식(turn · full), 마이크 수를 바꿉니다. '
+              '백본 안쪽의 층 수와 폭은 확인하지 않아 적지 않았습니다. 여섯 실행(백본 3종 × turn · full)은 학습과 평가셋 채점을 마쳤습니다. <code>cpWER</code>는 표 15.2에, 검증 값은 표 15.3에 있습니다.</p>')
 
 # 학습 결과: sasr_a100.ipynb의 "VC-SASR 3x2 RESULTS" 출력(2026-12-11)에서 옮겨 적은 값.
 # last_val은 6,000걸음의 검증 값, best_criterion은 고른 걸음의 '흐트린 활동' M = 1~4 평균이다.
@@ -725,7 +725,7 @@ def embed_tail():
     return (
         '<div tabindex="0" role="region" aria-labelledby="cap-sasr-val" class="table-wrap" style="margin-block-start: 1.25rem;">'
         '<table style="min-inline-size: 52rem;">'
-        '<caption id="cap-sasr-val">표 12.1 · SASR 여섯 실행의 검증 단어 오류율 (낮을수록 좋음)'
+        '<caption id="cap-sasr-val">표 15.3 · SASR 여섯 실행의 검증 단어 오류율 (낮을수록 좋음)'
         '<span class="cap-sub">평가 세트 점수가 아닙니다. dev-clean 화자로 만든 40초 회의 12개(2~6명)에서, 정답 화자마다 그 화자의 행이 쓴 글을 정답과 비교한 단어 오류율입니다. '
         '‘흐트린 활동’은 정답 활동의 경계를 옮기고 일부를 지우거나 다른 화자와 바꾼 것으로, <code>meeting_b</code>의 실제 출력이 아닙니다. '
         '값은 6,000걸음의 검증이고, 마지막 칸은 체크포인트를 고른 걸음과 그때의 기준값(흐트린 활동, M = 1~4 평균)입니다. 학습 파라미터에는 분리기 538,906개가 들어 있습니다. 시드 하나, 회의 12개라 몇 %p 차이는 우연일 수 있습니다.</span></caption>'

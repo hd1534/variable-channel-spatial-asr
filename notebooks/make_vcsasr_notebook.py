@@ -20,7 +20,8 @@ HERE = Path(__file__).resolve().parent
 NOTEBOOKS = [
     ("datasets", "데이터셋 만들기 (학습 장면·검증셋·eval-hard)", "DATASET"),
     ("meeting", "회의 모델 학습·화자 구분 채점·전사(cpWER)", "CONFIG"),
-    ("meeting_a100", "A100: meeting_h · C2 · C3 · meeting_x/m 학습, C2·C3 채점, 데모", "JOB"),
+    ("meeting_a100", "A100: meeting_h · C2 · C3 · meeting_x/m 학습, C2·C3 채점", "JOB"),
+    ("demo", "웹페이지 16장 회의 데모 만들기 (demo.json)", None),
     ("sasr_a100", "SASR: 분리기 + 경량 전사 백본 3종 학습·채점", "JOB"),
     ("reproduce", "1단계: 채점기와 사전 측정 재현 (CPU)", None),
     ("train_template", "1단계: 제안 귀속 모델·Track A 학습", "CONFIG"),

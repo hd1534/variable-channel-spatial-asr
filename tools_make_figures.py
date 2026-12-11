@@ -39,6 +39,16 @@ CSS = """
 .vf .table { fill: var(--subtle); stroke: var(--line); }
 .vf .device { fill: var(--surface); stroke: var(--rule-strong); }
 .fig-new { margin-block: 1rem 1.25rem; }
+.rel-list { list-style: none; padding: 0; display: grid; gap: .9rem; }
+.rel-list > li { display: grid; grid-template-columns: minmax(0, 1fr) 15.5rem; gap: 1.1rem; align-items: center; }
+.rel-gmr { margin: .3rem 0 0; padding-inline-start: 1.1rem; }
+.rel-gmr b { color: var(--ink); }
+.rel-list summary { cursor: pointer; }
+.rel-list .rel-who { color: var(--muted); font-size: .88em; }
+.rel-list .rel-one { display: block; margin-block-start: .2rem; padding-inline-start: 1.05rem; }
+.rel-list details[open] .rel-gmr { margin-block-start: .5rem; }
+.rel-list .rel-pic { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+@media (max-width: 720px) { .rel-list > li { grid-template-columns: 1fr; } }
 .scene-fig .scene-stage { transition: opacity .35s ease; }
 .scene-fig .scene-stage.fading { opacity: 0; }
 .scene-bar { display: flex; align-items: center; justify-content: center; gap: .5rem; margin-block-start: .5rem; flex-wrap: wrap; }
@@ -131,10 +141,10 @@ def scenario() -> str:
     return f"""<figure class="fig-box fig-new scene-fig" id="scene-fig" aria-roledescription="carousel" aria-label="회의 시나리오">
           <svg class="vf" viewBox="0 0 680 330" role="img" aria-labelledby="scene-title scene-desc">
             <title id="scene-title">회의 시나리오</title>
-            <desc id="scene-desc">탁자 가운데 마이크가 달린 기기가 있고 주위에 여러 사람이 앉아 회의합니다. 모델은 녹음에서 누가 언제 어느 방향에서 무엇을 말했는지를 냅니다.</desc>
+            <desc id="scene-desc">탁자 가운데 마이크가 달린 기기가 있고 주위에 여러 사람이 앉아 회의합니다. 모델은 녹음에서 누가 언제 말했는지를 냅니다. 학습한 모델은 방향도 내고, 확장으로 무엇을 말했는지도 적습니다.</desc>
             {arrow_defs("sc")}
             <text class="ttl" x="20" y="24">입력: 탁자 위 기기의 마이크 1~4개</text>
-            <text class="ttl" x="372" y="24">출력: 누가 · 언제 · 어디서 · 무엇을</text>
+            <text class="ttl" x="372" y="24">출력: 누가 · 언제 <tspan class="mut" style="font-weight:400">+ 어디서(순위 밖) · 무엇을(확장)</tspan></text>
             <line x1="342" y1="165" x2="362" y2="165" class="ln2" stroke-width="1.2" marker-end="url(#ah-sc)"/>
             <g class="scene-stage" id="scene-stage"></g>
           </svg>
@@ -495,7 +505,7 @@ def task_io() -> str:
                 <text class="acc-text" x="386" y="62" text-anchor="middle">회의 모델</text>
                 <text class="mut" x="386" y="266" text-anchor="middle">가중치 하나 · 마이크 1~4개, 2~6명</text>
                 <text class="ttl" x="560" y="28">출력</text>
-                <text class="mut" x="560" y="46">누가 · 언제 · 어디서 · 무엇을</text>
+                <text class="mut" x="560" y="46">누가 · 언제 (+ 어디서, 무엇을)</text>
                 <g class="scene-stage" id="tio-stage">{scenes}</g>
               </svg>
               <div class="scene-bar">
@@ -591,7 +601,7 @@ def scoring() -> str:
                 {"".join(cells)}
                 <text x="24" y="182">Spk Acc = 맞은 창 {right} / 정답 화자가 있는 창 {labelled} = {right / labelled:.3f}</text>
               </svg>
-              <figcaption>모델의 화자 번호는 정답과 일대일로 가장 잘 맞도록 짝지은 뒤 비교합니다(색이 같으면 같은 사람). 열 번째 창처럼 두 사람이 함께 말하면 <code>Spk Acc</code>는 한 사람만 보지만, <code>DER</code>는 두 사람을 모두 셉니다. 정답 화자가 없는 창은 세지 않습니다. 그림의 숫자는 설명용 예시입니다.</figcaption>
+              <figcaption>모델의 화자 번호는 정답과 일대일로 가장 잘 맞도록 짝지은 뒤 비교합니다(색이 같으면 같은 사람). 열 번째 창처럼 두 사람이 함께 말하면 <code>Spk Acc</code>는 한 사람만 보지만, <code>DER</code>는 두 사람을 모두 셉니다. 아무도 말하지 않는 창은 <code>Spk Acc</code>에서는 세지 않고, <code>DER</code>에서는 모델이 화자를 내면 오류로 셉니다. 그림의 숫자는 설명용 예시입니다.</figcaption>
             </figure>"""
 
 
@@ -1184,13 +1194,14 @@ def eval_sets() -> str:
 
 # ---------------------------------------------------------------- 7. leaderboard chart (9.1)
 CHART = [  # copied from table 9.1 (M = 1, 2, 3, 4)
+    ("meeting_h", [0.874, 0.954, 0.973, 0.974], SPK[3], ""),
     ("meeting_b12", [0.863, 0.946, 0.953, 0.956], SPK[4], ""),
     ("meeting_b_nolevel", [0.837, 0.939, 0.963, 0.969], SPK[1], ""),
     ("meeting_b", [0.829, 0.942, 0.968, 0.967], SPK[0], ""),
     ("meeting_voice", [0.883, 0.883, 0.883, 0.883], SPK[2], ""),
-    ("결합 군집", [0.776, 0.853, 0.891, 0.903], "var(--muted)", "5 4"),
-    ("ECAPA 군집", [0.775, 0.775, 0.775, 0.775], "var(--faint)", "2 3"),
-    ("SRP 군집", [0.411, 0.836, 0.889, 0.903], "var(--faint)", "8 3 2 3"),
+    ("목소리 + 위치 군집 (결합)", [0.776, 0.853, 0.891, 0.903], "var(--muted)", "5 4"),
+    ("목소리만 군집 (ECAPA)", [0.775, 0.775, 0.775, 0.775], "var(--faint)", "2 3"),
+    ("위치만 군집 (SRP)", [0.411, 0.836, 0.889, 0.903], "var(--faint)", "8 3 2 3"),
 ]
 
 
@@ -1217,12 +1228,12 @@ def chart() -> str:
                       f'<text x="502" y="{y}">{k + 1}. {name}</text>')
     return f"""<figure class="fig-box fig-new">
               <svg class="vf" viewBox="0 0 680 300" role="img" aria-labelledby="ch-t">
-                <title id="ch-t">켜진 마이크 수에 따른 Spk Acc (표 13.1의 값)</title>
+                <title id="ch-t">켜진 마이크 수에 따른 Spk Acc (표 15.1의 값)</title>
                 {"".join(g)}
                 {"".join(legend)}
                 <text class="mut" x="466" y="{44 + len(CHART) * 26 + 6}">번호는 순위(네 M의 평균)</text>
               </svg>
-              <figcaption>표 13.1의 값을 그대로 그렸습니다. 학습한 회의 모델은 마이크 2개까지 크게 오르고 3·4개에서는 거의 같으며, 마이크 하나에서는 위치를 뺀 <code>meeting_voice</code>가 가장 높습니다. 위치만 쓰는 SRP 군집은 마이크 하나에서 무너집니다. 마이크 하나로 화자를 나누는 공개 모델(Nemotron-3-Diarization, MOSS-Transcribe-Diarize)은 아직 채점 전이라 빠져 있습니다.</figcaption>
+              <figcaption>표 15.1의 값을 그대로 그렸습니다. 학습한 회의 모델은 마이크 2개까지 크게 오르고 3·4개에서는 거의 같으며, 마이크 하나에서는 위치를 뺀 <code>meeting_voice</code>가 평균으로 가장 높고 ASR 은닉층을 더한 <code>meeting_h</code>가 그다음입니다. 위치만 쓰는 SRP 군집은 마이크 하나에서 무너집니다. 마이크 하나로 화자를 나누는 공개 모델(Nemotron-3-Diarization 등)은 6세트 × 5세션으로 채점해 조건이 달라 빠져 있습니다.</figcaption>
             </figure>"""
 
 
@@ -1285,6 +1296,225 @@ def carry() -> str:
     return '<figure class="fig-box carry-fig"><div class="carry-scroll">' + src
 
 
+# ---------------------------------------------------------------- overview: microphones in everyday devices, and the outer ear
+
+
+def devices() -> str:
+    """Four everyday devices with their microphones as red dots.  A sketch: places and counts differ by model."""
+    def mic(x: float, y: float) -> str:
+        return f'<circle cx="{x}" cy="{y}" r="7.5" class="ln mic-halo" style="opacity:.45"/><circle cx="{x}" cy="{y}" r="4" class="mic-on"/>'
+    phone = ('<rect x="62" y="30" width="66" height="128" rx="11" class="device" stroke-width="1.5"/>'
+             '<rect x="70" y="42" width="50" height="100" rx="3" class="box"/>' + mic(95, 36) + mic(95, 151) + mic(121, 60))
+    tablet = ('<rect x="212" y="46" width="150" height="104" rx="9" class="device" stroke-width="1.5"/>'
+              '<rect x="222" y="56" width="130" height="84" rx="3" class="box"/>' + mic(252, 51) + mic(322, 51) + mic(357, 98))
+    laptop = ('<rect x="436" y="40" width="132" height="88" rx="6" class="device" stroke-width="1.5"/>'
+              '<rect x="444" y="50" width="116" height="70" rx="2" class="box"/>'
+              '<path d="M420 132 L584 132 L596 152 L408 152 Z" class="device" stroke-width="1.5"/>' + mic(486, 45) + mic(502, 45) + mic(518, 45))
+    cx, cy, r = 670, 98, 52
+    pod = (f'<circle cx="{cx}" cy="{cy}" r="{r}" class="device" stroke-width="1.5"/><circle cx="{cx}" cy="{cy}" r="24" class="box"/>'
+           + "".join(mic(round(cx + (r - 11) * math.cos(math.radians(a)), 1), round(cy + (r - 11) * math.sin(math.radians(a)), 1)) for a in (45, 135, 225, 315)))
+    names = ((95, "스마트폰"), (287, "태블릿"), (502, "노트북"), (670, "회의용 스피커폰"))
+    labels = "".join(f'<text class="ttl" x="{x}" y="186" text-anchor="middle">{n}</text>' for x, n in names)
+    return f"""<figure class="fig-box fig-new">
+              <svg class="vf" viewBox="0 0 760 214" role="img" aria-labelledby="dev-t">
+                <title id="dev-t">일상 기기 네 가지와 그 안의 마이크 위치(개념도)</title>
+                {phone}{tablet}{laptop}{pod}{labels}
+                <circle cx="318" cy="205" r="4" class="mic-on"/><text class="mut" x="328" y="209">마이크 (기기마다 2개 이상)</text>
+              </svg>
+              <figcaption>빨간 점이 마이크입니다. 통화, 주변 소음 줄이기, 영상 녹음을 위해 한 기기에 여러 개가 들어갑니다. 위치와 개수는 기종마다 다르며, 그림은 개념도입니다.</figcaption>
+            </figure>"""
+
+
+def pinna() -> str:
+    """Why two ears tell front from back: same arrival-time difference, different colouring by the outer ear.  A sketch, not measured HRTFs."""
+    # (a) head from above: a source in front and its mirror image behind, about the line through the ears
+    hx, hy, hr, d = 118, 122, 34, 92
+    ang = math.radians(38)  # off the ear axis
+    fx, fy = hx + d * math.cos(ang), hy - d * math.sin(ang)
+    bx, by = fx, 2 * hy - fy  # mirror about the ear axis (y = hy): equal distance to each ear
+    lx, rx = hx - hr, hx + hr
+    assert abs(math.hypot(fx - lx, fy - hy) - math.hypot(bx - lx, by - hy)) < 1e-9 and abs(math.hypot(fx - rx, fy - hy) - math.hypot(bx - rx, by - hy)) < 1e-9
+    head = (f'<line x1="{hx - 78}" y1="{hy}" x2="{hx + 112}" y2="{hy}" class="ln" stroke-dasharray="3 4"/>'
+            f'<ellipse cx="{lx - 3}" cy="{hy}" rx="5" ry="10" class="device" stroke-width="1.3"/><ellipse cx="{rx + 3}" cy="{hy}" rx="5" ry="10" class="device" stroke-width="1.3"/>'
+            f'<path d="M{hx - 7} {hy - hr + 2} L{hx} {hy - hr - 10} L{hx + 7} {hy - hr + 2} Z" class="device" stroke-width="1.3"/>'
+            f'<circle cx="{hx}" cy="{hy}" r="{hr}" class="device" stroke-width="1.5"/>'
+            f'<text class="mut" x="{hx}" y="{hy + 4}" text-anchor="middle">머리</text>')
+    rays = "".join(f'<line x1="{sx:.1f}" y1="{sy:.1f}" x2="{ex}" y2="{hy}" stroke-width="1.2" style="stroke:{c}" stroke-dasharray="{dash}"/>'
+                   for sx, sy, c, dash in ((fx, fy, "var(--accent)", "none"), (bx, by, "var(--muted)", "5 4")) for ex in (lx - 3, rx + 3))
+    src = (f'<circle cx="{fx:.1f}" cy="{fy:.1f}" r="7" style="fill:var(--accent)"/><text class="acc-text" x="{fx + 12:.1f}" y="{fy + 4:.1f}">앞</text>'
+           f'<circle cx="{bx:.1f}" cy="{by:.1f}" r="7" style="fill:var(--muted)"/><text x="{bx + 12:.1f}" y="{by + 4:.1f}">뒤</text>')
+    # (b) the outer ear from the side, face to the left
+    ear = ('<path d="M338 58 C380 48 404 82 396 124 C391 152 378 178 356 190 C343 197 334 189 336 176 C338 161 329 151 325 136 C318 110 312 68 338 58 Z" class="device" stroke-width="1.6"/>'
+           '<path d="M342 74 C368 67 385 90 379 120 C376 141 367 158 355 168" class="ln2" stroke-width="1.4"/>'
+           '<ellipse cx="350" cy="130" rx="11" ry="16" class="box"/><circle cx="347" cy="132" r="3.5" style="fill:var(--ink)"/>'
+           '<line x1="262" y1="131" x2="330" y2="131" stroke-width="1.6" style="stroke:var(--accent)" marker-end="url(#ah-pin-a)"/>'
+           '<text class="acc-text" x="262" y="122">앞에서</text><text class="mut" x="262" y="150">바로 들어옴</text>'
+           '<line x1="462" y1="131" x2="404" y2="131" stroke-width="1.6" style="stroke:var(--muted)" stroke-dasharray="5 4" marker-end="url(#ah-pin)"/>'
+           '<text x="428" y="122">뒤에서</text><text class="mut" x="412" y="150">귓바퀴에 가림</text>')
+    # (c) two response curves over frequency, drawn by formula to show the idea
+    x0, x1, yt, yb = 520, 740, 52, 184
+    def X(f: float) -> float: return x0 + (x1 - x0) * math.log2(f) / 4.0          # 1..16 kHz
+    def Y(g: float) -> float: return yt + (yb - yt) * (10.0 - g) / 40.0          # +10..-30 dB
+    def front(f: float) -> float:
+        u = math.log2(f)
+        return 6.0 * math.exp(-((u - math.log2(3.5)) / 0.7) ** 2) - 18.0 * math.exp(-((u - math.log2(8.0)) / 0.18) ** 2)
+    def back(f: float) -> float:
+        u = math.log2(f)
+        return -1.0 - 12.0 / (1.0 + math.exp(-(u - 2.0) * 3.0)) - 6.0 * math.exp(-((u - math.log2(11.0)) / 0.25) ** 2)
+    fs = [2 ** (k / 30.0) for k in range(0, 121)]
+    line = lambda fn: " ".join(f"{X(f):.1f},{Y(fn(f)):.1f}" for f in fs)  # noqa: E731
+    ticks = "".join(f'<line x1="{X(f):.1f}" y1="{yb}" x2="{X(f):.1f}" y2="{yb + 4}" class="ln2"/><text class="mut" x="{X(f):.1f}" y="{yb + 17}" text-anchor="middle">{f}</text>' for f in (1, 2, 4, 8, 16))
+    chart = (f'<line x1="{x0}" y1="{yt - 6}" x2="{x0}" y2="{yb}" class="ln2"/><line x1="{x0}" y1="{yb}" x2="{x1}" y2="{yb}" class="ln2"/>{ticks}'
+             f'<text class="mut" x="{(x0 + x1) / 2}" y="{yb + 33}" text-anchor="middle">주파수 (kHz)</text>'
+             f'<text class="mut" x="{x0 - 8}" y="{yt + 2}" text-anchor="end">큼</text><text class="mut" x="{x0 - 8}" y="{yb - 2}" text-anchor="end">작음</text>'
+             f'<polyline points="{line(front)}" fill="none" stroke-width="2" style="stroke:var(--accent)"/>'
+             f'<polyline points="{line(back)}" fill="none" stroke-width="2" stroke-dasharray="5 4" style="stroke:var(--muted)"/>'
+             f'<text class="acc-text" x="{X(3.2):.1f}" y="{Y(front(3.5)) - 7:.1f}" text-anchor="middle">앞</text>'
+             f'<text x="{X(5.2):.1f}" y="{Y(back(5.2)) + 17:.1f}" text-anchor="middle">뒤</text>')
+    return f"""<figure class="fig-box fig-new">
+              <svg class="vf" viewBox="0 0 760 232" role="img" aria-labelledby="pin-t">
+                <title id="pin-t">앞과 뒤의 음원은 두 귀 도달 시간차가 같지만 귓바퀴가 고주파를 다르게 바꾼다(개념도)</title>
+                <defs><marker id="ah-pin-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M2 1L8 5L2 9" fill="none" stroke="var(--accent)" stroke-width="1.5" stroke-linecap="round"/></marker>
+                <marker id="ah-pin" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M2 1L8 5L2 9" fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-linecap="round"/></marker></defs>
+                <text class="ttl" x="118" y="20" text-anchor="middle">① 두 귀까지의 시간차는 같다</text>
+                <text class="ttl" x="358" y="20" text-anchor="middle">② 귓바퀴가 방향마다 다르게 거른다</text>
+                <text class="ttl" x="630" y="20" text-anchor="middle">③ 귀에 닿는 소리의 주파수별 크기</text>
+                {head}{rays}{src}{ear}{chart}
+              </svg>
+              <figcaption>앞의 음원과 뒤의 음원은 두 귀를 잇는 선에 대해 대칭이어서 도달 시간차가 같습니다(①). 그래도 귓바퀴가 앞에서 온 소리와 뒤에서 온 소리의 높은 주파수를 다르게 바꾸므로(②, ③) 사람은 앞뒤를 가릅니다. 이 방향별 주파수 응답이 HRTF입니다. 곡선은 측정값이 아닌 개념도입니다. 무지향성 마이크에는 이런 거름이 없습니다.</figcaption>
+            </figure>"""
+
+
+
+REL_COLS = ("마이크 수가 달라도|한 모델", "위치 + 목소리", "화자 질의", "방향 출력", "전사까지")
+# what each line of work is about, read off section 2.1 of the page (itself read from the abstracts); 2 = as an extension
+REL_ROWS = (("마이크 수·순서에 매이지 않는 구조", "TAC · Horiguchi et al. · Han et al. [1][2][22][23]", (1, 0, 0, 0, 0)),
+            ("공간 단서를 더한 화자 구분", "[3][4][5] · Cord-Landwehr et al. [24]", (0, 1, 0, 0, 0)),
+            ("화자마다 질의 하나", "EEND-EDA · EEND-M2F [25][26]", (0, 0, 1, 0, 0)),
+            ("방향과 전사를 함께", "Directional ASR [27]", (0, 0, 0, 1, 1)),
+            ("기기 여러 대를 가상 마이크 배열로", "Yoshioka et al. [28]", (0, 0, 0, 0, 1)),
+            ("이 과제", "가중치 하나로 M = 4 · 3 · 2 · 1, 2~6명 회의", (1, 1, 1, 1, 2)))
+
+
+def related() -> str:
+    """Dot grid: which topics each line of prior work is about, and this challenge in the last row."""
+    x0, cw, y0, rh = 330, 84, 62, 38
+    out = []
+    for c, name in enumerate(REL_COLS):
+        cx = x0 + cw * c + cw / 2
+        for k, part in enumerate(name.split("|")):
+            out.append(f'<text class="ttl" x="{cx}" y="{24 + 16 * k + (8 if "|" not in name else 0)}" text-anchor="middle" style="font-size:12.5px">{part}</text>')
+    for r, (name, who, cells) in enumerate(REL_ROWS):
+        y = y0 + rh * r
+        ours = r == len(REL_ROWS) - 1
+        if ours:
+            out.append(f'<rect x="8" y="{y + 2}" width="{x0 + cw * len(REL_COLS) - 4}" height="{rh - 2}" rx="6" class="acc-box"/>')
+        else:
+            out.append(f'<line x1="12" y1="{y + rh}" x2="{x0 + cw * len(REL_COLS)}" y2="{y + rh}" class="ln"/>')
+        out.append(f'<text class="{"acc-text" if ours else "ttl"}" x="18" y="{y + 17}">{name}</text><text class="mut" x="18" y="{y + 32}">{who}</text>')
+        for c, v in enumerate(cells):
+            cx, cy = x0 + cw * c + cw / 2, y + rh / 2 + 1
+            fill = "var(--accent)" if ours else "var(--ink)"
+            if v == 1:
+                out.append(f'<circle cx="{cx}" cy="{cy}" r="7" style="fill:{fill}"/>')
+            elif v == 2:
+                out.append(f'<circle cx="{cx}" cy="{cy}" r="6.2" fill="none" stroke-width="2" style="stroke:{fill}"/><circle cx="{cx}" cy="{cy}" r="2.6" style="fill:{fill}"/>')
+            else:
+                out.append(f'<circle cx="{cx}" cy="{cy}" r="2" style="fill:var(--faint)"/>')
+    h = y0 + rh * len(REL_ROWS)
+    lx = 18
+    legend = (f'<circle cx="{lx + 6}" cy="{h + 20}" r="6" style="fill:var(--ink)"/><text class="mut" x="{lx + 18}" y="{h + 24}">2.1절에 적은 그 연구의 초점</text>'
+              f'<circle cx="{lx + 232}" cy="{h + 20}" r="5.4" fill="none" stroke-width="2" style="stroke:var(--accent)"/><circle cx="{lx + 232}" cy="{h + 20}" r="2.4" style="fill:var(--accent)"/>'
+              f'<text class="mut" x="{lx + 244}" y="{h + 24}">확장으로 다룸</text>')
+    return f"""<figure class="fig-box fig-new">
+              <svg class="vf" viewBox="0 0 760 {h + 36}" role="img" aria-labelledby="rel-t">
+                <title id="rel-t">선행 연구 갈래와 이 과제가 다루는 범위를 견준 격자</title>
+                {"".join(out)}{legend}
+              </svg>
+              <figcaption>선행 연구 갈래마다 2.1절에 적은 초점에 점을 찍고, 맨 아래 줄에 이 과제의 설정을 두었습니다. 점이 없는 칸은 그 연구가 다루지 않았다는 뜻이 아니라 초록에서 초점으로 확인하지 않았다는 뜻입니다.</figcaption>
+            </figure>"""
+
+
+
+REL_GAIN = ((3, 14.8), (5, 20.3), (7, 22.4))  # Yoshioka et al. [28]: relative SAWER gain over one device, as quoted in section 2.1
+
+
+def related_lines() -> list[str]:
+    """Six small scenes, one per line of prior work in section 2.1.  Sketches, except the three bars of panel 5."""
+    W, H = 250, 138
+    def seg(x, y, w, c):  # noqa: ANN001, ANN202
+        return f'<rect x="{x}" y="{y}" width="{w}" height="9" rx="2" style="fill:{c}"/>'
+    def mic(x, y, on=True):  # noqa: ANN001, ANN202
+        return f'<circle cx="{x}" cy="{y}" r="4.5" class="{"mic-on" if on else "mic-off"}"/>'
+    def ar(x1, y1, x2, y2):  # noqa: ANN001, ANN202
+        return arrow(x1, y1, x2, y2, "rl")
+    def wav(x, y, c, k):  # noqa: ANN001, ANN202
+        pts = " ".join(f"{x + i * 3},{y + (5 + 3 * ((i * k) % 3)) * (1 if i % 2 else -1):.0f}" for i in range(17))
+        return f'<polyline points="{pts}" fill="none" stroke-width="1.6" style="stroke:{c}"/>'
+
+    def p1(ox, oy):  # one model for any number of microphones
+        out = ""
+        for r, ons in enumerate(((1, 1, 1, 1), (1, 1, 0, 0))):
+            y = oy + 58 + 42 * r
+            out += f'<text class="mut" x="{ox + 12}" y="{y - 12}">M = {sum(ons)}</text>' + "".join(mic(ox + 18 + 17 * i, y, bool(v)) for i, v in enumerate(ons)) + ar(ox + 84, y, ox + 108, y)
+        out += f'<rect x="{ox + 110}" y="{oy + 40}" width="62" height="78" rx="6" class="acc-box"/><text class="acc-text" x="{ox + 141}" y="{oy + 76}" text-anchor="middle">같은</text><text class="acc-text" x="{ox + 141}" y="{oy + 92}" text-anchor="middle">모델</text>'
+        out += ar(ox + 174, oy + 79, ox + 194, oy + 79) + seg(ox + 198, oy + 68, 24, SPK[0]) + seg(ox + 224, oy + 68, 14, "var(--line)") + seg(ox + 198, oy + 82, 10, "var(--line)") + seg(ox + 210, oy + 82, 28, SPK[1])
+        return out
+
+    def p2(ox, oy):  # where and whose voice, together
+        dx, dy = ox + 58, oy + 108
+        out = f'<rect x="{dx - 12}" y="{dy - 5}" width="24" height="10" rx="3" class="device"/>' + mic(dx - 6, dy, True).replace('r="4.5"', 'r="2.5"') + mic(dx + 6, dy, True).replace('r="4.5"', 'r="2.5"')
+        for k, (px, py) in enumerate(((ox + 24, oy + 52), (ox + 94, oy + 52))):
+            out += f'<line x1="{dx}" y1="{dy - 6}" x2="{px}" y2="{py + 12}" stroke-width="1.4" stroke-dasharray="4 3" style="stroke:{SPK[k]}"/>' + person(px, py, SPK[k], LETTERS[k], 0.8)
+        out += f'<text class="mut" x="{dx}" y="{oy + 132}" text-anchor="middle">방향</text><text class="ttl" x="{ox + 124}" y="{oy + 84}" text-anchor="middle">+</text>'
+        out += wav(ox + 146, oy + 62, SPK[0], 1) + wav(ox + 146, oy + 92, SPK[1], 2) + f'<text class="mut" x="{ox + 170}" y="{oy + 132}" text-anchor="middle">목소리</text>'
+        return out
+
+    def p3(ox, oy):  # one query per talker
+        out, spans = "", (((0, 46), (96, 30)), ((40, 62),), ((108, 44),))
+        for k, sp in enumerate(spans):
+            y = oy + 50 + 26 * k
+            out += f'<circle cx="{ox + 24}" cy="{y}" r="8" style="fill:{SPK[k]}"/><text class="on-color" x="{ox + 24}" y="{y + 3.5}" text-anchor="middle">Q</text>' + ar(ox + 36, y, ox + 58, y)
+            out += f'<rect x="{ox + 62}" y="{y - 4.5}" width="172" height="9" rx="2" class="box"/>' + "".join(seg(ox + 62 + a, y - 4.5, w, SPK[k]) for a, w in sp)
+        return out + f'<text class="mut" x="{ox + 148}" y="{oy + 132}" text-anchor="middle">질의마다 그 화자가 말한 구간</text>'
+
+    def p4(ox, oy):  # direction as the hidden step towards the words
+        dx, dy = ox + 34, oy + 100
+        a = math.radians(48)
+        px, py = dx + 62 * math.cos(a), dy - 62 * math.sin(a)
+        arc = f'M{dx + 26} {dy} A26 26 0 0 0 {dx + 26 * math.cos(a):.1f} {dy - 26 * math.sin(a):.1f}'
+        out = (f'<line x1="{dx}" y1="{dy}" x2="{dx + 70}" y2="{dy}" class="ln" stroke-dasharray="3 3"/><line x1="{dx}" y1="{dy}" x2="{px - 9:.1f}" y2="{py + 10:.1f}" stroke-width="1.4" style="stroke:{SPK[0]}"/>'
+               f'<path d="{arc}" class="ln2" fill="none"/><text class="ttl" x="{dx + 36}" y="{dy - 10}">θ</text>' + mic(dx, dy) + person(px, py - 4, SPK[0], "A", 0.8))
+        out += ar(ox + 112, oy + 80, ox + 138, oy + 80)
+        out += f'<rect x="{ox + 142}" y="{oy + 50}" width="92" height="60" rx="6" class="box"/>' + "".join(f'<line x1="{ox + 152}" y1="{oy + 66 + 14 * i}" x2="{ox + 152 + w}" y2="{oy + 66 + 14 * i}" class="ink-stroke" stroke-width="2.4" stroke-linecap="round"/>' for i, w in enumerate((70, 54, 62)))
+        return out + f'<text class="mut" x="{ox + 188}" y="{oy + 132}" text-anchor="middle">전사 손실만으로 학습</text><text class="mut" x="{ox + 62}" y="{oy + 132}" text-anchor="middle">방위</text>'
+
+    def p5(ox, oy):  # more devices, larger gain (numbers from the abstract)
+        base, out = oy + 108, f'<line x1="{ox + 60}" y1="{oy + 108}" x2="{ox + 232}" y2="{oy + 108}" class="ln2"/>'
+        for i, (n, g) in enumerate(REL_GAIN):
+            x, h = ox + 76 + 54 * i, g * 2.6
+            out += (f'<rect x="{x}" y="{base - h:.1f}" width="30" height="{h:.1f}" rx="2" style="fill:var(--accent)"/><text class="ttl" x="{x + 15}" y="{base - h - 5:.1f}" text-anchor="middle" style="font-size:12px">{g}%</text>'
+                    f'<text class="mut" x="{x + 15}" y="{base + 15}" text-anchor="middle">{n}개</text>')
+        return out + f'<text class="mut" x="{ox + 12}" y="{oy + 62}">기기 1개</text><text class="mut" x="{ox + 12}" y="{oy + 78}">대비 이득</text>'
+
+    def p6(ox, oy):  # LLM systems fall off with more talkers; a sketch of the abstract's statement
+        x0, x1, yb, yt = ox + 40, ox + 228, oy + 108, oy + 40
+        llm = " ".join(f"{x0 + (x1 - x0) * i / 4:.0f},{yb - 10 - (yb - yt - 14) * (i / 4) ** 1.6:.0f}" for i in range(5))
+        mod = " ".join(f"{x0 + (x1 - x0) * i / 4:.0f},{yb - 10 - 20 * i / 4:.0f}" for i in range(5))
+        return (f'<line x1="{x0}" y1="{yt - 6}" x2="{x0}" y2="{yb}" class="ln2"/><line x1="{x0}" y1="{yb}" x2="{x1 + 4}" y2="{yb}" class="ln2"/>'
+                f'<polyline points="{llm}" fill="none" stroke-width="2" style="stroke:var(--accent)"/><polyline points="{mod}" fill="none" stroke-width="2" stroke-dasharray="5 4" style="stroke:var(--muted)"/>'
+                f'<text class="acc-text" x="{x1 - 34}" y="{yt + 4}" text-anchor="end">LLM 기반</text><text x="{x1}" y="{yb - 7}" text-anchor="end">모듈형</text>'
+                f'<text class="mut" x="{x0 + 4}" y="{yb + 15}">2명</text><text class="mut" x="{x1}" y="{yb + 15}" text-anchor="end">화자 수 · 겹침 ↑</text>'
+                f'<text class="mut" x="{x0 - 6}" y="{yt + 4}" text-anchor="end">오류</text>')
+
+    panels = (("마이크 수가 달라도 한 모델: 마이크 4개와 2개가 같은 모델로 들어간다", p1), ("위치와 목소리를 함께: 방향 단서와 목소리 단서", p2),
+              ("화자마다 질의 하나: 질의마다 그 화자가 말한 구간", p3), ("방향과 전사를 함께: 방위를 거쳐 글자가 나온다", p4),
+              ("마이크 수에 따른 이득: 기기 3·5·7개의 상대 이득(논문 값)", p5), ("LLM 기반과 모듈형: 화자 수와 겹침이 늘 때의 오류(개념도)", p6))
+    return [f'''<svg class="vf rel-pic" viewBox="0 26 {W - 6} {H - 22}" role="img" aria-label="{name}">{arrow_defs("rl" + str(i))}{fn(0, 0).replace("url(#ah-rl)", f"url(#ah-rl{i})")}</svg>'''
+            for i, (name, fn) in enumerate(panels)]
+
+
+
 def put(html: str, name: str, body: str, anchor: str, before: bool = True, replace_div_from: str | None = None) -> str:
     start, end = f"<!-- fig:{name} -->", f"<!-- /fig:{name} -->"
     block = f"{start}\n{body}\n{end}"
@@ -1314,6 +1544,17 @@ def put(html: str, name: str, body: str, anchor: str, before: bool = True, repla
 def inject(html: str) -> str:
     html = put(html, "scenario", scenario(), '<section class="chapter-section" id="ov-main"')
     html = put(html, "task-io", task_io(), "", replace_div_from='<div class="pipeline-fig" role="group" aria-label="2~6명 회의 화자 구분과 전사의 입출력">')
+    for name, fn, hid in (("devices", devices, 'id="ov-ambiguity"'), ("pinna", pinna, 'id="ov-physics"')):
+        if f"<!-- fig:{name} -->" not in html:
+            k = html.index("</p>", html.index(hid)) + len("</p>")
+            html = html[:k] + f"\n<!-- fig:{name} -->\n<!-- /fig:{name} -->" + html[k:]
+        html = put(html, name, fn(), "")
+    if "<!-- fig:related -->" not in html:
+        k = html.rindex("<p", 0, html.index("2.1절의 요약은"))
+        html = html[:k] + "<!-- fig:related -->\n<!-- /fig:related -->\n            " + html[k:]
+    html = put(html, "related", related(), "")
+    for i, svg in enumerate(related_lines(), 1):
+        html = put(html, f"rel-{i}", svg, "")
     html = put(html, "scoring", scoring(), '<div tabindex="0" role="region" aria-labelledby="cap-hard-metrics"')
     p = html.index("<h4>1. 2채널(스테레오) 거울상 충돌")
     end_p = html.index("</p>", p) + len("</p>")

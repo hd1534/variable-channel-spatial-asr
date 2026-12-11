@@ -815,8 +815,8 @@ g.plus(700,253); g.line((570,253),(688,253)); g.txt(600,244,'s + v + e',12.5,c='
 g.line((r[-1][2],118),(r[-1][2],170),(700,170),(700,241)); g.txt(712,190,'+ a',13,c='mono')
 g.line((712,253),(758,253)); g.box(900,228,280,50,['융합 3층 + 디코더 4층','meeting_b와 같은 구조'],'fix',12.5); g.line((1040,253),(1078,253)); g.txt(1088,258,'누가 · 언제 · 어디서',13.5,c='b')
 g.txt(20,340,'새로 배우는 것 264,454개 (w 6개 + LN 2,048 + Linear 262,400) · 전체 11,143,825개',13)
-g.txt(20,366,'asr_in이 0에서 시작하므로 첫 걸음은 meeting_b와 같다. 인코더 안쪽은 아래 Fig. 9에 있다.',13)
-h_brief=('모델 H (meeting_h): ASR 인코더 은닉층을 더한다','meeting_b에 ASR 인코더 여섯 층의 상태를 더한 것만 그렸다. 층 안쪽과 크기는 아래 Fig. 9에 있다.',g)
+g.txt(20,366,'asr_in이 0에서 시작하므로 첫 걸음은 meeting_b와 같다. 인코더 안쪽은 아래 Fig. 10에 있다.',13)
+h_brief=('모델 H (meeting_h): ASR 인코더 은닉층을 더한다','meeting_b에 ASR 인코더 여섯 층의 상태를 더한 것만 그렸다. 층 안쪽과 크기는 아래 Fig. 10에 있다.',g)
 
 g=G(1560,520,'C2 C3 요약')
 g.txt(20,32,'C2 · C3: 화자마다 한 줄이 같은 소리를 듣고 자기 말만 쓴다 (보라색·주황색만 새로 학습, ❄ 동결)',14,c='b')
@@ -832,20 +832,22 @@ r3=flow(g,20,342,[(['프롬프트 + 오디오 토큰','오디오 자리에 끼�
 g.line((r2[-1][2],290),(r2[-1][2],316),(r3[0][2],316),(r3[0][2],340)); g.txt(r3[-1][1]+14,376,'화자 k의 글자',13.5,c='b')
 g.box(r3[2][2]+330,342,190,56,['state_head','2048→4, 학습 때 상태 맞히기'],'loss',12); g.line((r3[1][2]+70,342),(r3[1][2]+70,326),(r3[2][2]+330,326),(r3[2][2]+330,340))
 g.txt(20,452,'새로 배우는 것: C2 17,702,916개, C3 19,877,892개 (StreamMix 2,174,976개를 더함) · 나머지는 모두 동결',13)
-g.txt(20,478,'손실 = 글자 교차 엔트로피(그 화자의 말) + 0.2 × 상태 교차 엔트로피. 층 안쪽은 아래 Fig. 11, 부품 크기는 Fig. 12에 있다.',13)
+g.txt(20,478,'손실 = 글자 교차 엔트로피(그 화자의 말) + 0.2 × 상태 교차 엔트로피. 층 안쪽은 아래 Fig. 12, 부품 크기는 Fig. 13에 있다.',13)
 c_brief=('모델 C2 · C3 (trackc2): 화자마다 한 줄로 전사한다','meeting 모델의 활동을 받아, 동결 Qwen3-ASR에 새로 배우는 부분만 끼운 모양이다.',g)
 H_TAPS=(2,4,8,12,18,24)  # the encoder layers meeting_h reads (meeting/asr.py ASR_LAYERS)
 C_ROWS=((0,30,0),(30,160,1),(160,230,3),(230,380,2),(380,440,0)),((0,30,0),(30,160,2),(160,230,3),(230,380,1),(380,440,0))  # two talkers' states, for the folded C2·C3 box
 
-# what each model uses, for the cards at the top of chapter 10: (name, params, line, parts on, figure title)
+# what each model uses, for the cards at the top of chapter 10: (name, params, line, parts on, figure title, group)
+# the cards are grouped by how far the model reaches into the ASR
+GROUPS=('ASR 없음 · 화자 구분만 학습','ASR 사용 · 동결한 ASR에 소리만 넘김','ASR 은닉층까지 · 동결 ASR 인코더의 은닉층을 화자 구분에 씀','ASR까지 파인튠 · ASR에 LoRA를 붙여 함께 학습')
 PARTS=(('위치','pos'),('목소리','voi'),('ASR 은닉층','dec'),('글자','att'))
-CARDS=(('meeting_b','10,879,371개','주 모델. 마이크 1~4개를 무작위로 배운다',(1,1,0,0),'전체 구조'),
-       ('meeting_b12','','마이크 1·2개로만 배운다',(1,1,0,0),'전체 구조'),
-       ('meeting_voice','','위치 입력·쌍둥이·목소리 가리기 없이 (위치 줄기는 있지만 안 씀)',(0,1,0,0),'전체 구조'),
-       ('meeting_b_nolevel','10,857,227개','마이크의 절대 크기를 뺀다',(1,1,0,0),'전체 구조'),
-       ('meeting_h','11,143,825개','ASR 인코더 은닉층을 더한다',(1,1,1,0),'모델 H'),
-       ('c2 · c3','C2 17.7M · C3 19.9M 학습','화자마다 한 줄로 전사한다',(1,1,1,1),'모델 C2'),
-       ('GSS','학습 없음','마이크 여러 개로 분리한 뒤 동결 ASR로 전사',(1,1,0,1),'GSS'))
+CARDS=(('meeting_b','10,879,371개','주 모델. 마이크 1~4개를 무작위로 배운다',(1,1,0,0),'전체 구조',0),
+       ('meeting_b12','','마이크 1·2개로만 배운다',(1,1,0,0),'전체 구조',0),
+       ('meeting_voice','','위치 입력·쌍둥이·목소리 가리기 없이 (위치 줄기는 있지만 안 씀)',(0,1,0,0),'전체 구조',0),
+       ('meeting_b_nolevel','10,857,227개','마이크의 절대 크기를 뺀다',(1,1,0,0),'전체 구조',0),
+       ('meeting_h','11,143,825개','ASR 인코더 은닉층을 더한다',(1,1,1,0),'모델 H',2),
+       ('c2 · c3','C2 17.7M · C3 19.9M 학습','화자마다 한 줄로 전사한다',(1,1,1,1),'모델 C2',3),
+       ('GSS','학습 없음','마이크 여러 개로 분리한 뒤 동결 ASR로 전사',(1,1,0,1),'GSS',1))
 
 def card_svg(on):
     cells=''.join(f'<rect x="{i*46+1}" y="1" width="42" height="18" rx="4" class="{c if v else "off"}"/>' for i,((_,c),v) in enumerate(zip(PARTS,on)))
@@ -853,13 +855,23 @@ def card_svg(on):
 
 
 def picker(seq):
-    """Cards linking every model to its figure."""
-    num={t:i for i,(t,_,_,_) in enumerate(seq,1)}
-    def fig_of(key): return next(i for t,i in num.items() if key in t)
-    legend=''.join(f'<span><i class="{c}"></i>{E(n)}</span>' for n,c in PARTS)
-    cards=''.join(f'<a class="mcard" href="#arch-fig-{fig_of(f)}"><b><code>{E(n)}</code></b>{card_svg(on)}<span class="mcard-line">{E(l)}</span>'
-                  f'<span class="mcard-meta">{E(p)}{" · " if p else ""}Fig. {fig_of(f)}</span></a>' for n,p,l,on,f in CARDS)
-    return f'<div class="mcards-legend">쓰는 부분: {legend}</div><div class="mcards">{cards}</div>\n'
+    """The flow every model shares, and a table of what each chapter changes in it."""
+    steps=(('① 누가 언제','마이크 1~4개의 소리에서 화자마다 말한 구간(활동)을 찾는다. 회의 모델이 맡는다.'),
+           ('② 화자별로 나누기','활동을 안내로 삼아 겹친 말에서 그 화자의 소리나 단서만 남긴다.'),
+           ('③ 전사','화자마다 그 사람의 말을 글자로 적는다.'))
+    flow=''.join(f'<div class="mcard"><b>{E(n)}</b><span class="mcard-line">{E(d)}</span></div>' for n,d in steps)
+    rows=(('model-meeting','11장 · ASR 없음','<code>meeting_b</code>와 대조군 셋','회의 모델을 <strong>학습</strong>','없음','없음'),
+          ('model-g-frozen','12장 · ASR 사용','GSS','<code>meeting_b</code> 그대로','GSS (학습 없음)','동결 Qwen3-ASR'),
+          ('model-g-hidden','13장 · ASR 은닉층까지','<code>meeting_h</code>','회의 모델 + ASR 은닉층을 <strong>학습</strong>','없음','없음'),
+          ('model-g-tuned','14장 · ASR까지 파인튠','C2 · C3','<code>meeting_b</code> 그대로','활동을 화자별 상태로 바꿔 ASR 안에 넣음','Qwen3-ASR + LoRA를 <strong>학습</strong>'),
+          ('model-g-tuned','14장 · ASR까지 파인튠','SASR (백본 3종)','<code>meeting_b</code> 그대로','분리기를 <strong>학습</strong>','경량 백본 + LoRA를 <strong>학습</strong>'))
+    body=''.join(f'<tr><th scope="row"><a href="#{h}">{c}</a><span class="sys-sub">{m}</span></th><td>{x}</td><td>{y}</td><td>{z}</td></tr>' for h,c,m,x,y,z in rows)
+    return ('<p>모든 모델이 같은 세 단계를 거칩니다. 장마다 다른 것은 어느 단계에 ASR이 들어가고 무엇을 학습하느냐입니다.</p><p>장의 순서는 만든 순서입니다. 처음 목표는 ①(화자 구분)뿐이었고(11장), 그 결과 위에 ②·③을 얹어 전사까지 해 보았습니다(12장). 그다음에는 ASR이 아는 말의 내용이 화자 구분에도 도움이 되는지를 물었고(13장), 14장에서는 ASR을 화자·공간 정보와 함께 학습해 화자별 전사를 올리려 했습니다. ①을 새로 학습하는 것은 11장과 13장뿐입니다. 그래서 화자 구분 점수(<code>Spk Acc</code>)가 달라질 수 있는 것도 이 둘뿐이고, 12·14장의 화자 구분은 <code>meeting_b</code>와 같습니다.</p>'
+            f'<div class="mcards" style="grid-template-columns:repeat(3,minmax(0,1fr))">{flow}</div>'
+            '<div tabindex="0" role="region" aria-labelledby="cap-model-flow" class="table-wrap" style="margin-block-start:1rem"><table>'
+            '<caption id="cap-model-flow">표 10.1 · 공통 흐름에서 모델마다 다른 칸</caption>'
+            '<thead><tr><th scope="col" style="width:13rem">장 · 모델</th><th scope="col">① 누가 언제</th><th scope="col">② 화자별로 나누기</th><th scope="col">③ 전사</th></tr></thead>'
+            f'<tbody>{body}</tbody></table></div>\n')
 
 
 # ---------- C2·C3 and GSS as towers (interactive page only): read bottom-up like Fig. 1, each tower folds into one box
@@ -1016,7 +1028,13 @@ def g_towers():
 def index_seq():
     """Figures in the order index.html shows them; 'more' ones are folded under the one before."""
     return ([(figs[0][0],figs[0][1],figs[0][2],'main')]+[(t,c,g,'more') for t,c,g in figs[1:]]
-            +[(*h_brief,'main'),('H의 안쪽: 동결 ASR 인코더와 층 읽기',*more[0][1:],'more'),(*c_brief,'main'),('C2 · C3의 안쪽: 인코더·디코더 층',*more[1][1:],'more'),(*more[2],'more'),(*more[3],'main')])
+            +[(*more[3],'main'),(*h_brief,'main'),('H의 안쪽: 동결 ASR 인코더와 층 읽기',*more[0][1:],'more'),(*c_brief,'main'),('C2 · C3의 안쪽: 인코더·디코더 층',*more[1][1:],'more'),(*more[2],'more')])
+
+
+# chapters 12-14 are cut by how far a model reaches into the ASR (the same groups as the cards): a new chapter starts before the first figure of the group
+SUBHEADS={'GSS와 전사 경로':('12','model-g-frozen',GROUPS[1],'<ul><li><strong>공통 흐름에서 바뀌는 칸</strong>: ② GSS로 화자별 소리를 나누고, ③ 동결한 Qwen3-ASR로 전사합니다. ①은 <code>meeting_b</code> 그대로입니다.</li><li><strong>새로 학습하는 것</strong>: 없음</li><li><strong>상태</strong>: 채점 전</li></ul>'),
+          '모델 H':('13','model-g-hidden',GROUPS[2],'<ul><li><strong>공통 흐름에서 바뀌는 칸</strong>: ①의 회의 모델에 동결 ASR 인코더의 은닉층을 입력으로 더합니다. ②·③은 없습니다.</li><li><strong>새로 학습하는 것</strong>: 264,454개(전체 11,143,825개). 추론할 때 동결 ASR 인코더(317,477,504개)를 함께 돌립니다.</li><li><strong>상태</strong>: 학습 완료, 채점 전(검증 값은 15.3절)</li></ul>'),
+          '모델 C2':('14','model-g-tuned',GROUPS[3],'<ul><li><strong>공통 흐름에서 바뀌는 칸</strong>: ②·③. C2·C3는 활동을 화자별 상태로 바꿔 Qwen3-ASR 안에 넣고, SASR은 분리기로 소리를 나눈 뒤 경량 백본으로 적습니다. ①은 <code>meeting_b</code> 그대로입니다.</li><li><strong>새로 학습하는 것</strong>: C2 17,702,916개 · C3 19,877,892개(LoRA 포함), SASR은 분리기 538,906개 + 백본 LoRA</li><li><strong>상태</strong>: 학습과 채점 완료(<code>cpWER</code>는 15.2절, SASR 검증 값은 15.3절)</li></ul><p>C2와 C3는 그림 하나(Fig. 11)에, SASR의 백본 셋도 그림 하나(Fig. 14)에 그렸고 그림 위 단추로 바꿉니다.</p>')}
 
 
 def index_blocks(seq, lo, hi):
@@ -1025,6 +1043,10 @@ def index_blocks(seq, lo, hi):
         if not lo<=i<=hi: continue
         fig=f'<figure class="fig-box arch"><div class="arch-scroll">{g.svg()}</div><figcaption>{E(c)}</figcaption></figure>'
         if kind=='main':
+            for key,(num,hid,label,text) in SUBHEADS.items():
+                if t.startswith(key):
+                    out+=(f'</section>\n\n<section class="chapter-section" id="{hid}">\n<h2 id="ch-{hid}" class="chapter-h2" data-d1-title="{num}. {E(label)}">'
+                          f'<span class="sec-num">{num}.</span>{E(label)}</h2>\n{text}\n')
             out+=(f'<div class="subtopic-block"><h3 id="arch-fig-{i}" class="subtopic-h3" data-subtopic="Fig. {i} {E(t)}"><span class="sub-num">Fig. {i}</span>{E(t)}</h3>{fig}</div>\n')
         else:
             out+=f'<details class="arch-more" id="arch-fig-{i}"><summary><span class="sub-num">Fig. {i}</span>{E(t)}</summary>{fig}</details>\n'
