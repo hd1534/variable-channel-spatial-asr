@@ -1286,7 +1286,7 @@ def wer_chart() -> str:
                 <title id="wer-t">전사 방식별 cpWER, 마이크 4개와 1개 (표 15.2의 값)</title>
                 {_wer_body()}
               </svg>
-              <figcaption>표 15.2의 값을 그대로 그렸습니다. 화자 구간은 모두 <code>meeting_b</code>의 것이고, SASR은 turn 실행의 값입니다. GSS는 마이크가 2개 이상일 때만, 공개 모델은 마이크 하나로만 쟀습니다. 세션 수가 행마다 달라(5~10세션) 작은 차이는 가를 수 없습니다.</figcaption>
+              <figcaption>표 15.2의 값을 그대로 그렸습니다. 공개 모델을 뺀 행의 화자 구간은 <code>meeting_b</code>의 것이고, SASR은 turn 실행의 값입니다. GSS는 마이크가 2개 이상일 때만, 공개 모델은 마이크 하나로만 쟀습니다. 세션 수가 행마다 달라(5~10세션) 작은 차이는 가를 수 없습니다.</figcaption>
             </figure>"""
 
 
