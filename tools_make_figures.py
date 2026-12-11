@@ -1304,6 +1304,42 @@ def lb_both() -> str:
             </figure>"""
 
 
+LOSS = {  # mean of the logged "activity" loss per 1,000 steps, from runs/exported-colab-results/runs/<name>/metrics.jsonl (kind = train)
+    "meeting_h": [0.332, 0.194, 0.174, 0.16, 0.154, 0.152, 0.144, 0.141, 0.139, 0.135, 0.133, 0.129, 0.125, 0.125, 0.123, 0.12, 0.118, 0.116, 0.114, 0.113, 0.11, 0.11, 0.107, 0.108, 0.107, 0.105, 0.103, 0.103, 0.103, 0.104],
+    "meeting_b12": [0.382, 0.279, 0.251, 0.233, 0.224, 0.217, 0.21, 0.2, 0.194, 0.191, 0.185, 0.181, 0.177, 0.173, 0.168, 0.164, 0.161, 0.157, 0.155, 0.152, 0.151, 0.146, 0.146, 0.143, 0.141, 0.142, 0.139, 0.139, 0.138, 0.139],
+    "meeting_b_nolevel": [0.353, 0.229, 0.204, 0.191, 0.181, 0.179, 0.17, 0.166, 0.16, 0.157, 0.154, 0.15, 0.15, 0.144, 0.141, 0.14, 0.136, 0.134, 0.13, 0.129, 0.126, 0.124, 0.123],
+    "meeting_b": [0.368, 0.225, 0.204, 0.189, 0.182, 0.176, 0.171, 0.168, 0.163, 0.158, 0.155, 0.152, 0.149, 0.145, 0.144, 0.14, 0.136, 0.135, 0.132, 0.13, 0.128, 0.127, 0.124, 0.124, 0.121, 0.122, 0.119, 0.12, 0.12, 0.12],
+    "meeting_voice": [0.376, 0.273, 0.242, 0.225, 0.212, 0.205, 0.199, 0.195, 0.191, 0.184, 0.184, 0.175, 0.171, 0.168, 0.165, 0.162, 0.157, 0.156, 0.151, 0.15, 0.147],
+}
+LOSS_STYLE = {"meeting_h": SPK[3], "meeting_b12": SPK[4], "meeting_b_nolevel": SPK[1], "meeting_b": SPK[0], "meeting_voice": SPK[2]}
+
+
+def loss_chart() -> str:
+    X0, X1, Y0, Y1, lo, hi = 70, 440, 30, 250, 0.0, 0.4
+    X = lambda step: X0 + step / 30000 * (X1 - X0)  # noqa: E731
+    Y = lambda v: Y1 - (v - lo) / (hi - lo) * (Y1 - Y0)  # noqa: E731
+    g = []
+    for v in (0.0, 0.1, 0.2, 0.3, 0.4):
+        g.append(f'<line x1="{X0}" x2="{X1}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" class="ln"/><text class="mut" x="{X0 - 8}" y="{Y(v) + 4:.1f}" text-anchor="end">{v:.1f}</text>')
+    for s in (0, 10000, 20000, 30000):
+        g.append(f'<text class="mut" x="{X(s):.1f}" y="{Y1 + 20}" text-anchor="middle">{s:,}</text>')
+    g.append(f'<text class="mut" x="{(X0 + X1) / 2}" y="{Y1 + 40}" text-anchor="middle">학습 걸음</text>')
+    g.append(f'<text class="mut" x="{X0 - 50}" y="{Y0 - 12}">활동 손실 (학습 장면)</text>')
+    for k, (name, vals) in enumerate(LOSS.items()):
+        color = LOSS_STYLE[name]
+        pts = " ".join(f"{X((n + 1) * 1000):.1f},{Y(v):.1f}" for n, v in enumerate(vals))
+        g.append(f'<polyline points="{pts}" fill="none" style="stroke:{color}" stroke-width="2"><title>{name}</title></polyline>')
+        y = 44 + k * 26
+        g.append(f'<line x1="466" x2="494" y1="{y - 4}" y2="{y - 4}" style="stroke:{color}" stroke-width="2"/><text x="502" y="{y}">{name}</text>')
+    return f"""<figure class="fig-box fig-new"{SMALL}>
+              <svg class="vf" viewBox="0 0 680 300" role="img" aria-labelledby="loss-t">
+                <title id="loss-t">학습 걸음에 따른 활동 손실 (회의 모델 다섯 개)</title>
+                {"".join(g)}
+              </svg>
+              <figcaption>학습 걸음에 따른 손실입니다. 전체 손실은 모델마다 항이 달라(<code>meeting_voice</code>에는 방향 항이 없음) 견줄 수 없어, 다섯 모델에 모두 있는 <strong>활동 손실</strong>(누가 언제 말했는지)을 1,000걸음씩 평균해 그렸습니다. 학습 장면에서 잰 값이고 평가셋 점수가 아닙니다. <code>meeting_b_nolevel</code>과 <code>meeting_voice</code>는 내려받아 둔 기록이 각각 22,650걸음과 20,200걸음까지만 있습니다.</figcaption>
+            </figure>"""
+
+
 # ---------------------------------------------------------------- inject
 
 
@@ -1638,6 +1674,7 @@ def inject(html: str) -> str:
     html = put(html, "chart", chart(), '<div tabindex="0" role="region" aria-labelledby="cap-hard-res"')
     html = put(html, "wer-chart", wer_chart(), '<div tabindex="0" role="region" aria-labelledby="cap-wer-res"')
     html = put(html, "lb-both", lb_both(), "")
+    html = put(html, "loss", loss_chart(), "<!-- ARCH:meeting -->")
     # the stage-1 model is drawn under the stage-1 systems (14.3), where its "4. Proposed" row is
     if "<!-- fig:carry -->" in html:
         a, b = html.index("<!-- fig:carry -->"), html.index("<!-- /fig:carry -->") + len("<!-- /fig:carry -->")
