@@ -379,7 +379,8 @@ def redo_models(data_path: Path, set_dir: Path, runs: Sequence[Path], device: st
     kept = [s for s in data["systems"] if not (s["kind"] == "model" and s["label"] in names)]
     at = min(at, len(kept))
     data["systems"] = kept[:at] + found + kept[at:]
-    data["models"] = models + [m for m in data.get("models", []) if m["run"] not in names]
+    new = {m["run"]: m for m in models}  # keep the first (main) run first: transcribers write words for its talkers
+    data["models"] = [new.pop(m["run"], m) for m in data.get("models", [])] + list(new.values())
     data["masks"] = list(MASKS)
     data_path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     log(f"[demo] {data_path}: " + ", ".join(f"{s['label']} {s['mask']} {s['acc']}" for s in found))
@@ -390,12 +391,13 @@ PUBLIC = {"moss": ("MOSS-Transcribe-Diarize", "공개 모델 · 화자 구분 + 
 
 
 def add_asr(data_path: Path, set_dir: Path, texts: Path | None, works: Sequence[Path], public: Sequence[Path],
-            sasr: Sequence[Path] = (), log=print) -> dict[str, Any]:  # noqa: ANN001
+            sasr: Sequence[Path] = (), log=print, talkers_of_run: str | None = None) -> dict[str, Any]:  # noqa: ANN001
     """Put what was said into the demo JSON, in ``transcribers`` (no talker strip of their own: they write words for the
     talkers of the first meeting run) and on public systems (which also find talkers):
 
     - ``works``: ``meeting_asr.py pieces`` folders transcribed by the frozen Qwen3-ASR into ``texts`` (ASR surface only);
-    - ``sasr``: ``sasr.train --eval-set ... --keep-turns`` reports named ``<run>.json`` (separator + fine-tuned light ASR);
+    - ``sasr``: ``sasr.train --eval-set ... --keep-turns`` reports named ``<run>.json`` (separator + fine-tuned light ASR),
+      or ``trackc2.train --eval-set ... --keep-turns`` reports (C2·C3: a line per talker);
     - ``public``: ``eval_hard.py segments --with-pred`` reports named ``<backend>.json`` (one model finds talkers and words).
     """
     import numpy as np
@@ -403,7 +405,7 @@ def add_asr(data_path: Path, set_dir: Path, texts: Path | None, works: Sequence[
     data = json.loads(data_path.read_text(encoding="utf-8"))
     truth = np.array([-1 if c == "." else int(c, 36) for c in data["truth"]])
     bounds = [tuple(s["windows"]) for s in data["stretches"]]
-    first = data["models"][0]["run"] if data.get("models") else None
+    first = talkers_of_run or (data["models"][0]["run"] if data.get("models") else None)
     data["transcribers"] = []
     for s in data["systems"]:
         s.pop("asr", None)
@@ -446,7 +448,9 @@ def add_asr(data_path: Path, set_dir: Path, texts: Path | None, works: Sequence[
                 continue
             raw = ref.get("active_talkers", [])
             data["transcribers"].append({
-                **strip_of(ref), "label": path.stem, "group": "finetune", "mask": mask, "sub": f"{first}의 화자 → 분리기 → 경량 전사 백본(LoRA로 학습)",
+                **strip_of(ref), "label": path.stem, "group": "finetune", "mask": mask,
+                "sub": (f"{first}의 화자 → Qwen3-ASR + LoRA가 화자마다 한 줄로 적음" if "ref" in report  # trackc2 (C2·C3) report
+                        else f"{first}의 화자 → 분리기 → 경량 전사 백본(LoRA로 학습)"),
                 "cpwer": round(case["errors"] / max(case["words"], 1), 4),
                 "said": [{"talker": ref["rename"].get(str(raw[t["talker"]]), -1) if t["talker"] < len(raw) else -1,
                           "start": t["start"], "end": t["end"], "text": t["text"]} for t in sorted(case["turns"], key=lambda t: t["start"])]})
@@ -515,7 +519,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     t.add_argument("--works", type=Path, nargs="*", default=[], help="meeting_asr.py pieces folders")
     t.add_argument("--texts", type=Path, default=None, help="meeting_asr.py transcribe output")
     t.add_argument("--public", type=Path, nargs="*", default=[], help="eval_hard.py segments --with-pred reports, <backend>.json")
-    t.add_argument("--sasr", type=Path, nargs="*", default=[], help="sasr.train --eval-set --keep-turns reports, <run>.json")
+    t.add_argument("--sasr", type=Path, nargs="*", default=[], help="sasr.train or trackc2.train --eval-set --keep-turns reports, <run>.json")
+    t.add_argument("--talkers-of", default=None, help="the run whose talkers the transcripts were made from (default: the first in the JSON)")
     r = sub.add_parser("models", help="score the trained runs again on a built demo, with every mask in MASKS")
     r.add_argument("--json", type=Path, required=True, help="demo JSON (rewritten in place; transcripts kept)")
     r.add_argument("--set", type=Path, required=True, help="the rendered meeting (<work>/demo-noisy)")
@@ -539,7 +544,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     elif args.cmd == "asr":
         if args.works and args.texts is None:
             parser.error("--texts is required with --works")
-        add_asr(args.json, args.set, args.texts, args.works, args.public, args.sasr)
+        add_asr(args.json, args.set, args.texts, args.works, args.public, args.sasr, talkers_of_run=args.talkers_of)
     elif args.cmd == "models":
         import torch
 

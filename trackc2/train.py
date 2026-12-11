@@ -243,9 +243,10 @@ def train(cfg: StreamConfig, data_root: Path, run_dir: Path, bank_root: Path, al
 
 
 def evaluate_set(model: StreamASR, set_dir: Path, activity_file: Path, device: str, log=print, ref: str = "quality",  # noqa: ANN001
-                 broken: str | None = None, broken_channel: int = 0) -> dict[str, Any]:
+                 broken: str | None = None, broken_channel: int = 0, keep_turns: bool = False) -> dict[str, Any]:
     """cpWER on an ``eval-hard`` set, with the states of ``activity_file`` (a row per case).
 
+    ``keep_turns``: also keep what each talker said, as one turn from its first to its last active window (for ``demo.py asr``).
     ``ref``: the transcriber hears the given microphone that sounds best (``quality``) or the lowest-numbered one
     (``first``, as before C4).  ``broken``: a :func:`trackc2.space.fault` put into ``broken_channel`` when it is given.
     """
@@ -283,6 +284,13 @@ def evaluate_set(model: StreamASR, set_dir: Path, activity_file: Path, device: s
         errors, words = cp_word_errors(truth[row["case_id"]]["final_transcripts_reference"], said)
         cases.append({"case_id": row["case_id"], "M": len(m["active_channels"]), "n_talkers": truth[row["case_id"]]["n_talkers"], "heard": channel,
                       "spk_acc": None, "found": len(row["active"]), "errors": errors, "words": words})
+        if keep_turns:  # one line per talker: it has no times of its own, so it spans the windows the talker is active in
+            turns = []
+            for k, a in enumerate(row["active"]):
+                on = [w for w, c in enumerate(a) if c == "1"]
+                if on and said.get(str(k)):
+                    turns.append({"talker": k, "start": round(on[0] * 0.25, 2), "end": round((on[-1] + 1) * 0.25, 2), "text": said[str(k)]})
+            cases[-1]["turns"] = turns
         if i % 20 == 0 or i == len(lines):
             log(f"[trackc2] {set_dir.name} {i}/{len(lines)}", flush=True)
     return {"set": set_dir.name, "observation_mode": "full_audio", "official": False, "ref": ref, "fault": broken,
@@ -306,6 +314,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--fault", choices=("noise", "clip"), default=None, help="make one given microphone bad (evaluation only)")
     parser.add_argument("--fault-channel", type=int, default=0)
     parser.add_argument("--without", nargs="*", choices=("space", "enroll"), default=[], help="switch C4 parts off (evaluation only)")
+    parser.add_argument("--keep-turns", action="store_true", help="keep what each talker said in the report (for demo.py asr)")
     args = parser.parse_args(argv)
     cfg = StreamConfig.load(args.config, {k: json.loads(v) for k, _, v in (o.partition("=") for o in args.override)})
     if args.eval_set is not None:
@@ -316,7 +325,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         model.load_trainable(kept["model"])
         model.without = set(args.without)
         report = {"system": cfg.name, "best_step": kept["step"], "activity": str(args.activity),
-                  **evaluate_set(model, args.eval_set, args.activity, args.device, ref=args.ref, broken=args.fault, broken_channel=args.fault_channel)}
+                  **evaluate_set(model, args.eval_set, args.activity, args.device, ref=args.ref, broken=args.fault, broken_channel=args.fault_channel, keep_turns=args.keep_turns)}
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(report, indent=1) + "\n", encoding="utf-8")
         print(json.dumps(report["summary"]["by_mask"]))
