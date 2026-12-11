@@ -851,7 +851,8 @@ EMBED_CSS = scope_css(TPL[TPL.index("<style>") + 7:TPL.index("</style>")]) + """
 .arch-x[hidden]{display:none}
 .arch-x>*,.arch-x .explorer>*{min-width:0}
 .arch-x{display:grid;gap:12px;color:var(--fg);font-family:var(--display);line-height:1.6;margin-block-end:12px}
-.arch-x .panel{top:5rem;max-height:calc(100vh - 6rem)}
+.arch-x .explorer{grid-template-columns:minmax(0,1fr)}
+.arch-x .panel{position:static;max-height:none;overflow:visible}
 .arch-x .panel h2{margin:0}
 .arch-x .ax-go{font:600 13px var(--display);background:var(--surface);color:var(--tc);border:1px solid var(--line);border-radius:5px;padding:4px 10px;cursor:pointer;justify-self:start}
 .arch-x .ax-detail{display:grid;gap:8px}
@@ -979,10 +980,10 @@ DET_B = r"""[[/^(pos\.(audio|gcc|raw|srp)|voi\.(audio|mel)|fus\.(energy|audio))$
 EMBED = embed("arch-x", "ax", LIVE, DATA, DET_B, [2, 3, 4, 5, 6, 7], "arch-fig-1", HINT_B, style=f"<style>{EMBED_CSS}</style>", after=ART_JS)
 
 
-# ---------------------------------------------------------------- lighter explorers for H (Fig. 8), C2·C3 (Fig. 10) and GSS (Fig. 13)
+# ---------------------------------------------------------------- lighter explorers for GSS (Fig. 8), H (Fig. 9) and C2·C3 (Fig. 11)
 # Each explorer below takes the place of its static figure and reads bottom-up like Fig. 1: H reuses the Fig. 1 explorer
 # with an ASR tower; C2·C3 and GSS are towers of their own whose meeting tower holds Fig. 1 in full. Inside figures
-# (Fig. 9, Fig. 11-12) move into a viewer under them.
+# (Fig. 10, Fig. 12-13) move into a viewer under them.
 AP, TM, SC, GP, MA = "meeting/asr.py", "trackc2/model.py", "trackc2/scenes.py", "gss.py", "meeting_asr.py"
 FIG1 = ("arch-fig-1", "Fig. 1 meeting_b 구조도로 올라가기")
 
@@ -1121,7 +1122,7 @@ H_INTRO = ("<h2>모델 H (meeting_h)</h2><p>meeting_b에 왼쪽 탑 하나를 �
            f"<p>asr_in이 0에서 시작하므로 첫 걸음의 모델은 meeting_b와 같다. 새로 배우는 것은 {ASR_EXTRA:,}개다.</p>")
 H_DATA = {"layout": H_FIG.layout, "items": ITEMS_HX, "total": TOTAL + ASR_EXTRA, "intro": H_INTRO,
           "snips": {k: SNIPS[k] for k in sorted({c["key"] for it in ITEMS_HX.values() for c in it.get("codes", [])})}}
-H_EMBED = embed("arch-xh", "axh", H_FIG.svg(), H_DATA, r"[[/^h\.(ref|mel|stem|enc|taps)$/,9]]", [9], "arch-fig-8",
+H_EMBED = embed("arch-xh", "axh", H_FIG.svg(), H_DATA, r"[[/^h\.(ref|mel|stem|enc|taps)$/,10]]", [10], "arch-fig-9",
                 "아래에서 위로 흐른다. 왼쪽의 ASR 탑만 새것이고, 나머지 탑은 meeting_b와 같다. 큰 상자를 누르면 펼쳐지고, 상자에 마우스를 올리면 오른쪽에 설명과 실제 코드가 나온다.",
                 after=art_js("fh") + ART_ASR_JS)
 
@@ -1269,13 +1270,55 @@ C_INTRO = ("<h2>모델 C2 · C3 (trackc2)</h2><p>세 탑이 아래에서 위로 
 G_INTRO = ("<h2>GSS와 전사 경로</h2><p>학습하는 것이 없는 음원 분리다. 왼쪽 탑의 활동과 턴이 가운데 탑의 공간 혼합 모델을 안내하고, 화자마다 빔포머로 뽑은 소리를 오른쪽 탑에서 동결 ASR로 전사한다.</p>"
            "<p>cut(기준 마이크에서 자르기)과 gss(분리 음성)는 같은 턴에 소리만 다르다.</p>")
 C_T, G_T = fig.c_towers(), fig.g_towers()
-TOWERS = (towers("arch-xc", "arch-fig-10", C_T, ITEMS_CT, [[r"^c\.(ref|stem|enc1|copy|enc2|proj|dec|lm|prompt)$", 11], [r"^c\.(fddt|mix|tokst|lora|shead)$", 12]], [11, 12], C_INTRO,
+TOWERS = (towers("arch-xc", "arch-fig-11", C_T, ITEMS_CT, [[r"^c\.(ref|stem|enc1|copy|enc2|proj|dec|lm|prompt)$", 12], [r"^c\.(fddt|mix|tokst|lora|shead)$", 13]], [12, 13], C_INTRO,
                  "상자·선에 마우스를 올리면 오른쪽에 설명과 실제 코드가, 마우스 옆에 파일:줄이 나온다. 누르면 고정된다. 왼쪽 탑을 펼치면 meeting 모델(Fig. 1) 전체가 그대로 들어 있다.")
-          + towers("arch-xg", "arch-fig-13", G_T, ITEMS_GT, [], [], G_INTRO,
+          + towers("arch-xg", "arch-fig-8", G_T, ITEMS_GT, [], [], G_INTRO,
                    "상자·선에 마우스를 올리면 오른쪽에 설명과 실제 코드가 나온다. 왼쪽 탑을 펼치면 meeting 모델(Fig. 1) 전체가 그대로 들어 있다.")
           + TOWERS_JS)
 
-EMBED += "\n" + H_EMBED + "\n" + TOWERS
+
+# ---------------------------------------------------------------- one figure for models that differ in one part
+# Models that share a structure are not drawn twice: a row of buttons over the figure picks the model, the part that
+# differs is dimmed or outlined, and one line says what changed.
+VARIANTS = {
+    "arch-x": [
+        ("b", "meeting_b", "주 모델. 마이크 1~4개를 무작위로 주며 학습한다. 학습 파라미터 10,879,371개."),
+        ("b12", "meeting_b12", "구조는 meeting_b와 같다. 학습할 때 마이크를 1·2개만 준다. 3·4개를 섞어 배우면 2개에서도 나아지는지 보는 대조군이다."),
+        ("voice", "meeting_voice", "구조는 같지만 위치 입력을 주지 않아 위치 탑(흐리게 표시)을 쓰지 않는다. 쌍둥이 장면과 목소리 가리기도 없이 학습한다."),
+        ("nolevel", "meeting_b_nolevel", "위치 탑에 넣는 마이크 원래 값에서 절대 크기를 뺀다(위치 탑을 펼치면 점선으로 표시). 위상과 크기 차는 그대로다. 학습 파라미터 10,857,227개."),
+    ],
+    "arch-xc": [
+        ("c3", "C3", "StreamMix로 같은 회의의 줄(화자)끼리 서로 본다. 새로 학습하는 파라미터 19,877,892개."),
+        ("c2", "C2", "StreamMix(가운데 탑을 펼치면 흐리게 표시)가 없고 나머지는 같다. 새로 학습하는 파라미터 17,702,916개."),
+    ],
+}
+VARIANT_EMBED = ("""<style>
+.arch-x .variant{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.arch-x .variant .vlabel{font:600 13px var(--display);color:var(--muted)}
+.arch-x .variant .seg button{font-family:var(--mono);font-size:13px}
+.arch-x .vnote{font-size:14px;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--loss);border-radius:6px;padding:8px 12px}
+.arch-x[data-variant="voice"] g.col[data-col="pos"],.arch-x[data-variant="voice"] g.colbox[data-col="pos"]{opacity:.28}
+.arch-x[data-variant="nolevel"] [data-id^="pos.raw"] rect{stroke:var(--loss);stroke-width:2.4;stroke-dasharray:6 4}
+.arch-x[data-variant="c2"] [data-id="c.mix"]{opacity:.22}
+</style>
+<script>
+(document.readyState==='loading'?f=>document.addEventListener('DOMContentLoaded',f):f=>f())(function(){
+const V=""" + json.dumps(VARIANTS, ensure_ascii=False).replace("</", "<\\/") + """;
+Object.keys(V).forEach(function(id){
+  const root=document.getElementById(id), left=root&&root.querySelector('.left'); if(!left)return;
+  const bar=document.createElement('div'); bar.className='variant';
+  bar.innerHTML='<span class="vlabel">모델</span><div class="seg" role="group" aria-label="모델 고르기">'+V[id].map(v=>'<button type="button" data-variant="'+v[0]+'">'+v[1]+'</button>').join('')+'</div>';
+  const note=document.createElement('p'); note.className='vnote';
+  left.prepend(bar,note);
+  function pick(k){const v=V[id].find(x=>x[0]===k)||V[id][0]; root.dataset.variant=v[0]; note.textContent=v[1]+': '+v[2];
+    bar.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.variant===v[0]))}
+  bar.addEventListener('click',ev=>{const b=ev.target.closest('[data-variant]'); if(b)pick(b.dataset.variant)});
+  pick(V[id][0][0]);
+});
+});
+</script>""")
+
+EMBED += "\n" + H_EMBED + "\n" + TOWERS + "\n" + VARIANT_EMBED
 
 INDEX = HERE / "index.html"
 text = INDEX.read_text(encoding="utf-8")

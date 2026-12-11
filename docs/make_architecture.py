@@ -866,7 +866,7 @@ def picker(seq):
           ('model-g-tuned','14장 · ASR까지 파인튠','C2 · C3','<code>meeting_b</code> 그대로','활동을 화자별 상태로 바꿔 ASR 안에 넣음','Qwen3-ASR + LoRA를 <strong>학습</strong>'),
           ('model-g-tuned','14장 · ASR까지 파인튠','SASR (백본 3종)','<code>meeting_b</code> 그대로','분리기를 <strong>학습</strong>','경량 백본 + LoRA를 <strong>학습</strong>'))
     body=''.join(f'<tr><th scope="row"><a href="#{h}">{c}</a><span class="sys-sub">{m}</span></th><td>{x}</td><td>{y}</td><td>{z}</td></tr>' for h,c,m,x,y,z in rows)
-    return ('<p>모든 모델이 같은 세 단계를 거칩니다. 장마다 다른 것은 어느 단계에 ASR이 들어가고 무엇을 학습하느냐입니다.</p><p>장의 순서는 만든 순서입니다. 처음 목표는 ①(화자 구분)뿐이었고(11장), 그 결과 위에 ②·③을 얹어 전사까지 해 보았습니다(12장). 그다음에는 ASR이 아는 말의 내용이 화자 구분에도 도움이 되는지를 물었고(13장), 14장에서는 ASR을 화자·공간 정보와 함께 학습해 화자별 전사를 올리려 했습니다. ①을 새로 학습하는 것은 11장과 13장뿐입니다. 그래서 화자 구분 점수(<code>Spk Acc</code>)가 달라질 수 있는 것도 이 둘뿐이고, 12·14장의 화자 구분은 <code>meeting_b</code>와 같습니다.</p>'
+    return ('<p>모든 모델이 같은 세 단계를 거칩니다. 장마다 다른 것은 어느 단계에 ASR이 들어가고 무엇을 학습하느냐입니다.</p><p>장의 순서는 만든 순서입니다. 처음 목표는 ①(화자 구분)뿐이었고(11장), 그 결과 위에 ②·③을 얹어 전사까지 해 보았습니다(12장). 그다음에는 ASR 인코더의 특징을 더하면 화자 구분이 나아지는지를 물었고(13장), 14장에서는 ASR을 화자·공간 정보와 함께 학습해 화자별 전사를 올리려 했습니다. ①을 새로 학습하는 것은 11장과 13장뿐입니다. 그래서 화자 구분 점수(<code>Spk Acc</code>)가 달라질 수 있는 것도 이 둘뿐이고, 12·14장의 화자 구분은 <code>meeting_b</code>와 같습니다.</p>'
             f'<div class="mcards" style="grid-template-columns:repeat(3,minmax(0,1fr))">{flow}</div>'
             '<div tabindex="0" role="region" aria-labelledby="cap-model-flow" class="table-wrap" style="margin-block-start:1rem"><table>'
             '<caption id="cap-model-flow">표 10.1 · 공통 흐름에서 모델마다 다른 칸</caption>'
@@ -1034,7 +1034,7 @@ def index_seq():
 # chapters 12-14 are cut by how far a model reaches into the ASR (the same groups as the cards): a new chapter starts before the first figure of the group
 SUBHEADS={'GSS와 전사 경로':('12','model-g-frozen',GROUPS[1],'<ul><li><strong>공통 흐름에서 바뀌는 칸</strong>: ② GSS로 화자별 소리를 나누고, ③ 동결한 Qwen3-ASR로 전사합니다. ①은 <code>meeting_b</code> 그대로입니다.</li><li><strong>새로 학습하는 것</strong>: 없음</li><li><strong>상태</strong>: 채점 전</li></ul>'),
           '모델 H':('13','model-g-hidden',GROUPS[2],'<ul><li><strong>공통 흐름에서 바뀌는 칸</strong>: ①의 회의 모델에 동결 ASR 인코더의 은닉층을 입력으로 더합니다. ②·③은 없습니다.</li><li><strong>새로 학습하는 것</strong>: 264,454개(전체 11,143,825개). 추론할 때 동결 ASR 인코더(317,477,504개)를 함께 돌립니다.</li><li><strong>상태</strong>: 학습 완료, 채점 전(검증 값은 15.3절)</li></ul>'),
-          '모델 C2':('14','model-g-tuned',GROUPS[3],'<ul><li><strong>공통 흐름에서 바뀌는 칸</strong>: ②·③. C2·C3는 활동을 화자별 상태로 바꿔 Qwen3-ASR 안에 넣고, SASR은 분리기로 소리를 나눈 뒤 경량 백본으로 적습니다. ①은 <code>meeting_b</code> 그대로입니다.</li><li><strong>새로 학습하는 것</strong>: C2 17,702,916개 · C3 19,877,892개(LoRA 포함), SASR은 분리기 538,906개 + 백본 LoRA</li><li><strong>상태</strong>: 학습과 채점 완료(<code>cpWER</code>는 15.2절, SASR 검증 값은 15.3절)</li></ul><p>C2와 C3는 그림 하나(Fig. 11)에, SASR의 백본 셋도 그림 하나(Fig. 14)에 그렸고 그림 위 단추로 바꿉니다.</p>')}
+          '모델 C2':('14','model-g-tuned',GROUPS[3],'<ul><li><strong>공통 흐름에서 바뀌는 칸</strong>: ②·③. C2·C3는 활동을 화자별 상태로 바꿔 Qwen3-ASR 안에 넣고, SASR은 분리기로 소리를 나눈 뒤 경량 백본으로 적습니다. ①은 <code>meeting_b</code> 그대로입니다.</li><li><strong>새로 학습하는 것</strong>: C2 17,702,916개 · C3 19,877,892개(LoRA 포함), SASR은 분리기 538,906개 + 백본 LoRA</li><li><strong>상태</strong>: 학습과 채점 완료(<code>cpWER</code>는 15.2절)</li></ul><p>C2와 C3는 그림 하나(Fig. 11)에, SASR의 백본 셋도 그림 하나(Fig. 14)에 그렸고 그림 위 단추로 바꿉니다.</p>')}
 
 
 def index_blocks(seq, lo, hi):

@@ -514,7 +514,7 @@ def task_io() -> str:
                 <button type="button" id="tio-next" aria-label="다음 장면">다음 ›</button>
                 <button type="button" id="tio-pause" aria-pressed="false">일시정지</button>
               </div>
-              <figcaption><span id="tio-caption" aria-live="polite"></span> 모델은 켜진 마이크 쌍마다 PHAT 지연 무늬, 그로부터 계산한 SRP 방향 지도, 위상·크기 차 같은 원래 값을 받아 쌍 어텐션(학습)으로 위치 정보를 모으고, 켜진 마이크 중 번호가 가장 작은 기준 마이크의 ECAPA(동결)와 log-mel로 목소리를 뽑아 0.125초 토큰마다 더합니다(실제로는 토큰 음량도 더함). 시간 어텐션은 토큰끼리 서로 읽게 합니다. 그림의 칸은 실제 가중치가 아닌 개념도입니다(실제는 60초에 480×480, 헤드 8개, 여러 층). 그 뒤 화자 질의 8개가 토큰을 읽고(교차 어텐션), 쓰인 질의마다 한 사람의 구간과 방향을 냅니다. 쓰이지 않은 질의(회색)는 버려지므로 인원을 알려 주지 않아도 됩니다. 채널 사이 시간차는 실제보다 크게 늘려 그렸습니다.</figcaption>
+              <figcaption><span id="tio-caption" aria-live="polite"></span> 마이크 쌍의 시간차로 위치를, 기준 마이크로 목소리를 뽑아 합치고, 화자 질의 8개 가운데 쓰인 것만 답이 됩니다(11장). 그림은 개념도이고 채널 사이 시간차는 실제보다 크게 그렸습니다.</figcaption>
             </figure>"""
 
 
@@ -1027,7 +1027,7 @@ def data_flow() -> str:
                 <button type="button" class="df-snr" data-v="10" aria-pressed="false">10 dB</button>
                 <button type="button" class="df-snr" data-v="5" aria-pressed="false">5 dB</button>
               </div>
-              <figcaption>녹음을 실제로 하지 않고, 공개 음성을 방 음향 시뮬레이션으로 섞습니다. 오른쪽은 한 사람과 마이크 하나로 본 예입니다. 방에서는 소리가 곧장 한 번 닿고, 벽에 부딪힌 소리가 조금씩 늦고 약하게 계속 닿습니다(잔향). 멀리 앉으면 직접음만 작아지고 잔향은 거의 그대로여서, 소리 크기만으로는 거리를 알기 어렵습니다. 잡음은 모든 방향에서 오는 확산 핑크 잡음이고, SNR은 학습 때 3~25 dB에서 무작위, 평가 세트는 5·10·20 dB입니다. 정답은 섞기 전 깨끗한 녹음에서 정하므로 누가 언제 말했는지 정확히 압니다. 오른쪽 파형과 막대는 개념도로, 실제 시뮬레이터 출력이 아닙니다. 벽 두 번 반사까지만 그렸고 시간은 실제(수십 ms)보다 크게 늘렸습니다. 마이크 수는 같은 4채널에서 일부를 꺼서 만듭니다.</figcaption>
+              <figcaption>녹음을 실제로 하지 않고, 공개 음성을 방 음향 시뮬레이션으로 섞습니다. 정답은 섞기 전 깨끗한 녹음에서 정합니다. 잡음은 확산 핑크 잡음이고(평가 세트 SNR 5·10·20 dB), 마이크 수는 같은 4채널에서 일부를 꺼서 만듭니다. 오른쪽 파형은 개념도입니다.</figcaption>
             </figure>"""
 
 
@@ -1233,7 +1233,7 @@ def chart() -> str:
                 {"".join(legend)}
                 <text class="mut" x="466" y="{44 + len(CHART) * 26 + 6}">번호는 순위(네 M의 평균)</text>
               </svg>
-              <figcaption>표 15.1의 값을 그대로 그렸습니다. 학습한 회의 모델은 마이크 2개까지 크게 오르고 3·4개에서는 거의 같으며, 마이크 하나에서는 위치를 뺀 <code>meeting_voice</code>가 평균으로 가장 높고 ASR 은닉층을 더한 <code>meeting_h</code>가 그다음입니다. 위치만 쓰는 SRP 군집은 마이크 하나에서 무너집니다. 마이크 하나로 화자를 나누는 공개 모델(Nemotron-3-Diarization 등)은 6세트 × 5세션으로 채점해 조건이 달라 빠져 있습니다.</figcaption>
+              <figcaption>표 15.1의 값을 그대로 그렸습니다. 학습한 회의 모델은 마이크 2개까지 크게 오르고 3·4개에서는 거의 같으며, 마이크 하나에서는 위치를 뺀 <code>meeting_voice</code>가 평균으로 가장 높고 ASR 은닉층을 더한 <code>meeting_h</code>가 그다음입니다. 위치만 쓰는 SRP 군집은 마이크 하나에서 무너집니다. 마이크 하나로 화자를 나누는 공개 모델(Nemotron-3-Diarization 등)은 6세트만 채점해 조건이 달라 빠져 있습니다.</figcaption>
             </figure>"""
 
 
@@ -1300,7 +1300,7 @@ def carry() -> str:
 
 
 def devices() -> str:
-    """Four everyday devices with their microphones as red dots.  A sketch: places and counts differ by model."""
+    """Three everyday devices with their microphones as red dots.  A sketch: places and counts differ by model."""
     def mic(x: float, y: float) -> str:
         return f'<circle cx="{x}" cy="{y}" r="7.5" class="ln mic-halo" style="opacity:.45"/><circle cx="{x}" cy="{y}" r="4" class="mic-on"/>'
     phone = ('<rect x="62" y="30" width="66" height="128" rx="11" class="device" stroke-width="1.5"/>'
@@ -1313,13 +1313,13 @@ def devices() -> str:
     cx, cy, r = 670, 98, 52
     pod = (f'<circle cx="{cx}" cy="{cy}" r="{r}" class="device" stroke-width="1.5"/><circle cx="{cx}" cy="{cy}" r="24" class="box"/>'
            + "".join(mic(round(cx + (r - 11) * math.cos(math.radians(a)), 1), round(cy + (r - 11) * math.sin(math.radians(a)), 1)) for a in (45, 135, 225, 315)))
-    names = ((95, "스마트폰"), (287, "태블릿"), (502, "노트북"), (670, "회의용 스피커폰"))
+    names = ((95, "스마트폰"), (287, "태블릿"), (502, "노트북"))
     labels = "".join(f'<text class="ttl" x="{x}" y="186" text-anchor="middle">{n}</text>' for x, n in names)
     return f"""<figure class="fig-box fig-new">
-              <svg class="vf" viewBox="0 0 760 214" role="img" aria-labelledby="dev-t">
-                <title id="dev-t">일상 기기 네 가지와 그 안의 마이크 위치(개념도)</title>
-                {phone}{tablet}{laptop}{pod}{labels}
-                <circle cx="318" cy="205" r="4" class="mic-on"/><text class="mut" x="328" y="209">마이크 (기기마다 2개 이상)</text>
+              <svg class="vf" viewBox="0 0 640 214" role="img" aria-labelledby="dev-t">
+                <title id="dev-t">일상 기기 세 가지와 그 안의 마이크 위치(개념도)</title>
+                {phone}{tablet}{laptop}{labels}
+                <circle cx="238" cy="205" r="4" class="mic-on"/><text class="mut" x="248" y="209">마이크 (기기마다 2개 이상)</text>
               </svg>
               <figcaption>빨간 점이 마이크입니다. 통화, 주변 소음 줄이기, 영상 녹음을 위해 한 기기에 여러 개가 들어갑니다. 위치와 개수는 기종마다 다르며, 그림은 개념도입니다.</figcaption>
             </figure>"""
@@ -1388,11 +1388,11 @@ def pinna() -> str:
 
 REL_COLS = ("마이크 수가 달라도|한 모델", "위치 + 목소리", "화자 질의", "방향 출력", "전사까지")
 # what each line of work is about, read off section 2.1 of the page (itself read from the abstracts); 2 = as an extension
-REL_ROWS = (("마이크 수·순서에 매이지 않는 구조", "TAC · Horiguchi et al. · Han et al. [1][2][22][23]", (1, 0, 0, 0, 0)),
-            ("공간 단서를 더한 화자 구분", "[3][4][5] · Cord-Landwehr et al. [24]", (0, 1, 0, 0, 0)),
-            ("화자마다 질의 하나", "EEND-EDA · EEND-M2F [25][26]", (0, 0, 1, 0, 0)),
-            ("방향과 전사를 함께", "Directional ASR [27]", (0, 0, 0, 1, 1)),
-            ("기기 여러 대를 가상 마이크 배열로", "Yoshioka et al. [28]", (0, 0, 0, 0, 1)),
+REL_ROWS = (("마이크 수·순서에 매이지 않는 구조", "TAC · Horiguchi et al. [1][2]", (1, 0, 0, 0, 0)),
+            ("공간 단서를 더한 화자 구분", "Cord-Landwehr et al. [3]", (0, 1, 0, 0, 0)),
+            ("화자마다 질의 하나", "EEND-EDA · EEND-M2F [4][5]", (0, 0, 1, 0, 0)),
+            ("방향과 전사를 함께", "Directional ASR [6]", (0, 0, 0, 1, 1)),
+            ("기기 여러 대를 가상 마이크 배열로", "Yoshioka et al. [7]", (0, 0, 0, 0, 1)),
             ("이 과제", "가중치 하나로 M = 4 · 3 · 2 · 1, 2~6명 회의", (1, 1, 1, 1, 2)))
 
 
@@ -1436,7 +1436,7 @@ def related() -> str:
 
 
 
-REL_GAIN = ((3, 14.8), (5, 20.3), (7, 22.4))  # Yoshioka et al. [28]: relative SAWER gain over one device, as quoted in section 2.1
+REL_GAIN = ((3, 14.8), (5, 20.3), (7, 22.4))  # Yoshioka et al. [7]: relative SAWER gain over one device, as quoted in section 2.1
 
 
 def related_lines() -> list[str]:
@@ -1556,7 +1556,7 @@ def inject(html: str) -> str:
     for i, svg in enumerate(related_lines(), 1):
         html = put(html, f"rel-{i}", svg, "")
     html = put(html, "scoring", scoring(), '<div tabindex="0" role="region" aria-labelledby="cap-hard-metrics"')
-    p = html.index("<h4>1. 2채널(스테레오) 거울상 충돌")
+    p = html.index("<h4>1. 마이크 2개의 거울상 자리")
     end_p = html.index("</p>", p) + len("</p>")
     if "<!-- fig:mirror -->" not in html:
         html = html[:end_p] + "\n<!-- fig:mirror -->\n<!-- /fig:mirror -->" + html[end_p:]
