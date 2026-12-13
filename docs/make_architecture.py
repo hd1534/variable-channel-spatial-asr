@@ -854,31 +854,34 @@ def card_svg(on):
     return f'<svg viewBox="0 0 184 20" class="mcard-glyph" aria-hidden="true">{cells}</svg>'
 
 
-def picker(seq):
-    """The flow every model shares, and a table of what each chapter changes in it."""
-    steps=(('① 누가 언제','마이크 1~4개의 소리에서 화자마다 말한 구간(활동)을 찾는다. 회의 모델이 맡는다.'),
-           ('② 화자별로 나누기','활동을 안내로 삼아 겹친 말에서 그 화자의 소리나 단서만 남긴다.'),
-           ('③ 전사','화자마다 그 사람의 말을 글자로 적는다.'))
-    flow=''.join(f'<div class="mcard"><b>{E(n)}</b><span class="mcard-line">{E(d)}</span></div>' for n,d in steps)
-    rows=(('model-meeting','11장 · ASR 없음','<code>meeting_b</code>와 대조군 셋','회의 모델을 <strong>학습</strong>','없음','없음'),
-          ('model-g-frozen','12장 · ASR 사용','GSS','<code>meeting_b</code> 그대로','GSS (학습 없음)','동결 Qwen3-ASR'),
-          ('model-g-hidden','13장 · ASR 은닉층까지','<code>meeting_h</code>','회의 모델 + ASR 은닉층을 <strong>학습</strong>','없음','없음'),
-          ('model-g-tuned','14장 · ASR까지 파인튠','C2 · C3','<code>meeting_b</code> 그대로','활동을 화자별 상태로 바꿔 ASR 안에 넣음','Qwen3-ASR + LoRA를 <strong>학습</strong>'),
-          ('model-g-tuned','14장 · ASR까지 파인튠','SASR (백본 3종)','<code>meeting_b</code> 그대로','분리기를 <strong>학습</strong>','경량 백본 + LoRA를 <strong>학습</strong>'))
-    body=''.join(f'<tr><th scope="row"><a href="#{h}">{c}</a><span class="sys-sub">{m}</span></th><td>{x}</td><td>{y}</td><td>{z}</td></tr>' for h,c,m,x,y,z in rows)
-    return ('<p>여러 모델이 나열된 것처럼 보일 수 있지만, 실제로는 앞선 실험의 결과를 보며 질문을 한 단계씩 확장해 나간 흐름입니다. 모든 시스템은 아래의 공통 3단계 파이프라인 안에서 어느 단계에 ASR을 결합하고 무엇을 학습하느냐만 다릅니다.</p>'
-            '<ol>'
-            '<li><strong>1단계 — 순수 화자 구분부터 시작 (<a href="#model-meeting">11장</a>, <code>meeting_b</code>와 대조군)</strong>: 처음에는 전사 없이 다채널 공간 정보와 음색만으로 “누가 언제 말했는가”를 정확히 가르는 회의 모델 설계와 손실 구성에 집중했습니다.</li>'
-            '<li><strong>2단계 — 동결 ASR을 붙여 전사로 확장 (<a href="#model-g-frozen">12장</a>, 자르기 · GSS + Qwen3-ASR)</strong>: 화자 구간이 안정적으로 나오자 “여기에 사전학습 ASR을 붙이면 다화자 전사도 바로 가능하지 않을까?”라는 생각으로 비학습 음원 분리(GSS) 뒤에 동결 Qwen3-ASR을 연결했습니다.</li>'
-            '<li><strong>3단계 — ASR의 은닉 표현을 역으로 화자 구분에 활용 (<a href="#model-g-hidden">13장</a>, <code>meeting_h</code>)</strong>: ASR을 붙여 본 뒤 반대로 “잡음 속에서도 말소리를 읽어 내는 ASR 인코더의 내부 정보를 가져오면 화자 구분 자체가 더 좋아지지 않을까?”를 시험했고, 동결 Qwen3-ASR 인코더 6개 층의 가중합을 더해 리더보드 1위 성능을 얻었습니다.</li>'
-            '<li><strong>4단계 — ASR까지 화자·공간 단서와 함께 파인튜닝 (<a href="#model-g-tuned">14장</a>, <code>C2 · C3</code> · <code>SASR</code>)</strong>: 한 걸음 더 나아가 화자 활동 상태를 ASR 내부에 주입하거나(<code>C2 · C3</code>), 경량 분리기와 경량 ASR 백본 3종을 결합해(<code>SASR</code>) 전사기까지 LoRA로 파인튜닝했습니다.</li>'
-            '</ol>'
-            f'<div class="mcards" style="grid-template-columns:repeat(3,minmax(0,1fr))">{flow}</div>'
-            '<div tabindex="0" role="region" aria-labelledby="cap-model-flow" class="table-wrap" style="margin-block-start:1rem"><table>'
-            '<caption id="cap-model-flow">표 10.1 · 확장 단계별 파이프라인 구성 (①을 새로 학습하는 것은 11·13장뿐이며, 12·14장은 <code>meeting_b</code>의 화자 구간을 공유)</caption>'
-            '<thead><tr><th scope="col" style="width:13rem">장 · 모델</th><th scope="col">① 누가 언제</th><th scope="col">② 화자별로 나누기</th><th scope="col">③ 전사</th></tr></thead>'
-            f'<tbody>{body}</tbody></table></div>'
-            '<div class="remark" style="margin-block-start:1rem"><strong>미완으로 남은 최종 통합 구상(<code>C4</code>)과 자원 한계:</strong> 원래 최종적으로 도달하고 싶었던 형태는 위 단계들의 장점을 하나로 통합해, 다채널 마이크 쌍의 공간 특징을 대형 ASR 인코더 내부에 직접 주입하고 디코더에서 화자별 전사를 한 번에 생성하는 거대 통합 모델(<code>trackc2/c4</code>)이었습니다. 구조와 설정까지 구현해 두었으나, 학습에 필요한 Colab A100 GPU가 끝내 할당되지 않아 자원이 잡히기를 기다리며 미루다 보니 기한 내에 본 학습을 완료하지 못했습니다.</div>\n')
+def picker(seq: list[tuple[str, str, G, str]]) -> str:
+    """Show the four experiments in order and distinguish their processing paths."""
+    rows: tuple[tuple[str, ...], ...] = (
+        ("model-meeting", "11장", "<code>meeting_b</code>와 대조군 셋", "회의 모델 학습", "없음", "없음"),
+        ("model-g-frozen", "12장", "자르기", "<code>meeting_b</code>", "기준 마이크에서 구간만 자름", "동결 Qwen3-ASR"),
+        ("model-g-frozen", "12장", "GSS", "<code>meeting_b</code>", "GSS로 음원 분리", "동결 Qwen3-ASR"),
+        ("model-g-hidden", "13장", "<code>meeting_h</code>", "동결 ASR 인코더의 특징을 더해 회의 모델 학습", "없음", "없음"),
+        ("model-g-tuned", "14장", "C2 · C3", "<code>meeting_b</code>", "화자별 활동 상태를 ASR에 입력", "Qwen3-ASR에 LoRA 적용"),
+        ("model-g-tuned", "14장", "SASR (백본 3종)", "<code>meeting_b</code>", "분리기 학습", "경량 백본에 LoRA 적용"),
+    )
+    body: str = "".join(
+        f'<tr><th scope="row"><a href="#{anchor}">{chapter}</a><span class="sys-sub">{model}</span></th>'
+        f'<td>{who}</td><td>{audio}</td><td>{asr}</td></tr>'
+        for anchor, chapter, model, who, audio, asr in rows
+    )
+    return (
+        '<ol>'
+        '<li><strong>화자 구분</strong> (<a href="#model-meeting">11장</a>)<br>먼저 목소리와 위치를 함께 써서 누가 언제 말했는지 찾는 <code>meeting_b</code>를 만들었습니다.</li>'
+        '<li><strong>동결 ASR로 전사</strong> (<a href="#model-g-frozen">12장</a>)<br>찾아낸 구간을 그대로 잘라 전사해 보고, 겹친 목소리를 GSS로 분리한 뒤에도 같은 Qwen3-ASR로 전사했습니다.</li>'
+        '<li><strong>ASR 은닉층으로 화자 구분</strong> (<a href="#model-g-hidden">13장</a>)<br>이번에는 반대로 ASR이 소리를 들으며 추출한 특징을 화자 구분에 활용했습니다. 이렇게 만든 모델이 <code>meeting_h</code>입니다.</li>'
+        '<li><strong>ASR 파인튜닝</strong> (<a href="#model-g-tuned">14장</a>)<br>마지막으로 전사기에 LoRA를 붙여 화자별로 받아쓰도록 학습했습니다. C2·C3와 SASR이 여기에 해당합니다.</li>'
+        '</ol>'
+        '<div tabindex="0" role="region" aria-labelledby="cap-model-flow" class="table-wrap" style="margin-block-start:1rem"><table>'
+        '<caption id="cap-model-flow">표 10.1 · 모델별 처리 과정<span class="cap-sub">화자 구분만 하는 모델은 첫 칸에서 끝납니다. 전사 실험에서는 같은 발화 구간을 어떻게 처리하는지 비교했습니다.</span></caption>'
+        '<thead><tr><th scope="col" style="width:10rem">장 · 모델</th><th scope="col">① 화자 구분</th><th scope="col">② 화자별 처리</th><th scope="col">③ 전사</th></tr></thead>'
+        f'<tbody>{body}</tbody></table></div>'
+        '<div class="remark" style="margin-block-start:1rem"><strong>C4</strong> (<code>trackc2/c4</code>)는 다채널 공간 특징을 ASR 인코더에 직접 넣어 화자별로 전사하도록 구현했습니다. Colab에서 A100을 확보하지 못해 기한 안에 본 학습을 마치지 못했습니다.</div>\n'
+    )
 
 
 # ---------- C2·C3 and GSS as towers (interactive page only): read bottom-up like Fig. 1, each tower folds into one box
@@ -1039,9 +1042,9 @@ def index_seq():
 
 
 # chapters 12-14 are cut by how far a model reaches into the ASR (the same groups as the cards): a new chapter starts before the first figure of the group
-SUBHEADS={'GSS와 전사 경로':('12','model-g-frozen',GROUPS[1],'<ul><li><strong>공통 흐름에서 바뀌는 칸</strong>: ② GSS로 화자별 소리를 나누고, ③ 동결한 Qwen3-ASR로 전사합니다. ①은 <code>meeting_b</code> 그대로입니다.</li><li><strong>새로 학습하는 것</strong>: 없음</li><li><strong>상태</strong>: 채점 전</li></ul>'),
-          '모델 H':('13','model-g-hidden',GROUPS[2],'<ul><li><code>meeting_h</code>는 <code>meeting_b</code>에 동결한 ASR 인코더의 특징을 추가해 화자를 구분합니다. 전사 단계는 없습니다.</li><li><strong>새로 학습하는 것</strong>: 264,454개(전체 11,143,825개). 추론할 때 동결 ASR 인코더(317,477,504개)를 함께 돌립니다.</li><li><strong>상태</strong>: 학습 완료, 채점 전(검증 값은 15.3절)</li></ul>'),
-          '모델 C2':('14','model-g-tuned',GROUPS[3],'<ul><li><strong>공통 흐름에서 바뀌는 칸</strong>: ②·③. C2·C3는 활동을 화자별 상태로 바꿔 Qwen3-ASR 안에 넣고, SASR은 분리기로 소리를 나눈 뒤 경량 백본으로 적습니다. ①은 <code>meeting_b</code> 그대로입니다.</li><li><strong>새로 학습하는 것</strong>: C2 17,702,916개 · C3 19,877,892개(LoRA 포함), SASR은 분리기 538,906개 + 백본 LoRA</li><li><strong>상태</strong>: 학습과 채점 완료(<code>cpWER</code>는 15.2절)</li></ul><p>C2와 C3는 그림 하나(Fig. 11)에, SASR의 백본 셋도 그림 하나(Fig. 14)에 그렸고 그림 위 단추로 바꿉니다.</p>')}
+SUBHEADS={'GSS와 전사 경로':('12','model-g-frozen',GROUPS[1],'<p><code>meeting_b</code>가 찾은 같은 구간을 잘라서 전사할 때와 GSS로 분리한 뒤 전사할 때를 비교했습니다.<br>두 경우 모두 Qwen3-ASR은 추가로 학습하지 않았습니다. 3세트에서 5세션씩 채점했습니다(<a href="#lb-wer" data-goto-anchor="lb-wer">표 15.2</a>).</p>'),
+          '모델 H':('13','model-g-hidden',GROUPS[2],'<p><code>meeting_h</code>는 전사 없이 동결 ASR 인코더의 6개 층 출력을 가중합해 화자 구분에 씁니다.<br>학습 파라미터는 <code>meeting_b</code>보다 264,454개 늘어난 11,143,825개입니다. 추론에도 동결 인코더(317,477,504개)가 필요합니다. 화자 구분 평균 1위였습니다(<a href="#lb-spk" data-goto-anchor="lb-spk">표 15.1</a>).</p>'),
+          '모델 C2':('14','model-g-tuned',GROUPS[3],'<p>C2·C3는 화자별 발화 상태를 Qwen3-ASR에 직접 알려 주고, SASR은 먼저 음성을 분리해 경량 전사기에 넘깁니다.<br>모두 <code>meeting_b</code>의 발화 구간을 사용합니다(<a href="#lb-wer" data-goto-anchor="lb-wer">표 15.2</a>).</p><p>학습 파라미터는 LoRA를 포함해 C2가 17,702,916개, C3가 19,877,892개입니다. SASR은 분리기 538,906개와 백본의 LoRA를 학습합니다.</p>')}
 
 
 def index_blocks(seq, lo, hi):

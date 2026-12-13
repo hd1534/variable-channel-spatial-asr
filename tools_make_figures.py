@@ -1336,7 +1336,7 @@ def loss_chart() -> str:
                 <title id="loss-t">학습 걸음에 따른 활동 손실 (회의 모델 다섯 개)</title>
                 {"".join(g)}
               </svg>
-              <figcaption>학습 걸음에 따른 손실입니다. 전체 손실은 모델마다 항이 달라(<code>meeting_voice</code>에는 방향 항이 없음) 견줄 수 없어, 다섯 모델에 모두 있는 <strong>활동 손실</strong>(누가 언제 말했는지)을 1,000걸음씩 평균해 그렸습니다. 학습 장면에서 잰 값이고 평가셋 점수가 아닙니다. <code>meeting_b_nolevel</code>과 <code>meeting_voice</code>는 내려받아 둔 기록이 각각 22,650걸음과 20,200걸음까지만 있습니다.</figcaption>
+              <figcaption>모델마다 전체 손실의 구성이 달라 다섯 모델에 공통인 <strong>활동 손실</strong>을 1,000스텝씩 평균했습니다. <code>meeting_voice</code>에는 방향 손실이 없습니다. 저장된 기록은 <code>meeting_b_nolevel</code>이 22,650스텝, <code>meeting_voice</code>가 20,200스텝까지입니다.</figcaption>
             </figure>"""
 
 
@@ -1385,10 +1385,10 @@ def _steps_chart(tid: str, title: str, ylabel: str, series, colors, lo: float, h
 def val_charts() -> str:
     a = _steps_chart("val-m-t", "meeting_b의 검증 Spk Acc, 마이크 수별 (같은 목소리 둘인 검증 장면)", "검증 Spk Acc (twin 장면)", VAL_BY_M,
                      [SPK[0], SPK[1], SPK[4], SPK[2]], 0.5, 1.0, (0.5, 0.6, 0.7, 0.8, 0.9, 1.0),
-                     "<code>meeting_b</code>를 학습하는 동안 2,000걸음마다 잰 검증 <code>Spk Acc</code>입니다(같은 목소리 둘이 다른 자리에 앉은 검증 장면). 마이크 2개 이상에서는 학습이 진행될수록 올라 0.95를 넘고, 마이크 하나에서는 0.8 아래에 머뭅니다. 검증 장면의 값이고 평가셋 점수(표 15.1)가 아닙니다.")
+                     "<code>meeting_b</code>의 <code>twin</code> 검증 정확도(<code>Spk Acc</code>)를 2,000스텝마다 측정했습니다. 마이크가 2개 이상이면 0.95를 넘었지만, 하나일 때는 0.8 아래에 머물렀습니다.")
     b = _steps_chart("val-models-t", "회의 모델 다섯 개의 검증 Spk Acc (보통 검증 장면, M = 1~4 평균)", "검증 Spk Acc (easy 장면)", VAL_MODELS,
                      [LOSS_STYLE[k] for k in VAL_MODELS], 0.6, 1.0, (0.6, 0.7, 0.8, 0.9, 1.0),
-                     "회의 모델 다섯 개의 검증 <code>Spk Acc</code>입니다(보통 검증 장면, M = 1~4를 같은 비중으로 평균). <code>meeting_b_nolevel</code>과 <code>meeting_voice</code>는 내려받아 둔 기록이 중간까지만 있습니다. 검증 장면의 값이고 평가셋 점수가 아닙니다.")
+                     "<code>easy</code> 검증 세트에서 마이크 수(M = 1~4)별 <code>Spk Acc</code>를 같은 비중으로 평균했습니다. <code>meeting_b_nolevel</code>과 <code>meeting_voice</code>는 기록이 남아 있는 구간까지만 표시했습니다.")
     return a + "\n" + b
 
 

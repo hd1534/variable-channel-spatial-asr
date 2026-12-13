@@ -700,9 +700,7 @@ EMBED_JS = ('<script>(function(){const f=window.frameElement;if(!f)return;let w=
             'new ResizeObserver(fit).observe(document.documentElement);new ResizeObserver(fit).observe(document.querySelector("main"));'
             'document.addEventListener("click",()=>setTimeout(fit,60));fit()})();</script>')
 EMBED_HEAD = ('<div class="subtopic-block"><h3 id="arch-fig-14" class="subtopic-h3" data-subtopic="Fig. 14 SASR: 분리기와 경량 전사 백본 3종"><span class="sub-num">Fig. 14</span>SASR: 분리기와 경량 전사 백본 3종</h3>'
-              '<p>전사기를 Qwen3-ASR-1.7B 대신 가벼운 공개 모델 셋(Parakeet-TDT-0.6b-v2, Cohere transcribe nano, Moonshine-base)으로 바꾼 경로입니다. 화자 구분은 새로 만들지 않고 <code>meeting_b</code>의 활동 표를 받습니다. '
-              '분리기가 그 화자의 소리만 남기고, LoRA를 붙인 전사 백본이 적습니다. 위 단추로 전사 백본, 행 자르기 방식(turn · full), 마이크 수를 바꿉니다. '
-              '백본 안쪽의 층 수와 폭은 확인하지 않아 적지 않았습니다. 여섯 실행(백본 3종 × turn · full)은 학습과 평가셋 채점을 마쳤습니다. <code>cpWER</code>는 표 15.2에 있습니다.</p>')
+              '<p>Parakeet-TDT-0.6b-v2, Cohere transcribe nano, Moonshine-base를 각각 <code>turn</code>과 <code>full</code>로 학습하고 채점했습니다. 백본 3종과 구간 처리 방식, 마이크 수를 바꿔 구조를 비교할 수 있습니다. 여섯 실험의 <code>cpWER</code>는 표 15.2에 있습니다.</p>')
 
 # 학습 결과: sasr_a100.ipynb의 "VC-SASR 3x2 RESULTS" 출력(2026-12-11)에서 옮겨 적은 값.
 # last_val은 6,000걸음의 검증 값, best_criterion은 고른 걸음의 '흐트린 활동' M = 1~4 평균이다.
