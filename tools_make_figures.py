@@ -1276,7 +1276,7 @@ def chart() -> str:
                 <title id="ch-t">켜진 마이크 수에 따른 Spk Acc (표 15.1의 값)</title>
                 {_spk_body()}
               </svg>
-              <figcaption>표 15.1의 값을 그대로 그렸습니다. 학습한 회의 모델은 마이크 2개까지 크게 오르고 3·4개에서는 거의 같으며, 마이크 하나에서는 위치를 뺀 <code>meeting_voice</code>가 평균으로 가장 높고 ASR 은닉층을 더한 <code>meeting_h</code>가 그다음입니다. 위치만 쓰는 SRP 군집은 마이크 하나에서 무너집니다. 마이크 하나로 화자를 나누는 공개 모델(Nemotron-3-Diarization 등)은 6세트만 채점해 조건이 달라 빠져 있습니다.</figcaption>
+              <figcaption><code>meeting_b</code>는 마이크를 하나에서 두 개로 늘렸을 때 정확도가 가장 많이 올랐습니다.<br>마이크 2개에서 평균 방위 오차는 <strong>47.6°</strong>였지만, 화자 구분 정확도는 <strong>0.942</strong>였습니다. 앞뒤가 뒤바뀌어도 두 사람의 도달 시간차가 다르면 화자를 구분할 수 있습니다.</figcaption>
             </figure>"""
 
 
@@ -1286,7 +1286,7 @@ def wer_chart() -> str:
                 <title id="wer-t">전사 방식별 cpWER, 마이크 4개와 1개 (표 15.2의 값)</title>
                 {_wer_body()}
               </svg>
-              <figcaption>표 15.2의 값을 그대로 그렸습니다. 공개 모델을 뺀 행의 화자 구간은 <code>meeting_b</code>의 것이고, SASR은 turn 실행의 값입니다. GSS는 마이크가 2개 이상일 때만, 공개 모델은 마이크 하나로만 쟀습니다. 세션 수가 행마다 달라(5~10세션) 작은 차이는 가를 수 없습니다.</figcaption>
+              <figcaption>공개 모델을 제외한 막대는 <code>meeting_b</code>가 찾은 구간을 썼습니다. SASR은 <code>turn</code> 결과입니다. GSS는 마이크가 2개 이상 필요하고, 공개 모델은 마이크 하나로만 평가했습니다.</figcaption>
             </figure>"""
 
 
