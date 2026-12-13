@@ -3981,31 +3981,26 @@ layout();show(null);window.sasrLayout=layout;
       <div id="history" class="tab-panel" role="tabpanel" aria-labelledby="tab-history" data-tab-label="히스토리" hidden>
         <header class="page-head">
           <h1>히스토리: 1단계에서 지금의 과제까지</h1>
-          <p>처음 과제였던 20초 · 2명 · 실시간 벤치마크의 규격과 공식 결과(18장), 지금의 2~6명 회의로 바꾼 이유(19장), 시험한 가설과 실험(20장)입니다. 지금의 과제는 <a href="#task-system" data-goto-tab="task-system">과제 정의</a>와 <a href="#results" data-goto-tab="results">리더보드</a>에 있습니다.</p>
+          <p>처음엔 한 사람이 어디에 앉아 있는지 소리만 듣고 맞혀 보려 했습니다.<br>막상 해 보니 어느 쪽에서 말하는지보다 얼마나 멀리 있는지 알아내기가 더 어려웠습니다.</p>
         </header>
 
         <section class="chapter-section" id="hist-stage1">
           <h2 id="ch-hist-stage1" class="chapter-h2" data-d1-title="18. 1단계: 20초 2명 실시간 벤치마크"><span class="sec-num">18.</span>1단계: 20초 · 2명 · 실시간 벤치마크</h2>
-          <p class="chapter-lead">채점까지 한 첫 과제는 두 사람이 20초 동안 번갈아 말하는 세션에서 0.25초마다 지금 말하는 사람을 실시간(<code>causal</code>)으로 고르고 전사하는 것이었습니다. 과목의 공식 채점기(<code>evaluate.py</code>·<code>eval_t2.py</code>)는 이 규격만 채점하며, 아래 결과는 공식 채점을 마친 그대로 둡니다.</p>
+          <p class="chapter-lead">두 사람이 20초 동안 번갈아 말하면, 그때까지 들은 소리만으로 0.25초마다 누가 말하는지 구분하고 받아쓰는 과제였습니다.<br>과목의 공식 채점기(<code>evaluate.py</code>·<code>eval_t2.py</code>)는 이 실시간(<code>causal</code>) 규격만 지원합니다.</p>
 
           <div class="subtopic-block">
             <h3 id="hist-origin" class="subtopic-h3" data-subtopic="출발점에서 지금까지">출발점에서 지금까지</h3>
-            <p>과제는 여러 번 바뀌었습니다. 아래는 바뀐 순서와 그때마다의 이유입니다.</p>
-            <ol>
-              <li><strong>처음 구상: 소리만으로 말하는 사람 한 명의 정확한 위치 찾기.</strong> 화자는 한 명이고, 마이크 n개의 녹음만으로 그 사람이 어디에 있는지(방향과 거리)를 맞히는 것이 목표였습니다. 방향은 마이크 사이의 위상차(도달 시간차)로 추정하고, 거리는 목소리에서 구하려 했습니다. 말투·감정·성별 같은 목소리 특징으로 그 사람이 원래 얼마나 크게 말했는지를 짐작하고, 마이크에 닿은 크기와 견주어 얼마나 줄었는지로 거리를 구하는 방식입니다.</li>
-              <li><strong>거리를 포기한 이유: 작은 음량 오차가 거리를 크게 틀리게 합니다.</strong> 1단계 사전 측정셋(<code>eval-dev</code>) 144세션의 방 응답에서 거리가 2배가 되어도 수신 레벨은 약 1.8 dB만 줄었습니다(자유 음장이면 6 dB). 그래서 원래 음량을 1.8 dB만 잘못 짐작해도 거리가 2배 틀립니다. 그런데 방에 따른 잔향 편차만 약 5.8 dB였고, 목소리 특징으로 평소 음량을 맞히는 시도는 상수로 답하는 것보다 나빴습니다(R² = −0.115). 음량을 완벽히 안다고 가정해도 거리 오차(평균 1.67 m)가 아무 정보 없이 답할 때(1.10 m)보다 컸습니다(<a href="#lim-distance" data-goto-anchor="lim-distance">3.1절</a>).</li>
-              <li><strong>잔향으로 거리 찾기를 잠깐 보았습니다.</strong> 직접음과 잔향의 비(DRR)는 음량에 매이지 않는 단서이지만, 방을 모르는 상태에서는 이것으로도 상수 답을 이기지 못했습니다.</li>
-              <li><strong>전환: 한 명의 정확한 위치 대신 여러 명 가운데 “누가 말했는가”.</strong> 거리를 버리고, 잔향 속에서도 남는 방향 단서를 화자를 가르는 데 쓰기로 했습니다. 첫 과제가 20초 · 2명 · 실시간 벤치마크입니다(18장).</li>
-              <li><strong>2단계: 60초 · 2~6명 · 녹음 전체의 화자 구분.</strong> 실시간 조건에서는 녹음 전체를 듣는 공개 모델에 크게 못 미쳐, 관측 범위와 과제를 바꾸었습니다(19장). 지금 리더보드의 주 과제입니다(15.1절).</li>
-              <li><strong>확장: 화자 구분 위에 ASR.</strong> 화자 구분 결과를 받아 화자별로 전사하는 시스템을 얹었습니다(12·14장, 15.2절). 그 뒤 ASR 인코더의 특징을 더하면 화자 구분이 나아지는지를 물었고(<code>meeting_h</code>, 13장), 마이크 하나에서 나아졌습니다(17.1절).</li>
-            </ol>
+            <p>소리가 마이크마다 조금씩 다른 시각에 도착하니 그 차이로 방향을 찾고, 소리가 얼마나 작아졌는지로 거리를 재는 겁니다.<br>그러려면 화자가 원래 얼마나 크게 말했는지 알아야 해서, 말투나 감정, 성별 같은 단서로 음량을 짐작해 봤습니다.</p>
+            <p>거리가 2배로 늘면 자유 음장에서는 소리가 6 dB 줄어듭니다. 그런데 <code>eval-dev</code> 144세션의 방 응답을 살펴보니 약 1.8 dB밖에 줄지 않았습니다.<br><strong>원래 음량을 1.8 dB만 잘못 짐작해도 거리가 2배 틀립니다.</strong> 방에 따른 잔향 편차만 약 5.8 dB였습니다.</p>
+            <p>목소리로 음량을 추정한 결과는 매번 같은 값으로 답할 때보다 나빴습니다(R² = −0.115). 원래 음량을 정확히 알려 줘도 평균 거리 오차가 1.67 m로, 아무 정보 없이 답할 때의 1.10 m보다 컸습니다(<a href="#lim-distance" data-goto-anchor="lim-distance">3.1절</a>).<br>음량에 영향을 받지 않는 직접음과 잔향의 비(DRR)도 써 봤지만, 방을 모르면 이 역시 같은 값으로 답하는 것보다 낫지 않았습니다.</p>
+            <p>그래도 잔향 속에서 방향을 가늠할 단서는 남았습니다. 두 사람이 서로 다른 쪽에 앉아 있다면, 거리를 몰라도 방향을 단서로 누가 말하는지 가려 볼 만했습니다.<br>그래서 두 사람의 대화부터 시작해 지금은 60초 동안 2~6명이 나누는 회의를 화자별로 받아쓰는 데까지 왔습니다(<a href="#task-system" data-goto-tab="task-system">과제 정의</a> · <a href="#results" data-goto-tab="results">리더보드</a>).</p>
           </div>
 
           <div class="subtopic-block">
             <h3 id="s1-io" class="subtopic-h3" data-subtopic="18.1 입출력 파이프라인 및 단일 가중치 조건"><span class="sub-num">18.1</span>입출력 파이프라인과 단일 가중치 조건</h3>
             <details class="arch-more"><summary>1단계 입출력 파이프라인 펼쳐 보기</summary>
             <p>
-              1단계에서는 마이크 수마다 별도 모델을 두는 대신, 4채널부터 3·2·1채널 드롭 상태까지 <strong>단일 가중치</strong>로 처리하는 가변 채널 다화자 ASR 시스템을 평가했습니다.
+              마이크를 4개에서 3·2·1개로 줄여도 같은 모델을 <strong>단일 가중치</strong>로 평가했습니다.
             </p>
             <div class="pipeline-fig" role="group" aria-label="가변 채널 다화자 ASR 입출력 파이프라인">
               <div class="pipeline-grid">
@@ -4016,12 +4011,12 @@ layout();show(null);window.sasrLayout=layout;
                 <div class="pipe-arrow" aria-hidden="true">→</div>
                 <div class="pipe-stage">
                   <h4>가변 채널 처리기 (Track A / Track B)</h4>
-                  <p>위상 정규화 교차상관(<code>GCC-PHAT</code>) 및 채널 수·순서 불변 블록(<code>TAC</code>)을 통한 공간 특징 추출과 화자 슬롯 귀속, 그리고 예측 화자 구간마다 고정(frozen) ASR 백엔드로 전사(ASR 백엔드 자체는 화자를 구분하지 않음)</p>
+                  <p>위상 정규화 교차상관(<code>GCC-PHAT</code>)과 채널 수·순서에 무관한 <code>TAC</code> 블록으로 공간 특징을 뽑아 화자 슬롯을 정합니다. 동결한 ASR은 이렇게 나눈 구간을 받아쓰기만 합니다.</p>
                 </div>
                 <div class="pipe-arrow" aria-hidden="true">→</div>
                 <div class="pipe-stage">
                   <h4>최종 출력 및 채점</h4>
-                  <p>화자 슬롯별 전사 대본(<code>final_transcripts</code> → <code>cpWER</code> 채점) 및 시간축 발화 화자 귀속 시퀀스(<code>Spk Acc</code> 채점)</p>
+                  <p>화자별 대본(<code>final_transcripts</code>)은 <code>cpWER</code>로, 시점별 화자 예측은 <code>Spk Acc</code>로 채점합니다.</p>
                 </div>
               </div>
             </div>
@@ -4143,7 +4138,7 @@ layout();show(null);window.sasrLayout=layout;
           <div class="subtopic-block">
             <h3 id="lb-main" class="subtopic-h3" data-subtopic="18.4 공식 리더보드 (eval-t2 · 200세션)"><span class="sub-num">18.4</span>다화자 본 평가 리더보드 — 이동 발화 + 확산 잡음 (<code>eval-t2</code>, 200세션 × 6종 마스크 = 1,200케이스)</h3>
             <p>
-              화자가 턴마다 위치를 옮기고 실내 잔향과 확산 잡음(SNR 5~20 dB)이 포함된 <code>eval-t2</code>의 공식 채점 결과입니다. 인과(<code>causal</code>) 시스템과 Nemotron은 동결 전사기(<code>Qwen3-ASR-1.7B</code>)를 공유하고, VibeVoice와 MOSS는 자체 전사를 사용했습니다. 제안 모델(4a·4b)은 <code>M = 2~4</code>에서 학습 없는 기준선보다 낮은 <code>cpWER</code>을 보였지만, 학습된 게이트가 고정 가중치(<code>fixed_gate</code>)보다 낮았고 녹음 전체를 보는 공개 모델(Nemotron·MOSS)과 큰 격차가 남아 2단계로 관측 범위와 구조를 전환했습니다(19장).
+              <code>eval-t2</code>에서는 화자가 말할 차례마다 자리를 옮기고, 실내 잔향과 확산 잡음(SNR 5~20 dB)이 섞입니다.<br>실시간 시스템과 Nemotron은 같은 전사기(<code>Qwen3-ASR-1.7B</code>)를 동결해 썼고, VibeVoice와 MOSS는 자체 전사기를 썼습니다.
             </p>
             <div tabindex="0" role="region" aria-labelledby="cap-question" class="table-wrap">
               <table id="lb-main-table" style="min-inline-size: 54rem;">
@@ -4341,8 +4336,8 @@ layout();show(null);window.sasrLayout=layout;
 
             <ul style="margin-block-start: 1rem;">
               <li><strong>채널 드롭아웃</strong>: 4b는 드롭 없이 배운 4c보다 <code>M = 2</code>에서 4.5%p(0.837, 0.792), <code>M = 3</code>에서 1.3%p 높고 <code>M = 4</code>에서는 0.9%p 낮습니다. 게이트를 고정하면 <code>M = 2</code>의 차이는 2.3%p입니다. 학습은 설정마다 시드 하나입니다.</li>
-              <li><strong>게이트</strong>: <code>M = 2~4</code>에서 세 모델 모두 학습한 게이트가 고정 가중치(<code>fixed_gate</code>)보다 낮습니다.</li>
-              <li><strong>공개 모델과의 거리</strong>: 실시간 시스템의 최고값은 0.891(4b <code>fixed_gate</code>, <code>M = 3</code>)이고, 녹음 전체를 듣는 Nemotron은 0.983, MOSS는 0.979입니다. 관측 범위와 학습 자료가 다르므로 같은 조건의 비교는 아닙니다.</li>
+              <li><strong>게이트</strong>를 학습한 세 모델 모두 <code>M = 2~4</code>에서 고정 가중치(<code>fixed_gate</code>)를 쓸 때보다 화자 구분 정확도가 낮았습니다.</li>
+              <li><strong>전사</strong>에서는 4a·4b가 <code>M = 2~4</code>에서 학습 없는 기준선보다 <code>cpWER</code>이 낮았습니다.</li>
             </ul>
 
             <div tabindex="0" role="region" aria-labelledby="cap-static-eval" class="table-wrap" style="margin-block-start: 1.25rem;">
@@ -4492,23 +4487,23 @@ layout();show(null);window.sasrLayout=layout;
 
         <section class="chapter-section" id="hist-why">
           <h2 id="ch-hist-why" class="chapter-h2" data-d1-title="19. 2단계로 옮긴 이유"><span class="sec-num">19.</span>2단계로 옮긴 이유</h2>
-          <p class="chapter-lead">1단계의 학습한 모델은 학습 없는 단서보다 나은 점이 있었지만, 녹음 전체를 듣는 공개 모델에 크게 못 미쳤고 공간 경로가 방향을 이해한다고 말할 근거가 없었습니다. 그래서 관측 범위와 과제, 구조를 함께 바꾸었습니다.</p>
+          <p class="chapter-lead">실시간으로 화자를 골라야 했던 우리 모델과 달리 Nemotron과 MOSS는 녹음을 끝까지 듣고 답했습니다. 학습 자료도 달라서 점수만으로는 어디서 차이가 났는지 알기 어려웠습니다.<br>그래서 1단계 때 저장해 둔 공간 특징을 꺼내, 이번에는 20초치를 한꺼번에 모아 봤습니다.</p>
 
           <div class="subtopic-block">
             <h3 id="hist-found" class="subtopic-h3" data-subtopic="19.1 1단계에서 드러난 것"><span class="sub-num">19.1</span>1단계에서 드러난 것</h3>
             <div tabindex="0" role="region" aria-labelledby="cap-found" class="table-wrap">
               <table class="stackable" style="--label-2: '근거';">
-                <caption id="cap-found">1단계를 마치며 잰 것<span class="cap-sub">녹음 전체 값은 저장된 실시간용 임베딩을 2명으로 군집한 직접 계산입니다(공식 채점기 아님, 화자 수를 알려 줌).</span></caption>
+                <caption id="cap-found">1단계 결과와 추가 실험<span class="cap-sub">공간 전용의 녹음 전체 점수는 화자가 2명이라고 미리 알려 주고 저장된 실시간 임베딩을 두 그룹으로 묶어 직접 계산했습니다. 공식 채점 결과와는 조건이 다릅니다.</span></caption>
                 <thead><tr><th scope="col" style="width: 22rem;">알게 된 것</th><th scope="col">근거</th></tr></thead>
                 <tbody>
-                  <tr><th scope="row">학습한 모델이 녹음 전체를 듣는 공개 모델에 크게 못 미친다</th><td>실시간 최고 0.891(4b fixed_gate, M = 3), Nemotron 0.983, MOSS 0.979 (표 18.4a)</td></tr>
+                  <tr><th scope="row">실시간 모델과 공개 모델의 정확도</th><td>실시간 최고 0.891(4b fixed_gate, M = 3), Nemotron 0.983, MOSS 0.979 (표 18.4a)</td></tr>
                   <tr><th scope="row">학습한 게이트가 고정 가중치보다 낮다</th><td>주 조건 M = 2~4에서 제안 모델 3종 모두</td></tr>
                   <tr><th scope="row">정지·무잡음에서는 학습 없는 단서가 학습한 모델보다 높다</th><td>M = 4: 단순 결합 0.963, 공간 전용 0.954, Chunk-Reset 0.928, Carry-Over 0.842 (표 18.4b)</td></tr>
-                  <tr><th scope="row">실시간을 버리고 20초 전체를 보면 위치만으로 크게 오른다</th><td>주 조건 M = 4 공간 전용: 실시간 0.869 → 전체 0.950</td></tr>
-                  <tr><th scope="row">정지 조건에서는 위치만으로 공개 모델을 넘는다</th><td>M = 4 공간 전용 0.997(200세션 중 188개 완벽), Nemotron 0.991, MOSS 0.985</td></tr>
-                  <tr><th scope="row">주 조건(턴별 자리 이동 + 잡음)에서는 아직 진다</th><td>M = 4 공간 전용 0.950, Nemotron 0.983, MOSS 0.979. 이동과 잡음의 몫은 나눠 재지 않음</td></tr>
-                  <tr><th scope="row">공간 창은 짧을수록 나쁘다</th><td>정지 M = 4: 0.25초 0.983, 0.5초 0.994, 1초 0.996, 2초 0.995 (평활화 없음)</td></tr>
-                  <tr><th scope="row">VibeVoice는 두 사람을 한 사람으로 적는다</th><td>주 조건 400건 중 312건에서 1명만 찾음. Spk Acc 0.712는 한 사람으로 답한 값(0.659)과 가깝다</td></tr>
+                  <tr><th scope="row">20초 전체를 두 그룹으로 묶었을 때</th><td>주 조건 M = 4 공간 전용: 실시간 0.869 → 전체 0.950</td></tr>
+                  <tr><th scope="row">정지·무잡음에서는 공간 전용이 앞섰다</th><td>M = 4 공간 전용 0.997(200세션 중 188개 완벽), Nemotron 0.991, MOSS 0.985</td></tr>
+                  <tr><th scope="row">자리 이동과 잡음이 있으면 공개 모델이 앞섰다</th><td>M = 4 공간 전용 0.950, Nemotron 0.983, MOSS 0.979. 이동과 잡음의 몫은 나눠 재지 않음</td></tr>
+                  <tr><th scope="row">가장 짧은 공간 창에서 정확도가 가장 낮았다</th><td>정지 M = 4: 0.25초 0.983, 0.5초 0.994, 1초 0.996, 2초 0.995 (평활화 없음)</td></tr>
+                  <tr><th scope="row">VibeVoice는 두 사람을 한 사람으로 보는 경우가 많았다</th><td>주 조건 400건 중 312건에서 1명만 찾음. Spk Acc 0.712는 한 사람으로 답한 값(0.659)과 가깝다</td></tr>
                   <tr><th scope="row">Track A는 마이크를 늘려도 거의 그대로다</th><td>검증 M = 1 / 4: 0.823 / 0.828</td></tr>
                   <tr><th scope="row">공간 경로가 방향을 이해한다고 말할 근거가 없다</th><td>공간 경로의 손실은 한 세션 안에서 같은 자리인지만 가르고, 방향·거리를 맞히는 손실이 없다. 학습 없는 SRP-PHAT보다 낮다</td></tr>
                 </tbody>
@@ -4518,7 +4513,7 @@ layout();show(null);window.sasrLayout=layout;
 
           <div class="subtopic-block">
             <h3 id="hist-change" class="subtopic-h3" data-subtopic="19.2 무엇을 바꾸었나"><span class="sub-num">19.2</span>무엇을 바꾸었나</h3>
-            <p><strong>옮긴 근거</strong>: 같은 20초 세션에서 학습 없이 위치만 쓰는 시스템(<code>M = 4</code>)을 실시간 대신 녹음 전체로 돌리면 주 조건의 <code>Spk Acc</code>가 0.869에서 <strong>0.950</strong>으로 오릅니다. 정지 조건에서는 0.997로 Nemotron(0.991)·MOSS(0.985)보다 높지만, <strong>주 조건에서는 0.950으로 Nemotron(0.983)·MOSS(0.979)에 아직 집니다.</strong> 공식 채점기가 아니라 직접 계산한 값이고, 화자가 2명이라고 알려 주었습니다.</p>
+            <p>두 사람이 가만히 앉아 있을 때와 자리를 옮기며 말할 때는 결과가 달랐습니다. 그런데 자리를 옮긴 녹음에만 잡음이 섞여 있어 어느 쪽 영향인지 알 수 없었습니다.<br>2단계에서는 자리를 고정하고, 목소리가 같을 때와 자리가 같을 때를 따로 비교해 보기로 했습니다.</p>
             <div tabindex="0" role="region" aria-labelledby="cap-stages" class="table-wrap" style="margin-block-start: 1.25rem;">
               <table style="min-inline-size: 36rem;">
                 <caption id="cap-stages">1단계와 2단계</caption>
@@ -4539,11 +4534,11 @@ layout();show(null);window.sasrLayout=layout;
                 <caption id="cap-decide">2단계로 가며 정한 것</caption>
                 <thead><tr><th scope="col" style="width: 22rem;">결정</th><th scope="col">이유</th></tr></thead>
                 <tbody>
-                  <tr><th scope="row">실시간을 버리고 녹음 전체(<code>full_audio</code>)를 본다</th><td>같은 세션에서 위치만으로 0.869 → 0.950. 공식 채점 범위는 <code>causal</code>뿐이라 새 결과는 공식 표 밖이 된다</td></tr>
+                  <tr><th scope="row">녹음 전체(<code>full_audio</code>)를 쓴다</th><td>한 회의에서 나온 발화를 모아 화자별로 묶을 수 있다. 공식 채점은 <code>causal</code>만 지원하므로 결과는 따로 보고한다</td></tr>
                   <tr><th scope="row">평가에서 움직이는 화자를 뺀다</th><td>주 조건에서 이동과 잡음의 몫을 가를 수 없었다. 학습에는 일부 넣어 잔향 무늬만 외우는 것을 막는다</td></tr>
                   <tr><th scope="row">2~6명, 비슷한 목소리·같은 목소리·같은 자리·겹침 세트를 만든다</th><td>2명 교대 발화로는 위치가 언제 돕고 언제 방해하는지 가를 수 없다(표 5.2)</td></tr>
                   <tr><th scope="row">고정 창과 군집 규칙 대신 화자 질의 모델을 학습한다</th><td>TAC + GRU는 2명과 실시간에 묶여 있었다. 인원을 모르는 2~6명과 겹침을 한 구조로 답한다(11장)</td></tr>
-                  <tr><th scope="row">마이크 원래 값(위상 차·크기 차·절대 크기)과 수식의 방향(SRP)을 함께 쓴다</th><td>수식이 아는 방향은 그대로 주고 놓친 것은 원래 값에서 배운다. 절대 크기를 뺀 버전도 따로 학습한다</td></tr>
+                  <tr><th scope="row">마이크 신호의 위상 차·크기 차·절대 크기와 SRP 방향을 함께 쓴다</th><td>SRP가 놓친 단서를 원래 신호에서 배우도록 했다. 절대 크기를 뺀 모델도 따로 학습했다</td></tr>
                   <tr><th scope="row">목소리를 가리고, 같은 목소리 둘을 다른 자리에 둔다</th><td>목소리만으로 풀리는 장면이 많으면 위치를 배우지 않는다</td></tr>
                   <tr><th scope="row">데이터는 영어(LibriSpeech)로 둔다</th><td>TTS는 데이터를 늘리면 나아질 것 같을 때만 쓴다</td></tr>
                 </tbody>
@@ -4554,51 +4549,44 @@ layout();show(null);window.sasrLayout=layout;
 
         <section class="chapter-section" id="hist-log">
           <h2 id="ch-hist-log" class="chapter-h2" data-d1-title="20. 가설과 실험 기록"><span class="sec-num">20.</span>가설과 실험 기록</h2>
-          <p class="chapter-lead">처음에 세운 가설이 두 단계에서 어떻게 되었는지와 2단계로 가며 시험하고 버린 것을 모았습니다. 참고한 선행 연구의 실측표는 <a href="#lb-lit" data-goto-anchor="lb-lit">2.3절</a>에 있습니다.</p>
+          <p class="chapter-lead">마이크를 줄여도 공간 단서가 얼마나 남을지, 학습할 때부터 마이크를 줄여 보면 도움이 될지 궁금했습니다.<br>특히 목소리가 비슷할 때와 두 사람이 같은 자리에 있을 때는 공간 단서의 역할이 다를 거라고 봤습니다(<a href="#lb-lit" data-goto-anchor="lb-lit">2.3절 선행 연구</a>).</p>
 
           <div class="subtopic-block">
             <h3 id="geo-hypotheses" class="subtopic-h3" data-subtopic="20.1 채널 드롭 전이 검증 가설 (H1~H4)"><span class="sub-num">20.1</span>채널 드롭 전이에 관한 네 가지 검증 가설 (H1 ~ H4)</h3>
             <div tabindex="0" role="region" aria-labelledby="cap-hypotheses" class="table-wrap">
-              <table class="stackable" style="--label-2: '물리적·모델링 근거'; --label-3: '검증 지표';">
-                <caption id="cap-hypotheses">채널 드롭(4ch → 2ch → 1ch) 실험의 4대 검증 가설 (1단계에서 세우고 2단계에서 다시 확인)</caption>
+              <table class="stackable" style="--label-2: '1단계'; --label-3: '2단계';">
+                <caption id="cap-hypotheses">채널 드롭(4ch → 2ch → 1ch)에 관한 가설과 결과<span class="cap-sub">학습은 설정마다 시드 하나를 썼습니다. 아래 화자 구분 점수는 <code>Spk Acc</code>입니다.</span></caption>
                 <thead>
                   <tr>
                     <th scope="col" style="width: 14rem;">가설</th>
-                    <th scope="col">물리적·모델링 근거</th>
-                    <th scope="col" style="width: 14rem;">검증 방법</th>
+                    <th scope="col">1단계 · 두 사람의 대화</th>
+                    <th scope="col">2단계 · 2~6명의 회의</th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr>
-                    <th scope="row"><strong>H1</strong> · 4ch→2ch 드롭 시 높은 공간 방어율<span class="sys-sub">스테레오 환경에서의 공간 전이</span></th>
-                    <td>절대 방위 추정(<code>Az MAE</code>)은 <code>M = 3 → 2</code> 드롭 시 전후방 대칭으로 급격히 나빠지지만(단일 화자 <code>eval-dev</code>의 <code>SRP-PHAT</code> 기준 <code>9.51° → 53.12°</code>), <strong>화자 구분에는 두 화자의 TDOA가 서로 다르기만 하면 충분</strong>합니다. 따라서 4ch에서 학습된 모델은 <code>M = 2</code>(스테레오)로 드롭되어도 공간 이득의 대부분을 유지할 것으로 예상했습니다. <strong>1단계 결과는 모델마다 다릅니다:</strong> 표 18.4a의 <code>Spk Acc</code>에서 음색 전용(0.812)을 넘는 몫 (M = 2)/(M = 4)은 4a 45%, 4b 61%, 4b <code>fixed_gate</code> 93%입니다(4b는 <code>M = 4</code>부터 이득이 작음).</td>
-                    <td><code>M = 4 → 3 → 2</code> 드롭 시 <code>Spk Acc</code>·<code>cpWER</code> 유지율을 방위 오차 변화와 비교<br><strong>2단계:</strong> <code>meeting_b</code>의 <code>M = 4 → 3 → 2</code> 유지율과 같은 세션의 학습 없는 SRP 군집</td>
+                    <th scope="row"><strong>H1</strong> · 마이크를 4개에서 2개로 줄여도 공간 단서의 이득이 대부분 남을 것이다</th>
+                    <td>마이크를 3개에서 2개로 줄이면 앞뒤가 헷갈려도 두 화자의 시간차는 다를 수 있습니다(<code>eval-dev</code> 단일 화자 <code>SRP-PHAT</code> 방위 오차 9.51° → 53.12°).<br>음색 전용(0.812) 대비 4채널 이득이 2채널에서 얼마나 남았는지는 모델마다 달랐습니다. 4a는 45%, 4b는 61%, 4b <code>fixed_gate</code>는 93%였습니다(표 18.4a). 4b는 처음부터 이득이 작았습니다.</td>
+                    <td>같은 세션에서 마이크를 4개에서 2개로 줄이자 <code>meeting_b</code>는 0.967 → 0.942, 학습 없는 SRP 군집은 0.903 → 0.836으로 내려갔습니다(표 15.1).</td>
                   </tr>
                   <tr>
-                    <th scope="row"><strong>H2</strong> · 채널 드롭아웃 학습의 2ch·3ch 표현력 향상</th>
-                    <td>4채널과 2~3채널 입력이 <code>TAC</code> 가중치를 공유하며 채널 드롭아웃으로 함께 학습되면, 드롭아웃 없이 <code>M = 4</code>로만 학습한 같은 모델보다 <code>M = 2</code>·<code>M = 3</code> 성능이 높습니다. <code>M = 1</code>에서는 두 모델 모두 구조상 음색 전용과 같습니다.</td>
-                    <td>채널 드롭아웃 적용 유무(<code>configs/proposed_carry.json</code> vs <code>proposed_carry_nodrop.json</code>)에 따른 <code>M = 2</code>·<code>M = 3</code> <code>Spk Acc</code>·<code>cpWER</code> 대조(18.4절: <code>M = 2·3</code>에서 드롭 학습이 높고 <code>M = 4</code>는 조금 낮음)<br><strong>2단계:</strong> 마이크 1~4개로 배운 <code>meeting_b</code>와 1·2개로만 배운 <code>meeting_b12</code>의 같은 <code>M = 2</code> 점수 (학습 스텝은 같지만 <code>M = 2</code> 장면은 <code>b12</code>가 두 배 자주 봄)</td>
+                    <th scope="row"><strong>H2</strong> · 학습 중 채널을 줄여 보면 마이크가 적을 때 더 잘 구분할 것이다</th>
+                    <td>같은 <code>TAC</code> 구조에서 채널 드롭아웃을 쓴 4b가 4채널로만 배운 4c보다 마이크 2·3개에서 앞섰습니다. 2개일 때는 0.837 대 0.792였지만, 4개에서는 0.853 대 0.862로 순서가 바뀌었습니다.<br>마이크가 하나면 둘 다 음색 전용과 같습니다.</td>
+                    <td>이번에는 1~4개로 배운 <code>meeting_b</code>와 1·2개로만 배운 <code>meeting_b12</code>를 비교했습니다. 마이크 2개에서 평가 점수는 0.942 대 0.946, 검증 점수는 0.956 대 0.968이었습니다.<br>학습 스텝은 같아도 <code>b12</code>가 마이크 2개인 장면을 두 배 자주 봤습니다.</td>
                   </tr>
                   <tr>
-                    <th scope="row"><strong>H3</strong> · 음색이 유사한 화자 쌍에서 공간 단서 우위</th>
-                    <td>동성(Same-gender) 화자 쌍에서는 음색 임베딩(<code>Voice-only</code>)이 흔들리지만, 공간 단서를 결합한 모델은 화자 혼동을 줄일 것으로 예상합니다. <strong>1단계에서는 검증하지 않았고 성별 구성별 결과는 없습니다.</strong></td>
-                    <td>화자 쌍의 성별 구성별(<code>eval-t2</code>의 이성 102·여성끼리 49·남성끼리 49세션) <code>Voice-only</code> 대비 개선 폭 비교. 정적 조건과 주 조건은 이동과 잡음이 함께 달라 둘을 가를 수 없으므로 참고로만 봄<br><strong>2단계:</strong> 비슷한 목소리(<code>similar</code>), 같은 목소리(<code>twin</code>) 세트에서 <code>meeting_b</code>와 위치를 뺀 <code>meeting_voice</code>(차이에는 쌍둥이·목소리 가리기 학습의 몫도 들어 있음). 추론 때 위치를 쓰는지는 같은 모델의 <code>twin</code> <code>1111</code>과 <code>1000</code>으로 확인</td>
+                    <th scope="row"><strong>H3</strong> · 목소리가 비슷할수록 위치가 도움이 될 것이다</th>
+                    <td>성별 구성에 따라 음색 전용 대비 개선 폭을 비교하려 했지만 따로 측정하지 못했습니다.<br><code>eval-t2</code>는 남녀 102세션, 여성끼리 49세션, 남성끼리 49세션입니다.</td>
+                    <td>비슷한 목소리(<code>similar</code>)와 같은 목소리(<code>twin</code>)를 따로 시험했습니다. <code>twin</code>에서 <code>meeting_b</code>의 기준 마이크를 유지하고 <code>1000</code> → <code>1111</code>로 바꾸자 clean은 0.753 → 0.998, noisy는 0.756 → 0.981로 올랐습니다.<br>위치를 뺀 <code>meeting_voice</code>는 0.78 수준이었지만 두 모델은 쌍둥이·목소리 가리기 학습도 달랐습니다.</td>
                   </tr>
                   <tr>
-                    <th scope="row"><strong>H4</strong> · 음색 전용 아래로 떨어지지 않는 안전한 폴백</th>
-                    <td>1단계 제안 모델은 <code>M = 1</code>에서 공간 가중치가 구조상 0이 되어 음색 전용과 같아지고, <code>M = 2~4</code>에서는 게이트가 공간 상태와 마이크 수에 따라 공간 비중을 조절하므로 어떤 마이크 수에서도 음색 전용보다 나빠지지 않아야 합니다. 단, 게이트는 두 화자가 거울상 위치에 있는지 알 수 없으므로 그 경우의 폴백은 보장하지 않습니다.</td>
-                    <td>모든 <code>M</code>에서 <code>Proposed</code>와 <code>Voice-only</code>의 <code>Spk Acc</code> 차이를 같은 세션끼리 비교(<code>M = 1</code>에서는 두 값이 같아야 함. <code>Space-only</code>는 <code>0.659</code>). 정지 조건에서 Carry-Over의 <code>M = 4</code>는 0.842로 음색 전용 0.850보다 낮아 <strong>지켜지지 않았습니다</strong><br><strong>2단계:</strong> 위치를 쓸 수 없는 세트(<code>together</code>: 같은 자리)에서 <code>meeting_b</code>가 <code>meeting_voice</code>보다 나빠지지 않는가</td>
+                    <th scope="row"><strong>H4</strong> · 위치가 도움이 안 돼도 음색만 쓸 때보다 나빠지지는 않을 것이다</th>
+                    <td>마이크가 하나면 공간 가중치가 0이라 음색 전용과 같습니다(공간 전용은 0.659). 2~4개일 때는 게이트가 비중을 조절하지만 두 화자가 거울상 위치에 있는지는 알 수 없습니다.<br>정지 조건에서 마이크 4개를 쓴 Carry-Over는 0.842로 음색 전용 0.850보다 낮았습니다.</td>
+                    <td>두 사람이 같은 자리에 있는 <code>together</code>에서도 예상이 빗나갔습니다. 마이크 4개로 녹음한 clean에서 <code>meeting_b</code>는 0.910으로 <code>meeting_voice</code>(0.946)보다 낮았습니다.<br>마이크가 하나일 때도 <code>meeting_voice</code>가 10세트 중 7세트에서 앞섰고 평균도 가장 높았습니다.</td>
                   </tr>
                 </tbody>
               </table>
             </div>
-            <p style="margin-block-start: 1rem;"><strong>결과</strong> (시드 하나):</p>
-            <ul>
-              <li><strong>H1</strong>: 1단계에서는 모델마다 달랐습니다(음색 전용을 넘는 몫의 M = 2 / M = 4가 45~93%). 2단계 <code>meeting_b</code>는 M = 4의 0.967에서 M = 2의 0.942로, 학습 없는 SRP 군집은 0.903에서 0.836으로 내려갑니다(표 15.1).</li>
-              <li><strong>H2</strong>: 1단계에서는 M = 2·3에서 지지되었습니다(M = 2에서 드롭 학습 0.837, 드롭 없음 0.792. M = 4에서는 0.853 대 0.862로 조금 낮음). 2단계의 같은 질문(<code>meeting_b</code> 대 1·2개로만 배운 <code>meeting_b12</code>)은 평가 세트 M = 2에서 0.942 대 0.946으로 <strong>지지되지 않았습니다</strong>. 검증 세트의 M = 2 <code>Spk Acc</code>에서도 0.956 대 0.968이었습니다. 다만 <code>b12</code>는 같은 스텝 수에서 M = 2 장면을 두 배 자주 보았으므로 노출량을 맞춘 비교가 아닙니다.</li>
-              <li><strong>H3</strong>: 1단계에서는 성별 구성별로 재지 않았습니다. 2단계 <code>twin</code>(같은 목소리, 다른 자리)에서 같은 기준 마이크의 <code>1000</code> → <code>1111</code>은 clean 0.753 → 0.998, noisy 0.756 → 0.981이고, 위치를 뺀 <code>meeting_voice</code>는 0.78에 머뭅니다.</li>
-              <li><strong>H4</strong>: 지켜지지 않았습니다. 1단계 정지 조건의 Carry-Over M = 4는 0.842로 음색 전용 0.850보다 낮았고, 2단계 <code>together</code>(같은 자리, 다른 목소리)에서 <code>meeting_b</code>는 M = 4 clean 0.910으로 <code>meeting_voice</code>(0.946)보다 낮습니다. 마이크가 하나일 때도 <code>meeting_voice</code>가 평균으로 가장 높습니다(10세트 중 7세트).</li>
-            </ul>
           </div>
 
           <div class="subtopic-block">
@@ -4630,10 +4618,10 @@ layout();show(null);window.sasrLayout=layout;
             <h3 id="hist-fixes" class="subtopic-h3" data-subtopic="20.3 고친 것과 제외한 것"><span class="sub-num">20.3</span>고친 것과 제외한 것</h3>
             <details class="arch-more"><summary>수정 및 제외 이력 펼쳐 보기</summary>
             <ul>
-              <li><strong>같은 위치 진단을 제외했습니다.</strong> 이웃 청크의 오디오가 겹쳐 화자 단서가 없는 무작위 임베딩에서도 0.96이 나와, 공간 경로의 정보 누설 여부를 판정하기 어려웠습니다.</li>
-              <li><strong>코드 검토에서 발견한 버그를 수정했습니다.</strong> 잡음 VAD, DER 경계 창, <code>decode</code>, 이동 라벨, 학습 재개, 절대 음량 스케일, <code>cpWER</code>, <code>easy</code>/<code>together</code> 짝짓기, 결과 재사용 및 체크포인트 선택 기준을 바로잡았습니다.</li>
-              <li><strong>평가 전 채점 오류 두 건을 수정했습니다.</strong> 겹침 DER이 겹친 창에서 화자 짝을 다시 맞추던 문제와, 중단된 실행의 <code>best.pt</code>에 이전 임계값이 남던 문제를 고쳤습니다.</li>
-              <li><strong>Qwen 인코더의 어텐션 범위를 바로잡았습니다.</strong> 초기에는 1~8초 창 단위로 나눠 처리한다고 가정했으나, 실제 사용하는 SDPA 경로는 마스크 없이 녹음 전체에 어텐션합니다.</li>
+              <li>이웃 청크의 소리가 겹쳐 무작위 임베딩으로도 0.96이 나왔습니다. 이 점수로는 공간 경로의 정보 누설 여부를 판단하기 어려워 <strong>같은 위치 진단</strong>을 제외했습니다.</li>
+              <li>코드 검토를 거쳐 잡음 VAD, DER 경계 창, <code>decode</code>, 이동 라벨, 학습 재개, 절대 음량 스케일, <code>cpWER</code>, <code>easy</code>/<code>together</code> 짝짓기, 결과 재사용 및 체크포인트 선택 기준을 바로잡았습니다.</li>
+              <li>평가 전에 겹침 DER이 겹친 창에서 화자 짝을 다시 맞추던 문제와 중단된 실행의 <code>best.pt</code>에 이전 임계값이 남던 문제를 고쳤습니다.</li>
+              <li>Qwen 인코더가 1~8초 창 단위로 처리한다고 봤는데, 실제 SDPA 경로에서는 마스크 없이 녹음 전체에 어텐션합니다.</li>
               <li><strong>이번 평가에서 제외한 항목</strong>: Track A 본 평가(<code>track_a_spatial</code>은 16,100스텝에서 중단), <code>meeting_c</code>, TTS 데이터, 백본 교체(MOSS-Transcribe-Diarize, DiCoW). 교사·학생 증류는 <code>meeting_x</code>·<code>meeting_m</code>으로 구현했으나 화자 구분 평가셋 채점은 포함하지 않았습니다(<code>meeting_x</code>의 전사 결과만 표 15.2에 수록).</li>
             </ul>
             </details>
@@ -4643,7 +4631,7 @@ layout();show(null);window.sasrLayout=layout;
             <details class="arch-more"><summary>부품 단위 사전 검증 표 펼쳐 보기</summary>
             <div tabindex="0" role="region" aria-labelledby="cap-parts" class="table-wrap" style="margin-block-start: 1.25rem;">
               <table style="min-inline-size: 40rem;">
-                <caption id="cap-parts">표 20.4 · 학습 전에 확인한 부품<span class="cap-sub">시스템 점수가 아닙니다. 화자 구간을 정답으로 준 합성 시험과 구현 확인입니다. 분리 품질(SI-SDR)이 올라도 전사 오류가 준다는 뜻은 아니며, 그 답은 <code>cpWER</code> 채점에서 나옵니다.</span></caption>
+                <caption id="cap-parts">표 20.4 · 학습 전에 확인한 부품<span class="cap-sub">화자 구간을 정답으로 준 합성 시험과 구현 확인 결과입니다. 분리 품질(SI-SDR)이 좋아져도 전사 오류가 줄었는지는 <code>cpWER</code>로 따로 확인합니다.</span></caption>
                 <thead><tr><th scope="col" style="width: 15rem;">부품</th><th scope="col">조건</th><th scope="col">결과</th></tr></thead>
                 <tbody>
                   <tr><th scope="row">GSS, RT60 0.25초</th><td>세 사람, 정답 활동, 겹친 구간의 SI-SDR</td><td>분리 전 −0.9 dB → 마이크 2개 4.4 dB → 4개 8.3 dB</td></tr>
