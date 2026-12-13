@@ -808,7 +808,7 @@ def drop() -> str:
                 <script type="application/json" id="drop-data">{data}</script>
               </svg>
               <div class="scene-bar">{buttons}<button type="button" id="drop-pause" aria-pressed="false">일시정지</button></div>
-              <figcaption id="drop-cap">A·B·C·D가 차례로 말합니다. 파동이 켜진 마이크에 닿는 순간 오른쪽 줄에 그 마이크 번호가 찍힙니다. 모델은 이 시각 차이의 모양으로 말하는 사람의 방향을 짐작합니다. 반사와 잡음이 없고 사람이 멀리 있다고 보고 방향(방위각)만 그린 이상적인 그림입니다. 위치(x, y, z)와 말을 시작한 시각까지 구하려면 미지수가 넷이라 같은 평면에 있지 않은 마이크 4개가 필요하지만, 이 과제는 방향만 씁니다. 실제 방에서는 반사와 잡음 때문에 마이크가 셋이어도 방향이 흔들리고, 같은 방향에 앉은 두 사람(평가 세트의 together)은 마이크가 몇 개든 목소리로 가려야 합니다. 마이크 배치는 8.1절 그림과 같고, 시각 차이는 실제(1 ms 미만)보다 크게 늘려 그렸습니다.</figcaption>
+              <figcaption id="drop-cap">소리가 각 마이크에 닿는 순간 오른쪽에 그 번호가 표시됩니다. 반사와 잡음을 생략하고 시간차를 실제(1 ms 미만)보다 크게 늘려 그린 개념도입니다. 실제 방에서는 마이크가 셋이어도 잔향과 잡음 때문에 방향 추정이 흔들릴 수 있습니다.</figcaption>
             </figure>"""
 
 
@@ -1027,7 +1027,7 @@ def data_flow() -> str:
                 <button type="button" class="df-snr" data-v="10" aria-pressed="false">10 dB</button>
                 <button type="button" class="df-snr" data-v="5" aria-pressed="false">5 dB</button>
               </div>
-              <figcaption>녹음을 실제로 하지 않고, 공개 음성을 방 음향 시뮬레이션으로 섞습니다. 정답은 섞기 전 깨끗한 녹음에서 정합니다. 잡음은 확산 핑크 잡음이고(평가 세트 SNR 5·10·20 dB), 마이크 수는 같은 4채널에서 일부를 꺼서 만듭니다. 오른쪽 파형은 개념도입니다.</figcaption>
+              <figcaption>화자의 자리와 잡음 크기를 바꿔 보세요. 녹음된 파형은 달라져도 누가 언제 말했는지는 원음에서 정하므로 그대로입니다. 오른쪽 파형은 개념도입니다.</figcaption>
             </figure>"""
 
 
@@ -1188,7 +1188,7 @@ def eval_sets() -> str:
     ]
     return f"""<figure class="fig-box fig-new">
               <div class="set-cards">{"".join(cards)}</div>
-              <figcaption>가운데는 탁자 위 마이크입니다. 마이크는 4개이고, 세션마다 그중 1~4개만 켠 여섯 가지 조합으로 모두 채점합니다. 색은 목소리입니다. 같은 색은 같은 사람의 목소리, 비슷한 색은 비슷한 목소리입니다. 세트마다 2~6명이고, 그림은 4명인 경우입니다. 모두 깨끗한 판과 잡음 판이 있어 10세트입니다.</figcaption>
+              <figcaption>4명이 앉은 예시입니다. 같은 색은 같은 목소리, 비슷한 색은 비슷한 목소리를 뜻합니다.</figcaption>
             </figure>"""
 
 
