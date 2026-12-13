@@ -1888,9 +1888,12 @@ details.arch-more > :not(summary) { margin: 0.75rem; }
               </div>
             </dl>
             <p>
-              스마트폰과 노트북에는 통화와 소음 억제를 위한 <strong>마이크가 이미 2개 이상</strong> 내장되어 있습니다.<br>
-              이 프로젝트는 <em>“평소 쓰는 기기에 마이크가 여러 개 달려 있는데,<br>
-              목소리와 방향을 함께 보면 누가 말했는지 더 잘 알 수 있지 않을까?”</em>라는 질문에서 출발했습니다.
+              스마트폰이나 태블릿, 노트북처럼 평소 쓰는 기기에는 마이크가 2개 이상 달린 경우가 많습니다.
+            </p>
+            <p>
+              이 프로젝트는 이런 질문에서 출발했습니다.<br>
+              <em>“어차피 마이크가 여러 개 달려 있는데, 목소리뿐만 아니라<br>
+              소리가 들려오는 방향까지 활용하면 누가 말했는지 더 잘 알 수 있지 않을까?”</em>
             </p>
 <div style="display:flex;flex-wrap:wrap;gap:1rem;align-items:center;margin-block:1rem">
             <figure class="fig-box" id="fig-phone-mics" style="flex:1 1 20rem;margin:0;order:2">
@@ -1913,17 +1916,29 @@ details.arch-more > :not(summary) { margin: 0.75rem; }
           <div class="subtopic-block">
             <h2 id="ov-ambiguity" class="subtopic-h2" data-subtopic="공간 단서의 역할과 가변 채널 조건">공간 단서의 역할과 가변 채널 조건 (4ch → 2ch → 1ch)</h2>
             <p>
-              화자가 앉은 방향에 따라 소리가 각 마이크에 도달하는 시간차(TDOA)가 달라져,<br>
-              목소리가 비슷하거나 발화가 짧아도 이 시간차를 단서로 화자를 구분할 수 있습니다.<br>
-              기기마다 마이크 수가 다른 만큼 <strong>한 모델로 1~4채널을 모두 처리</strong>하도록 설계했습니다.
+              회의 녹음을 듣다 보면 누군가 짧게 “네”라고 대답했을 때 누가 한 말인지 헷갈리곤 합니다.<br>
+              특히 목소리가 비슷한 사람이 둘이라면 더 그렇습니다.
+            </p>
+            <p>
+              그런데 두 사람이 서로 다른 방향에 앉아 있다면 소리가 각 마이크에 닿는 시각도 달라집니다.<br>
+              이 <strong>도달 시간차(TDOA)</strong>가 목소리만으로 구분하기 어려운 두 사람을 가려내는 단서가 됩니다.
+            </p>
+            <p>
+              기기마다 마이크 개수가 달라서, 마이크가 1개든 4개든 <strong>같은 모델</strong>을 쓸 수 있도록 했습니다.
             </p>
           </div>
 
           <div class="subtopic-block">
             <h2 id="ov-physics" class="subtopic-h2" data-subtopic="사람의 두 귀(HRTF)와 마이크 2개의 차이">사람의 두 귀(HRTF)와 마이크 2개의 차이</h2>
-            <p>사람은 귓바퀴 덕분에 소리가 앞에서 왔는지 뒤에서 왔는지 구분하지만,<br>
-              무지향성 마이크 2개로는 앞뒤가 뒤바뀔 수 있습니다.<br>
-              그래도 <strong>두 화자의 도달 시간차가 서로 다르면</strong> 정확한 방향을 몰라도 두 사람을 구분할 수 있습니다.</p>
+            <p>
+              사람은 귀가 두 개뿐인데도 소리가 앞에서 나는지 뒤에서 나는지 구분할 수 있습니다.<br>
+              귓바퀴가 소리가 들어오는 방향에 따라 주파수 성분을 다르게 바꿔 주기 때문입니다.
+            </p>
+            <p>
+              반면 무지향성 마이크에는 귓바퀴가 없어 두 개만으로는 앞뒤가 헷갈릴 수 있습니다.<br>
+              다행히 누가 말했는지 구분하는 데는 정확한 방향까지 알 필요가 없습니다.<br>
+              <strong>두 사람의 도달 시간차가 서로 다르기만 해도</strong> 구분할 단서가 생깁니다.
+            </p>
 <!-- fig:pinna -->
 <figure class="fig-box fig-new">
               <svg class="vf" viewBox="0 0 760 232" role="img" aria-labelledby="pin-t">
@@ -1944,8 +1959,8 @@ details.arch-more > :not(summary) { margin: 0.75rem; }
           <div class="subtopic-block">
             <h2 id="ov-stage2" class="subtopic-h2" data-subtopic="과제 개요와 핵심 질문">과제 개요와 핵심 질문</h2>
             <p>
-              <strong>60초 회의 전체</strong>(<code>full_audio</code>)에서 누가 언제 말했는지 구분하는 것이 주 과제입니다.<br>
-              여기서 찾은 발화 구간을 바탕으로 각자 무슨 말을 했는지 받아쓰는 <a href="#model-list" data-goto-anchor="model-list">화자별 전사</a>까지 실험했습니다.
+              먼저 <strong>60초짜리 회의 녹음 전체</strong>(<code>full_audio</code>)를 듣고 누가 언제 말했는지 구분해 봤습니다.<br>
+              그다음에는 이렇게 찾은 구간을 바탕으로 각자 무슨 말을 했는지 받아쓰는 <a href="#model-list" data-goto-anchor="model-list">화자별 전사</a>도 해 봤습니다.
             </p>
             <ul>
               <li>공간 단서는 다화자 회의의 화자 구분을 개선하는가?</li>
