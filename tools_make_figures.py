@@ -1725,7 +1725,8 @@ def inject(html: str) -> str:
     html = put(html, "eval-sets", eval_sets(), '<div tabindex="0" role="region" aria-labelledby="cap-hard"')
     html = put(html, "chart", chart(), '<div tabindex="0" role="region" aria-labelledby="cap-hard-res"')
     html = put(html, "wer-chart", wer_chart(), '<div tabindex="0" role="region" aria-labelledby="cap-wer-res"')
-    html = put(html, "lb-both", lb_both(), "")
+    if "<!-- fig:lb-both -->" in html:
+        html = put(html, "lb-both", lb_both(), "")
     html = put(html, "loss", loss_chart(), "<!-- ARCH:meeting -->")
     html = put(html, "val-curves", val_charts(), "<!-- ARCH:meeting -->")
     # the stage-1 model is drawn under the stage-1 systems (14.3), where its "4. Proposed" row is

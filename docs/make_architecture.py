@@ -440,7 +440,7 @@ g.plus(1015,640); g.line((920,1000),(920,700),(1003,646)); g.line((1190,1000),(1
 g.txt(1035,630,'s + v + e + a',13,c='mono'); g.line((1015,629),(1015,602))
 g.box(1015,540,320,62,['융합 3층 + 디코더 4층 (Fig. 1)','질의 8개 → 활동 8×T · 존재 · 방위 · 거리'],'att',13.5); g.line((1015,540),(1015,512)); g.txt(1015,500,'누가 · 언제 · 어디서 (겹침 포함)',14,'middle','b')
 for i,l in enumerate(('새로 배우는 것: w 6개 + LN 2,048 + Linear 262,400 = 264,454개 (전체 11,143,825개)','a = 0에서 시작하므로 첫 걸음은 meeting_b와 같다','쓰는 이유: ECAPA는 잡음에 약하다. ASR 인코더는 녹음 전체를 보고 잡음에서도 글자를 읽는다','앞쪽 층을 더 본다: 음색은 앞쪽 층에 남아 있을 것으로 기대 (배운 비율 w는 결과에 기록)')): g.txt(620,50+i*27,l,13)
-more.append(('모델 H (meeting_h): ASR 인코더 은닉층을 더한다','동결 Qwen3-ASR 인코더를 순수 PyTorch로 옮겨 여섯 층의 상태를 읽는다. 공개된 가중치에 무작위 입력(3·12·60초)을 넣어 라이브러리와 출력이 같음을 확인했다.',g))
+more.append(('모델 H (meeting_h): ASR 인코더 은닉층을 더한다','동결 Qwen3-ASR 인코더를 순수 PyTorch로 구현해 6개 층의 은닉 상태를 추출합니다. 공개 가중치에 무작위 입력(3·12·60초)을 넣어 원본 라이브러리와 출력이 일치함을 확인했습니다.',g))
 # ---------- C overall
 g=G(1560,1330,'C2 C3')
 M,Z,DC=230,760,1290
@@ -468,7 +468,7 @@ g.txt(20,330,'학습하는 것 (나머지는 모두 동결)',14,c='b')
 for i,(a_,b_) in enumerate((('StateTransform 6×(4×1024×2) + (4×2048×2)','65,536'),('인코더 LoRA 6층 × (q, v) × (8×1024 + 1024×8)','196,608'),('디코더 LoRA 28층 × (q k v o gate up down), r=16','%s'%format(28*16*((2048+2048)+(2048+1024)*2+(2048+2048)+(2048+6144)*2+(6144+2048)),',')),('state_head 2048×4 + 4','8,196'),('C3 StreamMix 3개 × 724,992','2,174,976'),('합계  C2 17,702,916','C3 19,877,892'))):
     g.txt(20,350+i*26,a_,13,c='mono'); g.txt(560,350+i*26,b_,13,'end','mono')
 for i,l in enumerate(('손실 = 글자 교차 엔트로피(그 화자의 말) + 0.2 × 상태 교차 엔트로피','LoRA lr 1e-4, 나머지 3e-4 · 회의 2개 × 누적 2 · 6,000걸음 · A100 이상','C3는 C2의 best.pt에서 이어 시작한다 (StreamMix는 0에서 시작 → 첫 걸음은 C2와 같음)','한계: 소리는 기준 마이크 하나만 듣는다. 여러 마이크의 이득은 meeting 모델의 활동으로만 들어온다.')): g.txt(20,110+i*30,l,13.5)
-more.append(('모델 C2 · C3 (trackc2): 화자마다 한 줄로 전사한다','C2는 StreamMix가 없는 같은 구조다. 디코더는 Qwen3-ASR-1.7B, 글자는 화자별로 따로 나오므로 번호를 맞출 필요가 없다.',g))
+more.append(('모델 C2 · C3 (trackc2): 화자마다 한 줄로 전사한다','C2는 StreamMix를 제외한 동일한 구조입니다. 디코더는 Qwen3-ASR-1.7B를 사용하며, 화자별로 독립된 스트림을 출력하므로 별도의 화자 번호 매칭이 필요하지 않습니다.',g))
 # ---------- C inside
 g=G(1500,730,'C inside')
 g.txt(20,28,'① 상태: 두 사람이 겹쳐 말하는 예',14,c='b')
@@ -816,7 +816,7 @@ g.line((r[-1][2],118),(r[-1][2],170),(700,170),(700,241)); g.txt(712,190,'+ a',1
 g.line((712,253),(758,253)); g.box(900,228,280,50,['융합 3층 + 디코더 4층','meeting_b와 같은 구조'],'fix',12.5); g.line((1040,253),(1078,253)); g.txt(1088,258,'누가 · 언제 · 어디서',13.5,c='b')
 g.txt(20,340,'새로 배우는 것 264,454개 (w 6개 + LN 2,048 + Linear 262,400) · 전체 11,143,825개',13)
 g.txt(20,366,'asr_in이 0에서 시작하므로 첫 걸음은 meeting_b와 같다. 인코더 안쪽은 아래 Fig. 10에 있다.',13)
-h_brief=('모델 H (meeting_h): ASR 인코더 은닉층을 더한다','meeting_b에 ASR 인코더 여섯 층의 상태를 더한 것만 그렸다. 층 안쪽과 크기는 아래 Fig. 10에 있다.',g)
+h_brief=('모델 H (meeting_h): ASR 인코더 은닉층을 더한다','meeting_b에 동결 ASR 인코더의 6개 층 출력을 가중합해 더한 부분만 나타냈습니다. 인코더 내부 구조는 아래 Fig. 10에서 확인할 수 있습니다.',g)
 
 g=G(1560,520,'C2 C3 요약')
 g.txt(20,32,'C2 · C3: 화자마다 한 줄이 같은 소리를 듣고 자기 말만 쓴다 (보라색·주황색만 새로 학습, ❄ 동결)',14,c='b')
@@ -833,7 +833,7 @@ g.line((r2[-1][2],290),(r2[-1][2],316),(r3[0][2],316),(r3[0][2],340)); g.txt(r3[
 g.box(r3[2][2]+330,342,190,56,['state_head','2048→4, 학습 때 상태 맞히기'],'loss',12); g.line((r3[1][2]+70,342),(r3[1][2]+70,326),(r3[2][2]+330,326),(r3[2][2]+330,340))
 g.txt(20,452,'새로 배우는 것: C2 17,702,916개, C3 19,877,892개 (StreamMix 2,174,976개를 더함) · 나머지는 모두 동결',13)
 g.txt(20,478,'손실 = 글자 교차 엔트로피(그 화자의 말) + 0.2 × 상태 교차 엔트로피. 층 안쪽은 아래 Fig. 12, 부품 크기는 Fig. 13에 있다.',13)
-c_brief=('모델 C2 · C3 (trackc2): 화자마다 한 줄로 전사한다','meeting 모델의 활동을 받아, 동결 Qwen3-ASR에 새로 배우는 부분만 끼운 모양이다.',g)
+c_brief=('모델 C2 · C3 (trackc2): 화자마다 한 줄로 전사한다','meeting_b의 화자 활동 출력을 받아, 동결 Qwen3-ASR에 학습 가능한 모듈(StateTransform · LoRA · StreamMix)만 결합한 구조입니다.',g)
 H_TAPS=(2,4,8,12,18,24)  # the encoder layers meeting_h reads (meeting/asr.py ASR_LAYERS)
 C_ROWS=((0,30,0),(30,160,1),(160,230,3),(230,380,2),(380,440,0)),((0,30,0),(30,160,2),(160,230,3),(230,380,1),(380,440,0))  # two talkers' states, for the folded C2·C3 box
 
@@ -866,12 +866,19 @@ def picker(seq):
           ('model-g-tuned','14장 · ASR까지 파인튠','C2 · C3','<code>meeting_b</code> 그대로','활동을 화자별 상태로 바꿔 ASR 안에 넣음','Qwen3-ASR + LoRA를 <strong>학습</strong>'),
           ('model-g-tuned','14장 · ASR까지 파인튠','SASR (백본 3종)','<code>meeting_b</code> 그대로','분리기를 <strong>학습</strong>','경량 백본 + LoRA를 <strong>학습</strong>'))
     body=''.join(f'<tr><th scope="row"><a href="#{h}">{c}</a><span class="sys-sub">{m}</span></th><td>{x}</td><td>{y}</td><td>{z}</td></tr>' for h,c,m,x,y,z in rows)
-    return ('<p>모든 모델이 같은 세 단계를 거칩니다. 장마다 다른 것은 어느 단계에 ASR이 들어가고 무엇을 학습하느냐입니다.</p><p>장의 순서는 만든 순서입니다. 처음 목표는 ①(화자 구분)뿐이었고(11장), 그 결과 위에 ②·③을 얹어 전사까지 해 보았습니다(12장). 그다음에는 ASR 인코더의 특징을 더하면 화자 구분이 나아지는지를 물었고(13장), 14장에서는 ASR을 화자·공간 정보와 함께 학습해 화자별 전사를 올리려 했습니다. ①을 새로 학습하는 것은 11장과 13장뿐입니다. 그래서 화자 구분 점수(<code>Spk Acc</code>)가 달라질 수 있는 것도 이 둘뿐이고, 12·14장의 화자 구분은 <code>meeting_b</code>와 같습니다.</p>'
+    return ('<p>여러 모델이 나열된 것처럼 보일 수 있지만, 실제로는 앞선 실험의 결과를 보며 질문을 한 단계씩 확장해 나간 흐름입니다. 모든 시스템은 아래의 공통 3단계 파이프라인 안에서 어느 단계에 ASR을 결합하고 무엇을 학습하느냐만 다릅니다.</p>'
+            '<ol>'
+            '<li><strong>1단계 — 순수 화자 구분부터 시작 (<a href="#model-meeting">11장</a>, <code>meeting_b</code>와 대조군)</strong>: 처음에는 전사 없이 다채널 공간 정보와 음색만으로 “누가 언제 말했는가”를 정확히 가르는 회의 모델 설계와 손실 구성에 집중했습니다.</li>'
+            '<li><strong>2단계 — 동결 ASR을 붙여 전사로 확장 (<a href="#model-g-frozen">12장</a>, 자르기 · GSS + Qwen3-ASR)</strong>: 화자 구간이 안정적으로 나오자 “여기에 사전학습 ASR을 붙이면 다화자 전사도 바로 가능하지 않을까?”라는 생각으로 비학습 음원 분리(GSS) 뒤에 동결 Qwen3-ASR을 연결했습니다.</li>'
+            '<li><strong>3단계 — ASR의 은닉 표현을 역으로 화자 구분에 활용 (<a href="#model-g-hidden">13장</a>, <code>meeting_h</code>)</strong>: ASR을 붙여 본 뒤 반대로 “잡음 속에서도 말소리를 읽어 내는 ASR 인코더의 내부 정보를 가져오면 화자 구분 자체가 더 좋아지지 않을까?”를 시험했고, 동결 Qwen3-ASR 인코더 6개 층의 가중합을 더해 리더보드 1위 성능을 얻었습니다.</li>'
+            '<li><strong>4단계 — ASR까지 화자·공간 단서와 함께 파인튜닝 (<a href="#model-g-tuned">14장</a>, <code>C2 · C3</code> · <code>SASR</code>)</strong>: 한 걸음 더 나아가 화자 활동 상태를 ASR 내부에 주입하거나(<code>C2 · C3</code>), 경량 분리기와 경량 ASR 백본 3종을 결합해(<code>SASR</code>) 전사기까지 LoRA로 파인튜닝했습니다.</li>'
+            '</ol>'
             f'<div class="mcards" style="grid-template-columns:repeat(3,minmax(0,1fr))">{flow}</div>'
             '<div tabindex="0" role="region" aria-labelledby="cap-model-flow" class="table-wrap" style="margin-block-start:1rem"><table>'
-            '<caption id="cap-model-flow">표 10.1 · 공통 흐름에서 모델마다 다른 칸</caption>'
+            '<caption id="cap-model-flow">표 10.1 · 확장 단계별 파이프라인 구성 (①을 새로 학습하는 것은 11·13장뿐이며, 12·14장은 <code>meeting_b</code>의 화자 구간을 공유)</caption>'
             '<thead><tr><th scope="col" style="width:13rem">장 · 모델</th><th scope="col">① 누가 언제</th><th scope="col">② 화자별로 나누기</th><th scope="col">③ 전사</th></tr></thead>'
-            f'<tbody>{body}</tbody></table></div>\n')
+            f'<tbody>{body}</tbody></table></div>'
+            '<div class="remark" style="margin-block-start:1rem"><strong>미완으로 남은 최종 통합 구상(<code>C4</code>)과 자원 한계:</strong> 원래 최종적으로 도달하고 싶었던 형태는 위 단계들의 장점을 하나로 통합해, 다채널 마이크 쌍의 공간 특징을 대형 ASR 인코더 내부에 직접 주입하고 디코더에서 화자별 전사를 한 번에 생성하는 거대 통합 모델(<code>trackc2/c4</code>)이었습니다. 구조와 설정까지 구현해 두었으나, 학습에 필요한 Colab A100 GPU가 끝내 할당되지 않아 자원이 잡히기를 기다리며 미루다 보니 기한 내에 본 학습을 완료하지 못했습니다.</div>\n')
 
 
 # ---------- C2·C3 and GSS as towers (interactive page only): read bottom-up like Fig. 1, each tower folds into one box
