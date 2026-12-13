@@ -3895,30 +3895,38 @@ layout();show(null);window.sasrLayout=layout;
       <div id="demo" class="tab-panel" role="tabpanel" aria-labelledby="tab-demo" data-tab-label="데모·결론" hidden>
         <header class="page-head">
           <h1 data-nodemo-text="결론">데모와 결론</h1>
-          <p><span data-demo-only>조건별 차이가 한눈에 보이도록 가상의 회의를 하나 구성했습니다. </span>이어서 소개의 질문에 답합니다.</p>
+
         </header>
 
         <section class="chapter-section" id="demo-main">
           <h2 id="ch-demo" class="chapter-h2" data-d1-title="16. 회의 데모"><span class="sec-num">16.</span>회의 데모: 한 회의에 다섯 경우</h2>
-          <p class="chapter-lead">평가 세트와 같은 생성기로 만든 60초 회의 하나입니다. 다섯 사람이 탁자에 앉아 있고, 구간마다 평가 세트의 다섯 경우(<code>easy</code> · <code>similar</code> · <code>twin</code> · <code>together</code> · <code>overlap</code>)가 차례로 나옵니다. 재생하면 위 그림이 소리에 맞춰 움직이고, 아래 줄에서 정답과 각 시스템이 0.25초마다 고른 화자를 구간별 점수와 함께 비교합니다. 전사까지 하는 시스템은 오른쪽에 회의 전체 <code>cpWER</code>를 함께 적습니다. 띠를 누르거나 끌면 그 위치부터 들립니다.</p>
+          <p class="chapter-lead">먼저 <strong><code>twin</code> 구간</strong>을 눌러 보세요. 같은 목소리가 A와 D의 자리에서 번갈아 들립니다.<br><code>meeting_b</code>의 마이크 1개와 4개 결과를 비교해 보면, 두 사람을 구분했는지 띠의 색으로 알 수 있습니다.<br><strong>빨간 테두리</strong>는 화자를 잘못 구분한 구간입니다.</p>
           <div id="demo-root">
             <div class="remark" id="demo-empty"><strong>준비 중입니다.</strong> Colab에서 데모를 만들어 이 자리에 넣습니다.</div>
           </div>
           <details id="demo-how" style="margin-block-start: 1rem;">
             <summary style="cursor: pointer;">데모 구성 안내 및 음원 출처</summary>
-            <p style="margin-block-start: 0.65rem;">색은 사람, 빨간 상자는 틀린 곳, 띠 아래 숫자는 구간별 <code>Spk Acc</code>입니다. A와 D는 같은 사람의 목소리를 다른 자리에서 낸 것이고, E는 A와 같은 자리에 앉은 다른 사람입니다.</p>
-            <p>실제 회의에서는 말하는 구간이 이렇게 반듯하게 나뉘지 않습니다. 이 데모는 조건마다 차이가 눈에 보이도록, 구간을 가르기 쉽게 나눠서 만든 회의입니다.</p>
+            <p style="margin-block-start: 0.65rem;">평가 세트와 같은 생성기로 만든 60초짜리 데모입니다. 다섯 조건을 한 회의에 담았고, 평가에는 포함하지 않았습니다. 평균 성능은 <a href="#lb-spk" data-goto-anchor="lb-spk">리더보드</a>에서 볼 수 있습니다.</p>
+            <p><strong>목소리와 자리</strong></p>
             <ul>
-              <li><strong>사람과 구간</strong>: A와 D는 같은 사람(LibriSpeech 화자 하나)의 서로 다른 문장을 다른 자리에서 냅니다(<code>twin</code>). E는 A와 같은 자리에 앉은 다른 사람입니다(<code>together</code>). C는 B와 같은 성별이면서 <code>test-clean</code>에서 B와 목소리 임베딩(ECAPA)이 가장 가까운 사람입니다(<code>similar</code>). 구간마다 두 사람이 문장 하나씩 번갈아 말하고, <code>overlap</code> 구간에서는 앞사람이 끝나기 0.5~2초 전에 다음 사람이 시작합니다.</li>
-              <li><strong>시스템</strong>: 목소리만은 0번 마이크의 ECAPA 임베딩을, 위상만은 네 마이크의 SRP-PHAT 방위 분포를 묶는 학습 없는 기준선입니다(15.1절의 ECAPA 군집·SRP 군집과 같은 코드, 인원은 스스로 추정). 학습한 회의 모델 7개(<code>meeting_b</code>·<code>meeting_b12</code>·<code>meeting_b_nolevel</code>·<code>meeting_voice</code>와, 동결 ASR 인코더의 은닉층을 화자 구분에 더한 <code>meeting_h</code>·<code>meeting_x</code>·<code>meeting_m</code>)는 모두 같은 회의에 마이크를 1개(<code>1000</code>) · 2개(<code>1010</code>) · 3개(<code>1110</code>) · 4개(<code>1111</code>) 준 결과입니다.</li>
-              <li><strong>묶음</strong>: 시스템을 ASR을 쓰는 방식으로 묶었습니다. <em>ASR ✗</em>는 화자 구분만 합니다(목소리만, 위상만, <code>meeting_b</code>·<code>meeting_b12</code>·<code>meeting_b_nolevel</code>·<code>meeting_voice</code>). <em>ASR ○</em>는 <code>meeting_b</code>가 찾은 화자의 구간을 마이크 4개에서는 GSS로 나눠, 1개에서는 잘라서 동결 Qwen3-ASR-1.7B로 그대로 적는 것(12장의 경로)과, 0번 마이크 녹음 하나에서 화자와 말을 함께 내는 공개 모델 MOSS-Transcribe-Diarize · VibeVoice-ASR입니다. <em>ASR 은닉층까지</em>는 동결 ASR 인코더의 은닉층을 화자 구분에 더한 <code>meeting_h</code>·<code>meeting_x</code>·<code>meeting_m</code>입니다. <code>meeting_x</code>·<code>meeting_m</code>은 평가셋 화자 구분 점수가 없어 이 회의 하나로만 볼 수 있습니다. <em>ASR까지 파인튠</em>은 같은 화자를 분리기로 거른 뒤 LoRA로 학습한 경량 전사 백본(SASR: Cohere transcribe nano · Parakeet · Moonshine, 각각 turn · full)이 적는 것과, Qwen3-ASR + LoRA가 화자마다 한 줄로 적는 <code>c2</code>·<code>c3</code>입니다. <code>c2</code>·<code>c3</code>는 시각을 내지 않아, 한 화자가 처음 말한 때부터 마지막까지를 한 덩어리로 보여 줍니다. <code>meeting_b</code>의 화자를 받아 적는 시스템은 <code>meeting_b</code>와 같은 화자 띠를 보입니다.</li>
-              <li><strong>전사 점수</strong>: 데모에는 적은 문장을 보이지 않고, 전사까지 하는 시스템의 오른쪽에 회의 전체 <code>cpWER</code>(낮을수록 좋음) 하나만 적습니다. 공개 모델 중 실행에 실패한 것은 싣지 않습니다.</li>
-              <li><strong>겹침</strong>: 두 사람이 함께 말하는 창은 띠를 위아래로 나눠, 두 사람의 색으로 칠합니다(위에 앞 글자, 아래에 뒤 글자). 정답은 화자별로 말하는 구간에서, 회의 모델은 화자별 발화 여부(겹침 DER을 재는 출력)에서, 공개 모델은 낸 구간에서 가져옵니다. 목소리만·위상만 군집은 창마다 한 명만 고르므로 겹침이 없습니다. 아래 숫자 <code>Spk Acc</code>는 지금처럼 창마다 주 화자 한 명으로 잽니다.</li>
-              <li><strong>점수</strong>: 띠 아래 숫자는 구간마다 정답 화자를 맞힌 창의 비율이고, 오른쪽은 회의 전체의 <code>Spk Acc</code>입니다. 화자 짝짓기는 회의 전체에서 한 번 정한 것을 모든 구간에 씁니다. 회의 하나의 값이라 시스템의 평균 성능은 15.1절 리더보드를 봅니다.</li>
-              <li><strong>틀린 곳과 고르기</strong>: 정답 화자가 있는 창에서 고른 화자가 다른 곳을 빨간 상자와 번호로 표시하고, 띠 아래에 무엇을 누구로 봤는지 적습니다. 0.5초 이하로 끊긴 것은 잇고, 0.75초보다 짧은 것은 경계의 흔들림으로 보아 뺍니다. 옆의 이유는 그 구간의 종류와 켠 마이크 수로 짐작한 것이고, 모델 안을 들여다보고 확인한 것은 아닙니다. 위의 단추로 시스템과 마이크 수를 골라 볼 수 있고, 정답은 위에 남은 채 시스템 줄만 따로 스크롤됩니다.</li><li><strong>띠의 색</strong>: 사람마다 색 하나입니다. 모델이 찾은 화자는 <code>Spk Acc</code>와 같은 일대일 짝짓기로 정답 화자의 색을 받고, 짝이 없는 화자는 회색입니다. 띠 뒤의 옅은 바탕색은 구간입니다.</li>
-              <li><strong>소리</strong>: 0번 마이크 한 채널을 32 kbit/s MP3로 줄였습니다. 시스템은 원래 16비트 4채널을 받습니다. 확산 핑크 잡음 SNR 10 dB입니다. 이 회의는 평가 세트에 들어 있지 않습니다.</li>
-              <li><strong>음성 출처</strong>: LibriSpeech <code>test-clean</code> (Panayotov et al., 2015; CC BY 4.0). 회의는 시뮬레이션으로 섞은 것입니다.</li>
+              <li><code>easy</code>에서는 A와 B가 번갈아 말합니다. <code>similar</code>에서는 B와 성별이 같고 ECAPA 임베딩이 가장 가까운 C가 B와 대화합니다.</li>
+              <li><code>twin</code>의 A와 D는 같은 사람이 읽은 서로 다른 문장을 다른 자리에서 들려줍니다. <code>together</code>에서는 목소리가 다른 A와 E가 같은 자리에 있습니다.</li>
+              <li><code>overlap</code>에서는 앞사람의 말이 끝나기 0.5~2초 전에 다음 사람이 말을 시작합니다.</li>
             </ul>
+            <p><strong>화자 띠와 점수</strong></p>
+            <ul>
+              <li>회의 전체에서 예측 화자와 정답 화자를 한 번만 짝짓습니다. 짝이 없는 화자는 회색이고, 말이 겹치면 띠 위아래에 두 사람의 색을 표시합니다. 군집 기준선은 한 번에 한 명만 고릅니다.</li>
+              <li><code>Spk Acc</code>는 0.25초마다 주 화자 한 명을 맞혔는지 봅니다. 띠 아래는 구간별 점수, 오른쪽은 회의 전체 점수입니다. 전사 모델에는 회의 전체 <code>cpWER</code>도 표시합니다.</li>
+              <li>빨간 테두리를 표시할 때는 0.5초 이하의 간격을 잇고 0.75초보다 짧은 오류는 생략합니다. 오류 원인은 구간과 마이크 수를 바탕으로 추정했습니다.</li>
+            </ul>
+            <p><strong>모델별 비교 조건</strong></p>
+            <ul>
+              <li>‘목소리만’은 0번 마이크의 ECAPA 특징을, ‘위상만’은 네 마이크의 SRP-PHAT 방위 분포를 묶어 화자 수를 추정합니다.</li>
+              <li>회의 모델 7개는 마이크 1~4개(<code>1000</code> · <code>1010</code> · <code>1110</code> · <code>1111</code>)로 비교했습니다. <code>meeting_x</code>와 <code>meeting_m</code>의 화자 구분 결과는 이 데모에서만 확인할 수 있습니다.</li>
+              <li>동결 Qwen3-ASR-1.7B에는 <code>meeting_b</code>가 찾은 구간을 4채널에서는 GSS로 분리해, 1채널에서는 잘라서 입력했습니다. 공개 모델 MOSS와 VibeVoice에는 0번 마이크만 사용했습니다.</li>
+              <li><code>meeting_b</code>의 발화 구간을 그대로 쓰면 화자 띠도 같습니다. <code>c2</code>·<code>c3</code>는 시각을 출력하지 않아 화자별 첫 발화부터 마지막 발화까지 이어서 표시합니다. <a href="#model-list" data-goto-anchor="model-list">모델별 전사 방식 비교</a></li>
+            </ul>
+            <p><strong>음원</strong> · LibriSpeech <code>test-clean</code> (Panayotov et al., 2015, CC BY 4.0)<br>16비트 4채널 녹음에 확산 핑크 잡음(SNR 10 dB)을 섞었습니다. 재생용 음원은 0번 마이크의 소리를 32 kbit/s MP3로 압축했습니다.</p>
           </details>
           <div class="colab-card" style="margin-block: 1.25rem 0;">
             <div>
@@ -3928,7 +3936,7 @@ layout();show(null);window.sasrLayout=layout;
                   <img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open In Colab">
                 </a>
               </div>
-              <p style="margin-block-start: 0.45rem;">데모 전용 노트북 <code>demo.ipynb</code>를 열어 모두 실행하면, 이 회의를 만들고 시스템들을 돌려 <code>demo.json</code>을 내려받습니다. <code>python3 demo.py inject --json demo.json --html docs/index.html</code>로 이 페이지에 넣습니다.</p>
+              <p style="margin-block-start: 0.45rem;"><code>demo.ipynb</code>에서 ‘모두 실행’을 누르면 회의와 모델별 결과가 담긴 <code>demo.json</code>을 내려받습니다.<br>페이지에 반영하려면 저장소에서 <code>python3 demo.py inject --json demo.json --html docs/index.html</code>을 실행하세요.</p>
             </div>
             <div class="colab-card-foot"><span class="mono">notebooks/demo.ipynb</span><span class="badge">L4 권장</span></div>
           </div>
@@ -3937,25 +3945,30 @@ layout();show(null);window.sasrLayout=layout;
 
         <section class="chapter-section" id="conclusion" style="margin-block-start: 3.25rem;">
           <h2 id="ch-conclusion" class="chapter-h2" data-d1-title="17. 결론"><span class="sec-num">17.</span>결론</h2>
-          <p class="chapter-lead"><a href="#overview" data-goto-tab="overview">소개</a>에서 제시한 다섯 가지 질문에 <a href="#lb-spk" data-goto-anchor="lb-spk">15.1절</a>(화자 구분 10세트 평균)과 <a href="#lb-wer" data-goto-anchor="lb-wer">15.2절</a>(전사 3세트 평균)의 결과로 답하고, 본 실험의 한계와 후속 과제를 정리합니다.</p>
+          <p class="chapter-lead"><a href="#overview" data-goto-tab="overview">처음에 봤던 두 마이크</a>만으로는 소리가 앞에서 왔는지 뒤에서 왔는지 헷갈릴 수 있습니다.<br>그래도 두 마이크에 소리가 닿는 시간차는 누가 말했는지 구분하는 데 도움이 됐습니다.</p>
 
           <div class="subtopic-block">
             <h3 id="concl-answers" class="subtopic-h3" data-subtopic="17.1 핵심 질문과 답"><span class="sub-num">17.1</span>핵심 질문과 답</h3>
-            <ul>
-              <li><strong>공간 단서는 화자 구분을 개선하는가 → 마이크 2개부터 분명히 돕습니다.</strong> 공간 단서를 쓰는 <code>meeting_b</code>는 M = 2부터 목소리 전용 <code>meeting_voice</code>를 앞서며(M = 4에서 +8.4%p), 목소리로 구분이 불가능한 <code>twin</code>에서 효과가 가장 큽니다. 다만 두 화자가 같은 자리에 앉은 <code>together</code>에서는 공간 단서가 오히려 방해되어 <code>meeting_voice</code>가 더 높습니다.</li>
-              <li><strong>마이크가 줄어들어도 이득이 유지되는가 → 2개까지는 유지됩니다.</strong> 마이크 2개에서는 방위 오차가 47.6°까지 커지지만 화자 구분 정확도는 94.2%를 유지합니다. 반면 마이크 1개에서는 공간 단서 없이 학습한 <code>meeting_voice</code>(0.883)가 <code>meeting_b</code>(0.829)보다 높습니다.</li>
-              <li><strong>3·4채널을 함께 학습하면 2채널 성능도 나아지는가 → 이득이 관찰되지 않았습니다.</strong> 1~4채널로 학습한 <code>meeting_b</code>(0.942)와 1~2채널로만 학습한 <code>meeting_b12</code>(0.946)가 M = 2에서 사실상 같은 수준입니다.</li>
-              <li><strong>화자 구분 위에 ASR을 결합하면 화자별 전사가 되는가 → 마이크 4개에서는 효과적입니다.</strong> M = 4에서는 모델 예측 구간으로 GSS + Qwen3-ASR을 돌려도 <code>cpWER</code> 0.030으로 정답 구간 상한(0.026)에 근접합니다. M = 1에서는 화자 구분 오류가 전사 오류로 이어집니다.</li>
-              <li><strong>ASR 인코더의 은닉 표현을 더하면 화자 구분이 나아지는가 → 단일 마이크에서 뚜렷하게 개선됩니다.</strong> <code>meeting_h</code>는 M = 1의 <code>Spk Acc</code>를 0.829에서 0.874로 끌어올리며 10세트 모두에서 <code>meeting_b</code>를 앞섰습니다.</li>
-            </ul>
+            <div class="table-wrap" role="region" aria-labelledby="concl-answers" tabindex="0">
+              <table>
+                <thead><tr><th scope="col" style="width:35%">연구 질문</th><th scope="col">실험 결과 <span class="sys-sub"><a href="#lb-spk" data-goto-anchor="lb-spk">화자 구분 10세트 평균</a> · <a href="#lb-wer" data-goto-anchor="lb-wer">전사 3세트 평균</a></span></th></tr></thead>
+                <tbody>
+                  <tr><th scope="row">위치 정보가 화자 구분에 도움이 됐나?</th><td>마이크 4개에서 <code>meeting_b</code>의 정확도가 목소리만 쓴 <code>meeting_voice</code>보다 <strong>8.4%p</strong> 높았습니다. 같은 목소리가 다른 자리에서 들리는 <code>twin</code>에서 차이가 가장 컸습니다.</td></tr>
+                  <tr><th scope="row">마이크를 줄여도 효과가 남았나?</th><td><strong>2개까지는 남았습니다.</strong> 평균 방위 오차는 47.6°였지만, 화자 구분 정확도는 94.2%였습니다. 하나일 때는 목소리만 쓴 쪽이 더 높았습니다(0.883 대 0.829).</td></tr>
+                  <tr><th scope="row">3·4채널도 함께 학습하면 2채널에서 더 정확해졌나?</th><td>추가 이득은 관찰되지 않았습니다. 1~4채널로 학습한 <code>meeting_b</code>는 0.942, 1~2채널로 학습한 <code>meeting_b12</code>는 0.946이었습니다.</td></tr>
+                  <tr><th scope="row">화자별로 받아쓸 수 있었나?</th><td>마이크 4개에서 GSS로 음성을 분리한 뒤 동결 Qwen3-ASR로 전사했습니다. <code>cpWER</code>는 <code>meeting_b</code>가 찾은 구간에서 <strong>0.030</strong>, 정답 구간에서 0.026이었습니다.</td></tr>
+                  <tr><th scope="row">ASR 인코더의 은닉층은 화자 구분에도 도움이 됐나?</th><td>마이크가 하나일 때 정확도가 <strong>0.829에서 0.874로</strong> 올랐습니다. 은닉층을 활용한 <code>meeting_h</code>가 10세트 모두에서 <code>meeting_b</code>를 앞섰습니다.</td></tr>
+                </tbody>
+              </table>
+            </div>
           </div>
 
           <div class="subtopic-block">
             <h3 id="concl-future" class="subtopic-h3" data-subtopic="17.2 한계와 향후 과제"><span class="sub-num">17.2</span>한계와 향후 과제</h3>
             <ul>
-              <li><strong>다채널 공간-ASR 완전 통합 모델(<code>C4</code>)의 완주:</strong> 화자 구분(11장)에서 출발해 동결 ASR 결합(12장), ASR 은닉층 역활용(13장), LoRA 파인튜닝(14장)까지 단계적으로 확장한 뒤, 최종적으로는 다채널 공간 특징을 대형 ASR 인코더에 직접 주입해 디코더가 화자별 전사를 한 번에 출력하는 통합 모델(<code>trackc2/c4</code>)까지 설계·구현했습니다. 다만 Colab에서 대용량 메모리의 A100 GPU가 끝내 할당되지 않아 본 학습을 마치지 못했으며, 안정적인 연산 환경에서 이 종단간 통합 구조를 학습·검증하는 것이 첫 번째 향후 과제입니다.</li>
-              <li><strong>단일 마이크 폴백과 동일 좌석(<code>together</code>) 조건의 동적 게이팅:</strong> 공간과 음색을 함께 학습한 모델은 <code>M = 1</code>이나 두 화자가 같은 자리에 앉은 예외 상황에서 목소리 전용 모델보다 불리해졌습니다. <code>meeting_h</code>가 단일 마이크 격차를 상당 부분 줄였으나, 활성 마이크 수와 공간 분리도에 따라 공간·음색 단서의 비중을 동적으로 조절하는 게이팅 구조가 필요합니다.</li>
-              <li><strong>실측 일상 기기 녹음에서의 검증:</strong> 조건별 통제를 위해 모든 학습과 평가를 고정 시드 실내 음향 시뮬레이션으로 수행했으므로, 실제 스마트폰·태블릿·노트북 내장 마이크로 녹음한 회의 환경에서의 일반화 검증과 다중 시드 반복 평가가 남아 있습니다.</li>
+              <li><strong>합성 회의로만 평가했고 설정마다 시드 하나로 한 번씩 학습했습니다.</strong> 실제 기기로 녹음한 회의에서도 같은 결과가 나오는지, 시드를 바꿔도 결과가 비슷한지 확인이 필요합니다.</li>
+              <li>두 사람이 같은 자리에 앉은 <code>together</code>에서는 오히려 목소리만 쓴 모델이 더 정확했습니다. 이런 경우에는 <strong>목소리에 더 비중을 두는 방법</strong>을 검토할 수 있습니다.</li>
+              <li>공간 특징을 ASR 인코더에 직접 넣어 화자별로 전사하는 <strong>통합 모델 <code>C4</code></strong>는 구현했지만, Colab에서 A100을 확보하지 못해 기한 안에 본 학습을 마치지 못했습니다.</li>
             </ul>
           </div>
 
