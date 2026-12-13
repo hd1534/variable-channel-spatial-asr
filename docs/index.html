@@ -1996,17 +1996,16 @@ details.arch-more > :not(summary) { margin: 0.75rem; }
       <div id="task-system" class="tab-panel" role="tabpanel" aria-labelledby="tab-task-system" data-tab-label="과제 정의·관련 연구" hidden>
         <header class="page-head">
           <h1>과제 정의, 관련 연구, 제약 및 재현 환경</h1>
-          <p>입출력 규격과 평가 지표(1장), 선행 연구와의 관계(2장), 배열 물리학에 따른 제약(3장), 라이선스·참고문헌·재현 환경(4장)을 정리합니다.</p>
+          <p>같은 회의를 녹음해도 마이크를 하나씩 끄면 화자를 구분할 단서가 줄어듭니다.<br>그럴 때도 모델이 <strong>누가 언제 말했는지</strong> 얼마나 잘 알아맞히는지 살펴봤습니다.</p>
         </header>
 
         <section class="chapter-section" id="task">
           <h2 id="ch-task" class="chapter-h2" data-d1-title="1. 과제 정의: 입력·출력·채점"><span class="sec-num">1.</span>과제 정의: 입력 · 출력 · 채점</h2>
-          <p class="chapter-lead">4채널 배열 중 활성화된 마이크(<code>M ∈ {4, 3, 2, 1}</code>)의 오디오와 좌표만 받아 60초 회의 전체(<code>full_audio</code>)에서 <strong>화자별 발화 구간과 방위</strong>를 추정합니다. 채널 수마다 따로 학습하지 않고 단일 가중치로 처리하며, 화자별 전사는 그 결과를 이어받는 확장으로 다룹니다.</p>
 
           <div class="subtopic-block">
             <h3 id="task-io" class="subtopic-h3" data-subtopic="1.1 입력과 출력"><span class="sub-num">1.1</span>입력과 출력</h3>
-            <p>평가 세트(<a href="#data-hard" data-goto-anchor="data-hard">5.2절</a>)의 세션은 2·3·4·5·6명이 고르게 섞여 있고, 사람마다 0.5~3 m 거리에 서로 20° 이상 떨어져 앉습니다. <code>together</code> 세트만 예외로, 두 사람을 같은 자리에 둡니다. 턴은 발화 하나 전체이고, <code>overlap</code> 세트만 동시에 두 명까지 겹칩니다.</p>
-            <p>과제가 요구하는 출력은 <strong>누가 · 언제</strong>(화자 구분)이고, 순위도 이것으로 정합니다. 방향(어디서)은 학습한 회의 모델만 내며 순위에 쓰지 않고, 전사(무엇을)는 확장입니다(<a href="#task-metrics">1.3절</a>).</p>
+            <p>입력은 마이크 1~4개의 좌표와 각 마이크에 녹음된 <strong>60초 회의 전체</strong>(<code>full_audio</code>)입니다.<br>참석 인원은 알려 주지 않고, 모델이 직접 화자 수와 각자 말한 구간을 찾도록 했습니다.</p>
+            <p>순위는 발화가 있는 0.25초 구간에서 화자를 맞힌 비율(<a href="#task-metrics"><code>Spk Acc</code></a>)로 정합니다.<br>회의 모델이 추정한 화자의 방향과 화자별 전사는 순위에 반영하지 않습니다.</p>
             <!-- fig:task-io -->
 <figure class="fig-box fig-new scene-fig" id="tio-fig" aria-roledescription="carousel" aria-label="입력과 출력">
               <svg class="vf" viewBox="0 0 760 272" role="img" aria-labelledby="tio-t">
@@ -2027,7 +2026,7 @@ details.arch-more > :not(summary) { margin: 0.75rem; }
                 <button type="button" id="tio-next" aria-label="다음 장면">다음 ›</button>
                 <button type="button" id="tio-pause" aria-pressed="false">일시정지</button>
               </div>
-              <figcaption><span id="tio-caption" aria-live="polite"></span> 마이크 쌍의 시간차로 위치를, 기준 마이크로 목소리를 뽑아 합치고, 화자 질의 8개 가운데 쓰인 것만 답이 됩니다(11장). 그림은 개념도이고 채널 사이 시간차는 실제보다 크게 그렸습니다.</figcaption>
+              <figcaption><span id="tio-caption" aria-live="polite"></span> 마이크 쌍의 시간차와 기준 마이크의 목소리 정보를 합쳐 화자 질의 8개 중 발화한 화자에 해당하는 것만 남깁니다(11장). 채널 간 시간차를 실제보다 크게 그린 개념도입니다.</figcaption>
             </figure>
 <!-- /fig:task-io -->
           </div>
@@ -2039,11 +2038,11 @@ details.arch-more > :not(summary) { margin: 0.75rem; }
                 <caption id="cap-units">신호와 시간 단위</caption>
                 <thead><tr><th scope="col" style="width: 12rem;">항목</th><th scope="col" style="width: 16rem;">값</th><th scope="col">이유</th></tr></thead>
                 <tbody>
-                  <tr><th scope="row">샘플링</th><td><code>16,000 Hz</code>, 16비트</td><td>LibriSpeech 원래 레이트이며 ECAPA·Qwen3-ASR의 입력과 같아 다시 표본화하지 않음</td></tr>
+                  <tr><th scope="row">샘플링</th><td><code>16,000 Hz</code>, 16비트</td><td>LibriSpeech와 ECAPA·Qwen3-ASR의 샘플링 주파수가 같아 변환이 필요 없음</td></tr>
                   <tr><th scope="row">1샘플의 시간·거리</th><td><code>62.5 μs</code> · 음속 343 m/s에서 <code>2.14 cm</code></td><td>배열 최대 직경 24 cm에서 도달 시간차는 최대 ±11.2샘플(±0.7 ms)</td></tr>
                   <tr><th scope="row">모델의 시간 단위</th><td>STFT Hann 창 512, hop 250 · 8프레임이 토큰 하나(<code>0.125 s</code>)</td><td>위치·목소리·활동을 같은 토큰 위에서 다룸(Fig. 2)</td></tr>
                   <tr><th scope="row">채점 창</th><td><code>0.25 s</code> (60초에 240창)</td><td><code>Spk Acc</code>·<code>DER</code>를 이 창마다 정답과 비교</td></tr>
-                  <tr><th scope="row">세션</th><td><code>60 s</code>, 2~6명, 깨끗함·확산 핑크 잡음(SNR 5·10·20 dB)</td><td>인원을 알려 주지 않는 2~6명 회의를 다룸</td></tr>
+                  <tr><th scope="row">세션</th><td><code>60 s</code>, 2~6명, 깨끗함·확산 핑크 잡음(SNR 5·10·20 dB)</td><td><a href="#data-hard" data-goto-anchor="data-hard">평가 세트</a>에는 2~6명 회의를 인원별로 고르게 포함</td></tr>
                 </tbody>
               </table>
             </div>
@@ -2062,7 +2061,7 @@ details.arch-more > :not(summary) { margin: 0.75rem; }
                 <rect x="121" y="52" width="28" height="24" rx="2" style="fill:var(--spk-0)"/><rect x="121" y="96" width="28" height="24" rx="2" style="fill:var(--spk-0)"/><text x="135.0" y="142" text-anchor="middle" class="mut">○</text><rect x="151" y="52" width="28" height="24" rx="2" style="fill:var(--spk-0)"/><rect x="151" y="96" width="28" height="24" rx="2" style="fill:var(--spk-0)"/><text x="165.0" y="142" text-anchor="middle" class="mut">○</text><rect x="181" y="52" width="28" height="24" rx="2" style="fill:var(--spk-0)"/><rect x="181" y="96" width="28" height="24" rx="2" style="fill:var(--spk-0)"/><text x="195.0" y="142" text-anchor="middle" class="mut">○</text><rect x="211" y="52" width="28" height="24" rx="2" style="fill:var(--spk-0)"/><rect x="211" y="96" width="28" height="24" rx="2" style="fill:var(--spk-1)"/><text x="225.0" y="142" text-anchor="middle" class="ttl">×</text><rect x="241" y="52" width="28" height="24" rx="2" class="surf"/><rect x="241" y="96" width="28" height="24" rx="2" class="surf"/><rect x="271" y="52" width="28" height="24" rx="2" style="fill:var(--spk-1)"/><rect x="271" y="96" width="28" height="24" rx="2" style="fill:var(--spk-1)"/><text x="285.0" y="142" text-anchor="middle" class="mut">○</text><rect x="301" y="52" width="28" height="24" rx="2" style="fill:var(--spk-1)"/><rect x="301" y="96" width="28" height="24" rx="2" style="fill:var(--spk-1)"/><text x="315.0" y="142" text-anchor="middle" class="mut">○</text><rect x="331" y="52" width="28" height="24" rx="2" style="fill:var(--spk-1)"/><rect x="331" y="96" width="28" height="24" rx="2" style="fill:var(--spk-1)"/><text x="345.0" y="142" text-anchor="middle" class="mut">○</text><rect x="361" y="52" width="28" height="24" rx="2" style="fill:var(--spk-1)"/><rect x="361" y="96" width="28" height="24" rx="2" style="fill:var(--spk-2)"/><text x="375.0" y="142" text-anchor="middle" class="ttl">×</text><rect x="391" y="52" width="28" height="24" rx="2" style="fill:var(--spk-1)"/><rect x="391" y="64" width="28" height="12" rx="2" style="fill:var(--spk-0)"/><rect x="391" y="96" width="28" height="24" rx="2" style="fill:var(--spk-1)"/><text x="405.0" y="142" text-anchor="middle" class="mut">○</text><rect x="421" y="52" width="28" height="24" rx="2" style="fill:var(--spk-2)"/><rect x="421" y="96" width="28" height="24" rx="2" style="fill:var(--spk-2)"/><text x="435.0" y="142" text-anchor="middle" class="mut">○</text><rect x="451" y="52" width="28" height="24" rx="2" style="fill:var(--spk-2)"/><rect x="451" y="96" width="28" height="24" rx="2" style="fill:var(--spk-2)"/><text x="465.0" y="142" text-anchor="middle" class="mut">○</text><rect x="481" y="52" width="28" height="24" rx="2" style="fill:var(--spk-2)"/><rect x="481" y="96" width="28" height="24" rx="2" style="fill:var(--spk-2)"/><text x="495.0" y="142" text-anchor="middle" class="mut">○</text><rect x="511" y="52" width="28" height="24" rx="2" class="surf"/><rect x="511" y="96" width="28" height="24" rx="2" style="fill:var(--spk-2)"/><rect x="541" y="52" width="28" height="24" rx="2" style="fill:var(--spk-0)"/><rect x="541" y="96" width="28" height="24" rx="2" style="fill:var(--spk-0)"/><text x="555.0" y="142" text-anchor="middle" class="mut">○</text><rect x="571" y="52" width="28" height="24" rx="2" style="fill:var(--spk-0)"/><rect x="571" y="96" width="28" height="24" rx="2" style="fill:var(--spk-0)"/><text x="585.0" y="142" text-anchor="middle" class="mut">○</text>
                 <text x="24" y="182">Spk Acc = 맞은 창 12 / 정답 화자가 있는 창 14 = 0.857</text>
               </svg>
-              <figcaption>모델의 화자 번호는 정답과 일대일로 가장 잘 맞도록 짝지은 뒤 비교합니다(색이 같으면 같은 사람). 열 번째 창처럼 두 사람이 함께 말하면 <code>Spk Acc</code>는 한 사람만 보지만, <code>DER</code>는 두 사람을 모두 셉니다. 아무도 말하지 않는 창은 <code>Spk Acc</code>에서는 세지 않고, <code>DER</code>에서는 모델이 화자를 내면 오류로 셉니다. 그림의 숫자는 설명용 예시입니다.</figcaption>
+              <figcaption>같은 색은 정답과 일대일로 짝지은 화자입니다. 열 번째 창처럼 말이 겹치면 <code>Spk Acc</code>는 주 화자 한 명만, <code>DER</code>는 두 명 모두 셉니다. 무음 구간은 <code>Spk Acc</code>에서 제외하지만, 이때 모델이 발화를 감지하면 <code>DER</code>에 오류로 반영합니다. 수치는 예시입니다.</figcaption>
             </figure>
 <!-- /fig:scoring -->
 <div tabindex="0" role="region" aria-labelledby="cap-hard-metrics" class="table-wrap">
@@ -2070,12 +2069,12 @@ details.arch-more > :not(summary) { margin: 0.75rem; }
                 <caption id="cap-hard-metrics">2~6명 회의의 채점 지표 (<code>eval_hard.py</code>)</caption>
                 <thead><tr><th scope="col" style="width: 10rem;">지표</th><th scope="col">정의</th><th scope="col" style="width: 14rem;">묻는 것</th><th scope="col" style="width: 9rem;">비고</th></tr></thead>
                 <tbody>
-                  <tr><th scope="row"><code>Spk Acc</code></th><td>정답 화자가 있는 0.25초 창 가운데, 시스템 화자와 정답 화자를 일대일로 가장 잘 짝지었을 때 맞힌 비율. 짝이 없는 시스템 화자는 늘 틀림. 세션 평균</td><td>누가 말했나</td><td>높을수록 좋음</td></tr>
-                  <tr><th scope="row"><code>DER</code></th><td>놓친 말, 없는 말을 낸 것, 화자를 바꿔 낸 것을 0.25초 창마다 세어 더하고, 정답의 화자·창 수로 나눔. 겹친 창은 화자마다 세고, 경계 여유(collar)는 두지 않음. 세션 평균</td><td>언제, 겹친 말까지</td><td>낮을수록 좋음</td></tr>
+                  <tr><th scope="row"><code>Spk Acc</code></th><td>예측과 정답 화자를 일대일로 가장 잘 맞춘 뒤, 발화가 있는 0.25초 창에서 주 화자를 맞힌 비율. 짝이 없는 예측은 오답. 세션 평균</td><td>누가 말했나</td><td>높을수록 좋음</td></tr>
+                  <tr><th scope="row"><code>DER</code></th><td>0.25초 창마다 발화 누락·오탐·화자 혼동을 합산해 정답의 화자·창 수로 나눔. 겹친 발화는 화자별로 집계. 경계 여유(collar) 없이 세션별로 계산한 뒤 평균</td><td>누가 언제 말했나</td><td>낮을수록 좋음</td></tr>
                   <tr><th scope="row">겹침 <code>DER</code></th><td>같은 <code>DER</code>를 두 명이 함께 말하는 창에서만 셈. 화자 짝은 회의 전체에서 한 번 정함</td><td>겹친 구간의 화자</td><td>낮을수록 좋음</td></tr>
                   <tr><th scope="row">인원 맞힘</th><td>찾은 화자 수가 정답과 같은 세션의 비율. 0.5초보다 적게 말한 시스템 화자는 세지 않음</td><td>몇 명인가</td><td>높을수록 좋음</td></tr>
-                  <tr><th scope="row">방위 오차</th><td>정답 화자가 있는 창에서, 모델이 그 창의 화자에 대해 답한 방위와 실제 방위의 차이(도) 평균. 방위를 내는 학습한 회의 모델만 잼</td><td>어디서</td><td>낮을수록 좋음</td></tr>
-                  <tr><th scope="row"><code>cpWER</code></th><td>화자별 전사를 이어 붙여, 단어 오류가 가장 적은 화자 짝짓기에서의 오류율. 짝이 없는 화자의 말은 삽입·삭제. 순위에는 쓰지 않고, 채점이 끝난 전사 시스템만 실음</td><td>무엇을 말했나</td><td>낮을수록 좋음 · 확장 지표(순위에 쓰지 않음)</td></tr>
+                  <tr><th scope="row">방위 오차</th><td>발화가 있는 창에서 예측 방위와 실제 화자 방위의 평균 각도 차이(도). 방위를 추정하는 회의 모델만 평가</td><td>어디서</td><td>낮을수록 좋음</td></tr>
+                  <tr><th scope="row"><code>cpWER</code></th><td>화자별 전사를 이어 붙여, 단어 오류가 가장 적은 화자 짝짓기에서의 오류율. 짝이 없는 화자의 단어는 삽입·삭제로 집계</td><td>무엇을 말했나</td><td>낮을수록 좋음 · 확장 지표(순위에 쓰지 않음)</td></tr>
                 </tbody>
               </table>
             </div>
@@ -2084,39 +2083,39 @@ details.arch-more > :not(summary) { margin: 0.75rem; }
 
         <section class="chapter-section" id="related">
           <h2 id="ch-related" class="chapter-h2" data-d1-title="2. 관련 연구"><span class="sec-num">2.</span>관련 연구</h2>
-          <p class="chapter-lead">선행 연구의 주요 갈래(2.1), 이 과제의 차별점(2.2), 채널 드롭아웃을 다룬 선행 연구의 벤치마크 참조표(2.3)입니다. 실측 회의 데이터셋과의 비교는 <a href="#sim-why-both" data-goto-anchor="sim-why-both">6.1절</a>, 전체 문헌 목록은 <a href="#res-refs" data-goto-anchor="res-refs">4.2절</a>에 있습니다.</p>
+          <p class="chapter-lead">기존 연구에서는 마이크 수가 달라져도 한 모델을 쓰거나, 목소리에 위치 정보를 더해 화자를 구분했습니다.<br>이번에는 탁자 위 기기 하나에서 두 방법을 함께 써 봤습니다.</p>
 
           <div class="subtopic-block">
             <h3 id="rel-scope" class="subtopic-h3" data-subtopic="2.1 선행 연구가 다룬 범위"><span class="sub-num">2.1</span>선행 연구가 다룬 범위</h3>
             <ul class="rel-list">
-              <li><details><summary><strong>마이크 수가 달라도 한 모델</strong> <span class="rel-who">TAC[1] · Horiguchi et al.[2]</span><span class="rel-one">마이크 수와 순서가 달라져도 단일 모델로 처리합니다.</span></summary><ul class="rel-gmr"><li><b>목표</b>: 마이크 수와 순서 변화에 무관하게 동작하는 단일 모델 설계.</li><li><b>방법</b>: TAC[1]는 채널 수·순서에 불변인 음성 분리 블록을 제안했고, Horiguchi et al.[2]은 채널 드롭아웃으로 다채널 화자 구분 모델을 학습했습니다.</li><li><b>결과</b>: [2]는 단일 모델을 채널 수를 줄여 가며 평가했을 때 1채널에서도 1채널 전용 모델보다 우수한 성능을 보였습니다(표 2.3).</li></ul></details><!-- fig:rel-1 -->
+              <li><details><summary><strong>마이크 수가 달라도 한 모델</strong> <span class="rel-who">TAC[1] · Horiguchi et al.[2]</span><span class="rel-one">마이크 수나 순서가 달라질 때마다 모델을 다시 학습할 필요가 없습니다.</span></summary><p class="rel-gmr">TAC[1]는 채널 수와 순서에 영향을 받지 않는 음성 분리 블록을 제안했습니다. Horiguchi 등[2]은 학습 중 일부 채널을 끄는 채널 드롭아웃을 화자 구분에 적용했습니다(표 2.3).</p></details><!-- fig:rel-1 -->
 <svg class="vf rel-pic" viewBox="0 26 244 116" role="img" aria-label="마이크 수가 달라도 한 모델: 마이크 4개와 2개가 같은 모델로 들어간다"><defs><marker id="ah-rl0" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-linecap="round"/></marker></defs><text class="mut" x="12" y="46">M = 4</text><circle cx="18" cy="58" r="4.5" class="mic-on"/><circle cx="35" cy="58" r="4.5" class="mic-on"/><circle cx="52" cy="58" r="4.5" class="mic-on"/><circle cx="69" cy="58" r="4.5" class="mic-on"/><line x1="84" y1="58" x2="108" y2="58" class="ln2" stroke-width="1.2" marker-end="url(#ah-rl0)"/><text class="mut" x="12" y="88">M = 2</text><circle cx="18" cy="100" r="4.5" class="mic-on"/><circle cx="35" cy="100" r="4.5" class="mic-on"/><circle cx="52" cy="100" r="4.5" class="mic-off"/><circle cx="69" cy="100" r="4.5" class="mic-off"/><line x1="84" y1="100" x2="108" y2="100" class="ln2" stroke-width="1.2" marker-end="url(#ah-rl0)"/><rect x="110" y="40" width="62" height="78" rx="6" class="acc-box"/><text class="acc-text" x="141" y="76" text-anchor="middle">같은</text><text class="acc-text" x="141" y="92" text-anchor="middle">모델</text><line x1="174" y1="79" x2="194" y2="79" class="ln2" stroke-width="1.2" marker-end="url(#ah-rl0)"/><rect x="198" y="68" width="24" height="9" rx="2" style="fill:var(--spk-0)"/><rect x="224" y="68" width="14" height="9" rx="2" style="fill:var(--line)"/><rect x="198" y="82" width="10" height="9" rx="2" style="fill:var(--line)"/><rect x="210" y="82" width="28" height="9" rx="2" style="fill:var(--spk-1)"/></svg>
 <!-- /fig:rel-1 --></li>
-              <li><details><summary><strong>위치와 목소리를 함께</strong> <span class="rel-who">Cord-Landwehr et al.[3]</span><span class="rel-one">목소리에 공간 단서를 더해 화자를 구분합니다.</span></summary><ul class="rel-gmr"><li><b>목표</b>: 다채널 회의의 화자 구분에 음색뿐 아니라 공간 단서를 함께 활용.</li><li><b>방법</b>: 도달 시간차(TDOA)로 구간을 나눈 뒤 화자 임베딩으로 군집하는 단계형 방식으로, 다채널 학습 데이터나 배열 좌표가 필요 없습니다.</li><li><b>결과</b>: 소형 배열과 분산 마이크 환경 모두에서 단일 채널 pyannote를 앞섰습니다.</li></ul></details><!-- fig:rel-2 -->
+              <li><details><summary><strong>위치와 목소리를 함께</strong> <span class="rel-who">Cord-Landwehr et al.[3]</span><span class="rel-one">소리의 도달 시간차로 발화 구간을 나눈 뒤, 목소리가 비슷한 구간끼리 묶습니다.</span></summary><p class="rel-gmr">다채널 학습 데이터나 마이크 좌표 없이도 소형 배열과 분산 마이크 환경 모두에서 단일 채널 pyannote보다 좋은 결과를 얻었습니다.</p></details><!-- fig:rel-2 -->
 <svg class="vf rel-pic" viewBox="0 26 244 116" role="img" aria-label="위치와 목소리를 함께: 방향 단서와 목소리 단서"><defs><marker id="ah-rl1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-linecap="round"/></marker></defs><rect x="46" y="103" width="24" height="10" rx="3" class="device"/><circle cx="52" cy="108" r="2.5" class="mic-on"/><circle cx="64" cy="108" r="2.5" class="mic-on"/><line x1="58" y1="102" x2="24" y2="64" stroke-width="1.4" stroke-dasharray="4 3" style="stroke:var(--spk-0)"/><g ><circle cx="24.0" cy="44.8" r="5.6" style="fill:var(--spk-0)"/><path d="M13.6 61.6 C13.6 52.8 17.6 51.2 24.0 51.2 C30.4 51.2 34.4 52.8 34.4 61.6 Z" style="fill:var(--spk-0)"/><text class="on-color" x="24.0" y="58.8" text-anchor="middle" style="font-size:8px">A</text></g><line x1="58" y1="102" x2="94" y2="64" stroke-width="1.4" stroke-dasharray="4 3" style="stroke:var(--spk-1)"/><g ><circle cx="94.0" cy="44.8" r="5.6" style="fill:var(--spk-1)"/><path d="M83.6 61.6 C83.6 52.8 87.6 51.2 94.0 51.2 C100.4 51.2 104.4 52.8 104.4 61.6 Z" style="fill:var(--spk-1)"/><text class="on-color" x="94.0" y="58.8" text-anchor="middle" style="font-size:8px">B</text></g><text class="mut" x="58" y="132" text-anchor="middle">방향</text><text class="ttl" x="124" y="84" text-anchor="middle">+</text><polyline points="146,57 149,70 152,51 155,67 158,54 161,73 164,57 167,70 170,51 173,67 176,54 179,73 182,57 185,70 188,51 191,67 194,54" fill="none" stroke-width="1.6" style="stroke:var(--spk-0)"/><polyline points="146,87 149,103 152,84 155,97 158,81 161,100 164,87 167,103 170,84 173,97 176,81 179,100 182,87 185,103 188,84 191,97 194,81" fill="none" stroke-width="1.6" style="stroke:var(--spk-1)"/><text class="mut" x="170" y="132" text-anchor="middle">목소리</text></svg>
 <!-- /fig:rel-2 --></li>
-              <li><details><summary><strong>화자마다 질의 하나</strong> <span class="rel-who">EEND-EDA[4] · EEND-M2F[5]</span><span class="rel-one">인원을 고정하지 않고 화자별 출력을 생성합니다.</span></summary><ul class="rel-gmr"><li><b>목표</b>: 참석 인원을 모르는 회의에서의 종단간 화자 구분.</li><li><b>방법</b>: EEND-EDA[4]는 가변 개수의 어트랙터를 생성하고, EEND-M2F[5]는 Mask2Former의 질의 디코더를 화자 구분에 적용했습니다.</li><li><b>결과</b>: 화자별 출력을 직접 예측하는 구조로, 이 과제의 화자 질의 디코더(11장)가 같은 계열입니다.</li></ul></details><!-- fig:rel-3 -->
+              <li><details><summary><strong>화자마다 질의 하나</strong> <span class="rel-who">EEND-EDA[4] · EEND-M2F[5]</span><span class="rel-one">참석 인원을 미리 정하지 않고 화자별 발화 구간을 찾습니다.</span></summary><p class="rel-gmr">EEND-EDA는 화자 수에 맞춰 어트랙터를 생성하고, EEND-M2F는 Mask2Former의 질의 디코더를 사용합니다. 이번 과제의 화자 질의 디코더(11장)도 후자와 같은 계열입니다.</p></details><!-- fig:rel-3 -->
 <svg class="vf rel-pic" viewBox="0 26 244 116" role="img" aria-label="화자마다 질의 하나: 질의마다 그 화자가 말한 구간"><defs><marker id="ah-rl2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-linecap="round"/></marker></defs><circle cx="24" cy="50" r="8" style="fill:var(--spk-0)"/><text class="on-color" x="24" y="53.5" text-anchor="middle">Q</text><line x1="36" y1="50" x2="58" y2="50" class="ln2" stroke-width="1.2" marker-end="url(#ah-rl2)"/><rect x="62" y="45.5" width="172" height="9" rx="2" class="box"/><rect x="62" y="45.5" width="46" height="9" rx="2" style="fill:var(--spk-0)"/><rect x="158" y="45.5" width="30" height="9" rx="2" style="fill:var(--spk-0)"/><circle cx="24" cy="76" r="8" style="fill:var(--spk-1)"/><text class="on-color" x="24" y="79.5" text-anchor="middle">Q</text><line x1="36" y1="76" x2="58" y2="76" class="ln2" stroke-width="1.2" marker-end="url(#ah-rl2)"/><rect x="62" y="71.5" width="172" height="9" rx="2" class="box"/><rect x="102" y="71.5" width="62" height="9" rx="2" style="fill:var(--spk-1)"/><circle cx="24" cy="102" r="8" style="fill:var(--spk-2)"/><text class="on-color" x="24" y="105.5" text-anchor="middle">Q</text><line x1="36" y1="102" x2="58" y2="102" class="ln2" stroke-width="1.2" marker-end="url(#ah-rl2)"/><rect x="62" y="97.5" width="172" height="9" rx="2" class="box"/><rect x="170" y="97.5" width="44" height="9" rx="2" style="fill:var(--spk-2)"/><text class="mut" x="148" y="132" text-anchor="middle">질의마다 그 화자가 말한 구간</text></svg>
 <!-- /fig:rel-3 --></li>
-              <li><details><summary><strong>방향과 전사를 함께</strong> <span class="rel-who">Directional ASR[6]</span><span class="rel-one">방위각 추정을 거쳐 전사까지 통합 학습합니다.</span></summary><ul class="rel-gmr"><li><b>목표</b>: 음원 위치 추정·분리·음성인식의 단일 모델 통합.</li><li><b>방법</b>: 방위각을 잠재 변수로 두고 전사 손실만으로 종단간 학습했습니다.</li><li><b>결과</b>: 2인 혼합 발화에서 평균 방위 오차 3° 미만을 달성했습니다.</li></ul></details><!-- fig:rel-4 -->
+              <li><details><summary><strong>방향과 전사를 함께</strong> <span class="rel-who">Directional ASR[6]</span><span class="rel-one">전사 손실만으로 음원 방향 추정과 분리, 음성인식을 함께 학습합니다.</span></summary><p class="rel-gmr">방위각을 잠재 변수로 두고 학습해 2인 혼합 발화에서 평균 방위 오차가 3° 미만이었습니다.</p></details><!-- fig:rel-4 -->
 <svg class="vf rel-pic" viewBox="0 26 244 116" role="img" aria-label="방향과 전사를 함께: 방위를 거쳐 글자가 나온다"><defs><marker id="ah-rl3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-linecap="round"/></marker></defs><line x1="34" y1="100" x2="104" y2="100" class="ln" stroke-dasharray="3 3"/><line x1="34" y1="100" x2="66.5" y2="63.9" stroke-width="1.4" style="stroke:var(--spk-0)"/><path d="M60 100 A26 26 0 0 0 51.4 80.7" class="ln2" fill="none"/><text class="ttl" x="70" y="90">θ</text><circle cx="34" cy="100" r="4.5" class="mic-on"/><g ><circle cx="75.5" cy="42.7" r="5.6" style="fill:var(--spk-0)"/><path d="M65.1 59.5 C65.1 50.7 69.1 49.1 75.5 49.1 C81.9 49.1 85.9 50.7 85.9 59.5 Z" style="fill:var(--spk-0)"/><text class="on-color" x="75.5" y="56.7" text-anchor="middle" style="font-size:8px">A</text></g><line x1="112" y1="80" x2="138" y2="80" class="ln2" stroke-width="1.2" marker-end="url(#ah-rl3)"/><rect x="142" y="50" width="92" height="60" rx="6" class="box"/><line x1="152" y1="66" x2="222" y2="66" class="ink-stroke" stroke-width="2.4" stroke-linecap="round"/><line x1="152" y1="80" x2="206" y2="80" class="ink-stroke" stroke-width="2.4" stroke-linecap="round"/><line x1="152" y1="94" x2="214" y2="94" class="ink-stroke" stroke-width="2.4" stroke-linecap="round"/><text class="mut" x="188" y="132" text-anchor="middle">전사 손실만으로 학습</text><text class="mut" x="62" y="132" text-anchor="middle">방위</text></svg>
 <!-- /fig:rel-4 --></li>
-              <li><details><summary><strong>마이크 수에 따른 이득</strong> <span class="rel-who">Yoshioka et al.[7]</span><span class="rel-one">기기가 늘수록 화자 귀속 단어 오류가 줄어듭니다(3·5·7개에서 14.8% · 20.3% · 22.4%).</span></summary><ul class="rel-gmr"><li><b>목표</b>: 노트북과 스마트폰 여러 대를 묶어 회의 전사 성능 향상.</li><li><b>방법</b>: 여러 기기를 가상 마이크 배열로 결합해 다채널 전사를 수행했습니다.</li><li><b>결과</b>: 단일 기기 대비 화자 귀속 단어 오류율(SAWER)이 3·5·7대에서 각각 14.8% · 20.3% · 22.4% 감소했습니다.</li></ul></details><!-- fig:rel-5 -->
+              <li><details><summary><strong>마이크 수에 따른 이득</strong> <span class="rel-who">Yoshioka et al.[7]</span><span class="rel-one">노트북과 스마트폰을 가상 마이크 배열로 묶어 회의를 전사했습니다.</span></summary><p class="rel-gmr">기기 3·5·7대를 썼을 때 한 대만 쓴 경우보다 화자 귀속 단어 오류율(SAWER)이 각각 14.8% · 20.3% · 22.4% 줄었습니다.</p></details><!-- fig:rel-5 -->
 <svg class="vf rel-pic" viewBox="0 26 244 116" role="img" aria-label="마이크 수에 따른 이득: 기기 3·5·7개의 상대 이득(논문 값)"><defs><marker id="ah-rl4" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-linecap="round"/></marker></defs><line x1="60" y1="108" x2="232" y2="108" class="ln2"/><rect x="76" y="69.5" width="30" height="38.5" rx="2" style="fill:var(--accent)"/><text class="ttl" x="91" y="64.5" text-anchor="middle" style="font-size:12px">14.8%</text><text class="mut" x="91" y="123" text-anchor="middle">3개</text><rect x="130" y="55.2" width="30" height="52.8" rx="2" style="fill:var(--accent)"/><text class="ttl" x="145" y="50.2" text-anchor="middle" style="font-size:12px">20.3%</text><text class="mut" x="145" y="123" text-anchor="middle">5개</text><rect x="184" y="49.8" width="30" height="58.2" rx="2" style="fill:var(--accent)"/><text class="ttl" x="199" y="44.8" text-anchor="middle" style="font-size:12px">22.4%</text><text class="mut" x="199" y="123" text-anchor="middle">7개</text><text class="mut" x="12" y="62">기기 1개</text><text class="mut" x="12" y="78">대비 이득</text></svg>
 <!-- /fig:rel-5 --></li>
-              <li><details><summary><strong>LLM 기반 화자 구분·전사</strong> <span class="rel-who">Tawara et al.[8]</span><span class="rel-one">LLM 기반 모델은 화자와 겹침이 늘면 성능이 떨어지며, 모듈형이 더 견고합니다.</span></summary><ul class="rel-gmr"><li><b>목표</b>: LLM 기반 화자 구분·전사 모델의 다화자 회의 내구성 검증.</li><li><b>방법</b>: 세 데이터셋에서 LLM 기반 통합 시스템과 모듈형 파이프라인을 비교했습니다.</li><li><b>결과</b>: LLM 기반 시스템은 2인 조건에서는 경쟁력이 있으나 화자 수와 겹침이 늘수록 성능이 저하되었고, 모듈형 파이프라인이 더 안정적이었습니다. 이 결과가 공개 모델(Nemotron-3-Diarization, MOSS-Transcribe-Diarize)을 비교군으로 둔 배경입니다.</li></ul></details><!-- fig:rel-6 -->
+              <li><details><summary><strong>LLM 기반 화자 구분·전사</strong> <span class="rel-who">Tawara et al.[8]</span><span class="rel-one">화자 수가 많고 말이 자주 겹칠수록 모듈형 시스템이 더 안정적이었습니다.</span></summary><p class="rel-gmr">세 데이터셋에서 비교한 결과, LLM 기반 통합 모델은 2인 조건에서 경쟁력이 있었지만 화자 수와 겹침이 늘면서 성능이 떨어졌습니다. 이번 과제에서도 Nemotron-3-Diarization과 MOSS-Transcribe-Diarize를 비교군에 포함했습니다.</p></details><!-- fig:rel-6 -->
 <svg class="vf rel-pic" viewBox="0 26 244 116" role="img" aria-label="LLM 기반과 모듈형: 화자 수와 겹침이 늘 때의 오류(개념도)"><defs><marker id="ah-rl5" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="var(--muted)" stroke-width="1.5" stroke-linecap="round"/></marker></defs><line x1="40" y1="34" x2="40" y2="108" class="ln2"/><line x1="40" y1="108" x2="232" y2="108" class="ln2"/><polyline points="40,98 87,92 134,80 181,64 228,44" fill="none" stroke-width="2" style="stroke:var(--accent)"/><polyline points="40,98 87,93 134,88 181,83 228,78" fill="none" stroke-width="2" stroke-dasharray="5 4" style="stroke:var(--muted)"/><text class="acc-text" x="194" y="44" text-anchor="end">LLM 기반</text><text x="228" y="101" text-anchor="end">모듈형</text><text class="mut" x="44" y="123">2명</text><text class="mut" x="228" y="123" text-anchor="end">화자 수 · 겹침 ↑</text><text class="mut" x="34" y="44" text-anchor="end">오류</text></svg>
 <!-- /fig:rel-6 --></li>
             </ul>
-            <p style="font-size:.85rem;color:var(--muted)">줄을 누르면 자세한 설명이 펼쳐집니다. 오른쪽 그림은 각 갈래를 한 장면으로 그린 개념도입니다. ‘마이크 수에 따른 이득’의 막대만 논문[7]이 보고한 값이고, 나머지는 측정값이 아닙니다.</p>
+            <p style="font-size:.85rem;color:var(--muted)">논문[7]의 막대그래프만 실제 수치이며 나머지 그림은 개념도입니다. <a href="#res-refs" data-goto-anchor="res-refs">참고문헌</a> · <a href="#sim-why-both" data-goto-anchor="sim-why-both">실측 회의 데이터셋 비교</a></p>
           </div>
 
           <div class="subtopic-block">
             <h3 id="rel-diff" class="subtopic-h3" data-subtopic="2.2 이 과제가 다르게 하는 것"><span class="sub-num">2.2</span>이 과제가 다르게 하는 것</h3>
             <ul>
-              <li><strong>가중치 하나를 M = 4 · 3 · 2 · 1 모두에서 채점합니다.</strong> 탁자 위 기기 하나의 소형 4채널 배열에서 마이크를 꺼 가며, 같은 세션을 여섯 가지 마이크 조합으로 잽니다(<a href="#geo-layout" data-goto-anchor="geo-layout">8.1절</a>).</li>
-              <li><strong>마이크 좌표와 마이크 쌍의 지연 무늬를 직접 입력으로 줍니다.</strong> 위치 단서를 목소리 단서와 한 모델 안에서 합칩니다(<a href="#model-meeting" data-goto-anchor="model-meeting">11장</a>).</li>
-              <li><strong>2~6명 회의에서 누가 · 언제 · 어느 방향인지를 함께 냅니다.</strong> 화자별 전사는 그 결과를 받아 잇는 확장입니다(<a href="#task-io" data-goto-anchor="task-io">1.1절</a>).</li>
+              <li>같은 회의를 소형 4채널 배열의 <a href="#geo-layout" data-goto-anchor="geo-layout">여섯 가지 마이크 조합</a>으로 평가했습니다. <strong>M = 4 · 3 · 2 · 1</strong> 모두 같은 가중치를 썼습니다.</li>
+              <li>마이크 좌표와 마이크 쌍의 도달 시간차에서 얻은 <strong>위치 정보</strong>를 <a href="#model-meeting" data-goto-anchor="model-meeting">한 모델 안에서 목소리 정보와 결합</a>했습니다.</li>
+              <li><a href="#task-io" data-goto-anchor="task-io">2~6명 회의</a>에서 <strong>누가 언제 어느 방향에서 말했는지</strong> 추정하고, 발화 구간을 화자별 전사에 활용했습니다.</li>
             </ul>
             <!-- fig:related -->
 <figure class="fig-box fig-new">
@@ -2124,7 +2123,7 @@ details.arch-more > :not(summary) { margin: 0.75rem; }
                 <title id="rel-t">선행 연구 갈래와 이 과제가 다루는 범위를 견준 격자</title>
                 <text class="ttl" x="372.0" y="24" text-anchor="middle" style="font-size:12.5px">마이크 수가 달라도</text><text class="ttl" x="372.0" y="40" text-anchor="middle" style="font-size:12.5px">한 모델</text><text class="ttl" x="456.0" y="32" text-anchor="middle" style="font-size:12.5px">위치 + 목소리</text><text class="ttl" x="540.0" y="32" text-anchor="middle" style="font-size:12.5px">화자 질의</text><text class="ttl" x="624.0" y="32" text-anchor="middle" style="font-size:12.5px">방향 출력</text><text class="ttl" x="708.0" y="32" text-anchor="middle" style="font-size:12.5px">전사까지</text><line x1="12" y1="100" x2="750" y2="100" class="ln"/><text class="ttl" x="18" y="79">마이크 수·순서에 매이지 않는 구조</text><text class="mut" x="18" y="94">TAC · Horiguchi et al. [1][2]</text><circle cx="372.0" cy="82.0" r="7" style="fill:var(--ink)"/><circle cx="456.0" cy="82.0" r="2" style="fill:var(--faint)"/><circle cx="540.0" cy="82.0" r="2" style="fill:var(--faint)"/><circle cx="624.0" cy="82.0" r="2" style="fill:var(--faint)"/><circle cx="708.0" cy="82.0" r="2" style="fill:var(--faint)"/><line x1="12" y1="138" x2="750" y2="138" class="ln"/><text class="ttl" x="18" y="117">공간 단서를 더한 화자 구분</text><text class="mut" x="18" y="132">Cord-Landwehr et al. [3]</text><circle cx="372.0" cy="120.0" r="2" style="fill:var(--faint)"/><circle cx="456.0" cy="120.0" r="7" style="fill:var(--ink)"/><circle cx="540.0" cy="120.0" r="2" style="fill:var(--faint)"/><circle cx="624.0" cy="120.0" r="2" style="fill:var(--faint)"/><circle cx="708.0" cy="120.0" r="2" style="fill:var(--faint)"/><line x1="12" y1="176" x2="750" y2="176" class="ln"/><text class="ttl" x="18" y="155">화자마다 질의 하나</text><text class="mut" x="18" y="170">EEND-EDA · EEND-M2F [4][5]</text><circle cx="372.0" cy="158.0" r="2" style="fill:var(--faint)"/><circle cx="456.0" cy="158.0" r="2" style="fill:var(--faint)"/><circle cx="540.0" cy="158.0" r="7" style="fill:var(--ink)"/><circle cx="624.0" cy="158.0" r="2" style="fill:var(--faint)"/><circle cx="708.0" cy="158.0" r="2" style="fill:var(--faint)"/><line x1="12" y1="214" x2="750" y2="214" class="ln"/><text class="ttl" x="18" y="193">방향과 전사를 함께</text><text class="mut" x="18" y="208">Directional ASR [6]</text><circle cx="372.0" cy="196.0" r="2" style="fill:var(--faint)"/><circle cx="456.0" cy="196.0" r="2" style="fill:var(--faint)"/><circle cx="540.0" cy="196.0" r="2" style="fill:var(--faint)"/><circle cx="624.0" cy="196.0" r="7" style="fill:var(--ink)"/><circle cx="708.0" cy="196.0" r="7" style="fill:var(--ink)"/><line x1="12" y1="252" x2="750" y2="252" class="ln"/><text class="ttl" x="18" y="231">기기 여러 대를 가상 마이크 배열로</text><text class="mut" x="18" y="246">Yoshioka et al. [7]</text><circle cx="372.0" cy="234.0" r="2" style="fill:var(--faint)"/><circle cx="456.0" cy="234.0" r="2" style="fill:var(--faint)"/><circle cx="540.0" cy="234.0" r="2" style="fill:var(--faint)"/><circle cx="624.0" cy="234.0" r="2" style="fill:var(--faint)"/><circle cx="708.0" cy="234.0" r="7" style="fill:var(--ink)"/><rect x="8" y="254" width="746" height="36" rx="6" class="acc-box"/><text class="acc-text" x="18" y="269">이 과제</text><text class="mut" x="18" y="284">가중치 하나로 M = 4 · 3 · 2 · 1, 2~6명 회의</text><circle cx="372.0" cy="272.0" r="7" style="fill:var(--accent)"/><circle cx="456.0" cy="272.0" r="7" style="fill:var(--accent)"/><circle cx="540.0" cy="272.0" r="7" style="fill:var(--accent)"/><circle cx="624.0" cy="272.0" r="7" style="fill:var(--accent)"/><circle cx="708.0" cy="272.0" r="6.2" fill="none" stroke-width="2" style="stroke:var(--accent)"/><circle cx="708.0" cy="272.0" r="2.6" style="fill:var(--accent)"/><circle cx="24" cy="310" r="6" style="fill:var(--ink)"/><text class="mut" x="36" y="314">2.1절에 적은 그 연구의 초점</text><circle cx="250" cy="310" r="5.4" fill="none" stroke-width="2" style="stroke:var(--accent)"/><circle cx="250" cy="310" r="2.4" style="fill:var(--accent)"/><text class="mut" x="262" y="314">확장으로 다룸</text>
               </svg>
-              <figcaption>선행 연구 갈래마다 2.1절에 적은 초점에 점을 찍고, 맨 아래 줄에 이 과제의 설정을 두었습니다. 점이 없는 칸은 그 연구가 다루지 않았다는 뜻이 아니라 초록에서 초점으로 확인하지 않았다는 뜻입니다.</figcaption>
+              <figcaption>맨 아래 줄이 이번 과제입니다. 점은 각 논문의 초록에서 확인한 주요 연구 주제입니다. 빈칸에 해당하는 내용도 논문에서 다뤘을 수 있습니다.</figcaption>
             </figure>
 <!-- /fig:related -->
           </div>
@@ -2132,12 +2131,12 @@ details.arch-more > :not(summary) { margin: 0.75rem; }
           <div class="subtopic-block">
             <h3 id="lb-lit" class="subtopic-h3" data-subtopic="2.3 선행 연구의 채널 드롭아웃 참조표"><span class="sub-num">2.3</span>선행 연구의 채널 드롭아웃 벤치마크 참조표</h3>
             <p>
-              Horiguchi et al.[2]에서는 채널 드롭아웃으로 학습한 단일 모델이 2채널·1채널로 줄어도 성능을 상당 부분 유지했고, 1채널에서는 1채널 전용 모델보다도 낮은 오류율을 기록했습니다.
+              Horiguchi 등[2]의 실험에서는 마이크가 1개만 남았을 때도 채널 드롭아웃으로 학습한 모델의 오류율이 1채널 전용 모델보다 낮았습니다.
             </p>
             <div tabindex="0" role="region" aria-labelledby="cap-lit-bench" class="table-wrap">
               <table style="min-inline-size: 48rem;">
                 <caption id="cap-lit-bench">
-                  표 2.3 · 선행 다채널 화자 분리 연구의 채널 드롭(<code>다채널 → 4ch → 2ch → 1ch</code>) 실측 벤치마크 (DER % ↓ · 낮을수록 우수)
+                  표 2.3 · Horiguchi 등[2]의 채널 수별 화자 구분 오류율(DER %, 낮을수록 좋음)
                 </caption>
                 <thead>
                   <tr>
@@ -2183,12 +2182,14 @@ details.arch-more > :not(summary) { margin: 0.75rem; }
 
         <section class="chapter-section" id="limits">
           <h2 id="ch-limits" class="chapter-h2" data-d1-title="3. 물리적·기술적 제약 사항"><span class="sec-num">3.</span>물리적·기술적 제약과 과제 범위</h2>
-          <p class="chapter-lead">마이크 배열의 물리적 한계와 실험 조건에서 비롯된 제약, 그리고 이에 맞춰 정한 과제 범위를 정리합니다.</p>
 
           <div class="subtopic-block">
-            <h3 id="lim-distance" class="subtopic-h3" data-subtopic="3.1 거리는 버리고 방향만 쓰는 이유"><span class="sub-num">3.1</span>거리는 버리고 방향만 쓰는 이유</h3>
+            <h3 id="lim-distance" class="subtopic-h3" data-subtopic="3.1 거리 대신 방향을 평가한 이유"><span class="sub-num">3.1</span>거리 대신 방향을 평가한 이유</h3>
             <div class="remark">
-              거리가 2배가 될 때 줄어드는 수신 레벨(약 <code>−1.8 dB</code>)보다 방마다의 잔향 편차(약 <code>5.8 dB</code>)가 3배 넘게 커서, 거리는 버리고 잔향 속에서도 남는 <strong>방향(도달 시간차)</strong>만 씁니다. 사전 측정 144세션의 방 응답에서 잰 값이고, 거리는 평가하지 않습니다.
+              처음에는 목소리 크기로 화자가 얼마나 멀리 앉았는지도 알아보려 했습니다.<br>
+              144세션에서 거리가 2배로 늘 때의 음량 변화는 약 <code>−1.8 dB</code>였습니다.<br>
+              그런데 방마다 잔향이 달라 생기는 편차가 약 <code>5.8 dB</code>로, 거리의 영향보다 3배 넘게 컸습니다.<br>
+              그래서 화자의 위치를 평가할 때는 거리를 제외하고 <strong>말소리가 어느 방향에서 왔는지</strong>만 봤습니다.
             </div>
           </div>
 
@@ -2196,8 +2197,8 @@ details.arch-more > :not(summary) { margin: 0.75rem; }
             <h3 id="lim-constraints" class="subtopic-h3" data-subtopic="3.2 제약 사항 및 한계"><span class="sub-num">3.2</span>제약 사항 및 한계</h3>
             <div class="limit-list">
               <div class="limit-item">
-                <h4>1. 마이크 2개의 거울상 자리</h4>
-                <p>마이크 2개에서 두 사람이 두 마이크를 잇는 축에 대칭으로 앉으면 도달 시간차가 같아집니다. 그때는 목소리에 의존해야 합니다.</p>
+                <h4>1. 마이크 2개로 앞뒤를 구분하기 어려운 이유</h4>
+                <p>A와 B가 두 마이크를 잇는 선을 기준으로 대칭인 자리에 앉으면 두 사람의 도달 시간차가 같습니다.<br>사람은 귓바퀴가 방향에 따라 고주파 성분을 다르게 걸러 주는 덕분에 앞뒤를 가릴 수 있습니다. 무지향성 마이크에는 이런 단서가 없어, 이 경우에는 목소리로 두 사람을 구분해야 합니다.</p>
 <!-- fig:mirror -->
 <figure class="fig-box fig-new" id="mir-fig">
               <svg class="vf" viewBox="0 0 680 236" role="img" aria-labelledby="mir-t">
@@ -2218,25 +2219,25 @@ details.arch-more > :not(summary) { margin: 0.75rem; }
                 <button type="button" id="mir-b3" aria-pressed="false">마이크 3개</button>
                 <button type="button" id="mir-pause" aria-pressed="false">일시정지</button>
               </div>
-              <figcaption>A와 B가 두 마이크의 축에 대칭으로 앉으면, m0과 m1에 닿는 시각이 둘이 똑같습니다. 축 밖의 마이크 m2가 켜져야 A는 먼저, B는 늦게 닿아 둘이 갈립니다. 시각 차이는 실제(1 ms 미만)보다 크게 늘려 그렸습니다.</figcaption>
+              <figcaption>세 번째 마이크 m2를 켜 보세요. m0과 m1에서는 같았던 A와 B의 도달 시각이 m2에서는 달라집니다. 시간차는 실제(1 ms 미만)보다 크게 늘려 그렸습니다.</figcaption>
             </figure>
 <!-- /fig:mirror -->
               </div>
               <div class="limit-item">
                 <h4>2. 겹쳐 말하기는 두 명까지</h4>
-                <p>동시에 두 명까지만 겹칩니다. 겹친 구간은 겹침 <code>DER</code>과 <code>cpWER</code>(15.2절)로 따로 봅니다.</p>
+                <p>두 사람이 동시에 말하는 구간은 겹침 DER로, 화자별 전사는 cpWER로 평가합니다(15.2절).</p>
               </div>
               <div class="limit-item">
                 <h4>3. 시뮬레이션으로만 평가</h4>
-                <p>시뮬레이션은 점 음원과 무지향성 마이크를 가정합니다. 실제 녹음 회의로는 평가하지 못해 이 격차는 검증하지 않았습니다.</p>
+                <p>점 음원과 무지향성 마이크를 가정했습니다. 실제 회의 녹음에서도 같은 결과가 나오는지는 확인하지 못했습니다.</p>
               </div>
               <div class="limit-item">
-                <h4>4. 시드 하나</h4>
-                <p>설정마다 한 번만 학습했고(시드 하나) 시뮬레이션 회의로만 배웠습니다. 작은 차이는 우연과 구분하지 못합니다.</p>
+                <h4>4. 설정마다 한 번씩 학습</h4>
+                <p>시드 하나로 학습했기 때문에 작은 점수 차이는 우연일 수 있습니다.</p>
               </div>
               <div class="limit-item">
-                <h4>5. 기기 안에서 돌리는 것은 재지 않음</h4>
-                <p>기기에서의 속도·메모리는 재지 않았습니다. 60초 녹음 전체를 들은 뒤 답하므로 실시간도 아닙니다.</p>
+                <h4>5. 기기에서의 실행 속도와 메모리 사용량</h4>
+                <p>60초 녹음 전체를 처리하는 방식이라 실시간으로 동작하지 않습니다. 실제 기기에서 속도와 메모리 사용량은 측정하지 않았습니다.</p>
               </div>
             </div>
           </div>
@@ -2244,7 +2245,7 @@ details.arch-more > :not(summary) { margin: 0.75rem; }
 
         <section class="chapter-section" id="resources">
           <h2 id="ch-resources" class="chapter-h2" data-d1-title="4. 코드·라이선스·참고문헌과 재현 환경"><span class="sec-num">4.</span>코드·라이선스·참고문헌과 재현 환경</h2>
-          <p class="chapter-lead">사용한 오픈소스 모델과 데이터셋의 라이선스, 참고문헌, 그리고 Colab에서 실험을 재현하는 방법입니다.</p>
+          <p class="chapter-lead">직접 실행해 보려면 <a href="#colab-notebooks" data-goto-anchor="colab-notebooks">Colab 통합 노트북</a>에서 데이터 생성, 학습, 채점 중 원하는 작업을 고르면 됩니다.</p>
 
           <div class="subtopic-block">
             <h3 id="res-license" class="subtopic-h3" data-subtopic="4.1 오픈소스 모델·데이터셋 라이선스 및 저장소 구성"><span class="sub-num">4.1</span>오픈소스 모델·데이터셋 라이선스 및 저장소 구성</h3>
@@ -2314,7 +2315,6 @@ details.arch-more > :not(summary) { margin: 0.75rem; }
           <div class="subtopic-block">
             <h3 id="res-refs" class="subtopic-h3" data-subtopic="4.2 참고문헌"><span class="sub-num">4.2</span>참고문헌</h3>
             <details class="arch-more"><summary>공개 모델 카드 링크 및 인용 참고문헌(1~13) 펼쳐 보기</summary>
-            <p>본문에서 인용한 선행 연구(1~8)와 데이터·도구(9~13)입니다.</p>
             <p><strong>사용한 공개 모델</strong> (Hugging Face 모델 카드):</p>
             <ul>
               <li>전사기와 은닉층: <a href="https://huggingface.co/Qwen/Qwen3-ASR-1.7B" target="_blank" rel="noopener"><code>Qwen/Qwen3-ASR-1.7B</code></a> · 단어 시각 정렬: <a href="https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B" target="_blank" rel="noopener"><code>Qwen/Qwen3-ForcedAligner-0.6B</code></a></li>
@@ -2343,9 +2343,6 @@ details.arch-more > :not(summary) { margin: 0.75rem; }
 
           <div class="subtopic-block">
             <h3 id="colab-notebooks" class="subtopic-h3" data-subtopic="4.3 Colab 실행 노트북 및 재현 환경"><span class="sub-num">4.3</span>Colab 실행 노트북 및 재현 환경</h3>
-            <p>
-              별도의 로컬 환경 설정 없이 브라우저에서 회의 모델의 학습·채점·전사, A100 전용 모델, 데이터셋 만들기를 실행합니다. 모든 작업은 통합 노트북 하나에서 고릅니다.
-            </p>
             <div class="colab-grid" role="list" aria-label="Colab 실행 노트북">
               <div class="colab-card" role="listitem">
                 <div>
@@ -2356,7 +2353,8 @@ details.arch-more > :not(summary) { margin: 0.75rem; }
                     </a>
                   </div>
                   <p style="margin-block-start: 0.45rem;">
-                    <code>TASK</code>에서 <code>노트북 / 작업</code>을 고르고 모두 실행하면, 저장소의 그 노트북을 설정만 바꿔 그대로 실행합니다. 다른 설정은 <code>SET</code>에 <code>이름=값</code>을 <code>;</code>로 이어 씁니다(예: <code>ASR_SESSIONS=10</code>). 런타임 하나에 작업 하나를 돌립니다.
+                    <code>TASK</code>에서 <code>노트북 / 작업</code>을 선택하고 ‘모두 실행’을 누르세요. 런타임 하나에서 한 작업을 실행합니다.<br>
+                    설정을 바꾸려면 <code>SET</code>에 <code>ASR_SESSIONS=10</code>처럼 입력하세요. 여러 설정은 <code>;</code>로 구분합니다.
                   </p>
                 </div>
                 <div class="colab-card-foot">
@@ -2370,8 +2368,8 @@ details.arch-more > :not(summary) { margin: 0.75rem; }
                 <caption id="cap-colab">표 4.3 · 통합 노트북에서 고를 작업<span class="cap-sub">작업마다 노트북 이름 아래의 <code>TASK</code>를 고릅니다. 다른 선택지와 자세한 설명은 저장소의 각 노트북 첫 칸에 있습니다.</span></caption>
                 <thead><tr><th scope="col" style="width: 13rem;">작업</th><th scope="col">하는 일</th><th scope="col" style="width: 14rem;"><code>TASK</code></th><th scope="col" style="width: 9rem;">GPU</th></tr></thead>
                 <tbody>
-                  <tr><th scope="row">2~6명 회의 모델 학습 · 채점 · 전사<span class="sys-sub">meeting.ipynb</span></th><td>회의 모델 <code>meeting_b</code>와 대조군을 학습하고, 2~6명 평가 세트 10종을 생성해 학습 없는 군집·공개 모델과 함께 채점합니다. <code>RUN_ASR</code>을 켜면 화자 구간을 자르거나 GSS로 분리해 Qwen3-ASR로 전사하고 <code>cpWER</code>를 측정합니다.</td><td><code>meeting / all</code><br><code>meeting / score</code><br><code>meeting / score + 전사(cpWER)</code></td><td>L4에서 스텝당 약 1.5초</td></tr>
-                  <tr><th scope="row">A100 전용 — H · C2 · C3<span class="sys-sub">meeting_a100.ipynb</span></th><td>ASR 인코더 은닉층을 더한 <code>meeting_h</code>와 화자별 전사 모델 <code>c2</code>·<code>c3</code>를 학습하고 전사 채점(<code>JOB="eval"</code>)을 수행합니다(화자 구분 채점은 <code>meeting / score</code>). GPU 메모리 38GB 이상이 필요합니다. 확장 실험용 <code>meeting_x</code>·<code>meeting_m</code>·<code>c4</code> 설정도 포함되어 있으며, 이 중 <code>meeting_x</code>의 전사 결과만 표 15.2에 수록했습니다.</td><td><code>meeting_a100 / meeting_h</code><br><code>meeting_a100 / c2</code><br><code>meeting_a100 / c3</code><br><code>meeting_a100 / eval</code></td><td>A100 (40GB) 이상</td></tr>
+                  <tr><th scope="row">2~6명 회의 모델 학습 · 채점 · 전사<span class="sys-sub">meeting.ipynb</span></th><td><code>meeting_b</code>와 대조군을 학습하고 평가 세트 10종을 생성해 군집 기준선·공개 모델과 함께 채점합니다.<br><code>RUN_ASR</code>을 켜면 자르기·GSS 결과를 Qwen3-ASR로 전사해 <code>cpWER</code>를 구합니다.</td><td><code>meeting / all</code><br><code>meeting / score</code><br><code>meeting / score + 전사(cpWER)</code></td><td>L4에서 스텝당 약 1.5초</td></tr>
+                  <tr><th scope="row">A100 전용 — H · C2 · C3<span class="sys-sub">meeting_a100.ipynb</span></th><td><code>meeting_h</code>와 <code>c2</code>·<code>c3</code>를 학습합니다. 전사는 <code>JOB="eval"</code>, 화자 구분은 <code>meeting / score</code>로 채점합니다. GPU 메모리 38GB 이상이 필요합니다.<br>추가 설정 <code>meeting_x</code>·<code>meeting_m</code>·<code>c4</code> 중 표 15.2에는 <code>meeting_x</code>의 전사 결과만 실었습니다.</td><td><code>meeting_a100 / meeting_h</code><br><code>meeting_a100 / c2</code><br><code>meeting_a100 / c3</code><br><code>meeting_a100 / eval</code></td><td>A100 (40GB) 이상</td></tr>
                   <tr><th scope="row">SASR — 분리기와 경량 전사 백본 3종<span class="sys-sub">sasr_a100.ipynb</span></th><td>공간·목소리 분리기와 경량 전사 백본 3종(Parakeet · Cohere nano · Moonshine)을 turn · full 두 방식으로 학습하고(<code>JOB="all_3x2"</code>), 평가 세트에서 M = 1 · 2 · 3 · 4의 <code>cpWER</code>를 잽니다(<code>JOB="eval"</code>). 화자 구분은 새로 학습하지 않고 <code>meeting_b</code>의 활동 표를 받습니다(Fig. 14).</td><td><code>sasr_a100 / all_3x2</code><br><code>sasr_a100 / eval</code></td><td>GPU 메모리 21GB 이상 (L4 · A100)</td></tr>
                   <tr><th scope="row">데이터셋 만들기<span class="sys-sub">datasets.ipynb</span></th><td><code>DATASET</code> 하나를 고르면 회의 모델의 학습 장면·검증셋 또는 평가 세트를 파일로 쓰고, 학습한 모델을 검증셋에서 시험합니다 (5.3절).</td><td><code>datasets / meeting_b</code><br><code>datasets / eval-hard</code></td><td>GPU 권장</td></tr>
                 </tbody>
@@ -2383,17 +2381,17 @@ details.arch-more > :not(summary) { margin: 0.75rem; }
             <h3 id="participate" class="subtopic-h3" data-subtopic="4.4 참가 방법과 규칙"><span class="sub-num">4.4</span>참가 방법과 규칙</h3>
             <details class="arch-more"><summary>벤치마크 참가 규칙 및 로컬 CLI 재현 명령어 펼쳐 보기</summary>
             <ol>
-              <li><strong>실행</strong>: 위의 Colab 통합 노트북에서 평가 세트를 만들고 모델을 채점합니다. 평가 세트는 <strong>고정 시드</strong>(생성기의 기본값)로 만들어야 모두가 같은 회의로 비교됩니다.</li>
-              <li><strong>제출</strong>: 채점 결과 파일(JSON)과 사용한 설정 파일을 <a href="https://github.com/hd1534/variable-channel-spatial-asr" target="_blank" rel="noopener">코드 저장소</a>에 Pull Request로 올려 주세요. PR 설명에 모델을 한두 줄로 적습니다.</li>
-              <li><strong>반영</strong>: 결과 파일의 값을 확인한 뒤 리더보드(15장)에 올립니다.</li>
+              <li>Colab 통합 노트북에서 생성기의 기본 시드로 평가 세트를 만들고 모델을 채점합니다.</li>
+              <li>채점 결과 파일(JSON)과 사용한 설정 파일을 <a href="https://github.com/hd1534/variable-channel-spatial-asr" target="_blank" rel="noopener">코드 저장소</a>에 Pull Request로 올려 주세요. PR에 모델을 한두 줄로 소개해 주세요.</li>
+              <li>제출한 결과를 확인한 뒤 리더보드(15장)에 반영합니다.</li>
             </ol>
             <p><strong>규칙</strong>:</p>
             <ul>
-              <li>가중치 하나로 마이크 4 · 3 · 2 · 1개를 모두 채점합니다. 마이크 수마다 다른 모델을 쓰지 않습니다.</li>
+              <li>마이크 4 · 3 · 2 · 1개 조건 모두 같은 가중치로 채점합니다.</li>
               <li>평가 세트의 시드와 생성 설정을 바꾸지 않습니다.</li>
               <li>평가 세트에 쓰이는 LibriSpeech <code>test-clean</code> 화자를 학습에 쓰지 않습니다.</li>
             </ul>
-            <p><strong>로컬에서 재현하기</strong> (Colab 없이 같은 일을 하는 명령입니다. 꺾쇠 안은 각자 경로로 바꿉니다):</p>
+            <p><strong>로컬에서 재현하기</strong> · 꺾쇠 안을 실제 경로로 바꿔 실행하세요.</p>
             <pre style="background: var(--code-bg, var(--surface)); border: 1px solid var(--line); border-radius: 8px; padding: 0.9rem 1.1rem; overflow-x: auto; font-size: 0.85rem; line-height: 1.6;"><code style="background: none; border: 0; padding: 0;">git clone https://github.com/hd1534/variable-channel-spatial-asr.git vcsasr
 cd vcsasr
 python3 -m pip install -r requirements.txt

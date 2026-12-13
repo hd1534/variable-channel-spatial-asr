@@ -514,7 +514,7 @@ def task_io() -> str:
                 <button type="button" id="tio-next" aria-label="다음 장면">다음 ›</button>
                 <button type="button" id="tio-pause" aria-pressed="false">일시정지</button>
               </div>
-              <figcaption><span id="tio-caption" aria-live="polite"></span> 마이크 쌍의 시간차로 위치를, 기준 마이크로 목소리를 뽑아 합치고, 화자 질의 8개 가운데 쓰인 것만 답이 됩니다(11장). 그림은 개념도이고 채널 사이 시간차는 실제보다 크게 그렸습니다.</figcaption>
+              <figcaption><span id="tio-caption" aria-live="polite"></span> 마이크 쌍의 시간차와 기준 마이크의 목소리 정보를 합쳐 화자 질의 8개 중 발화한 화자에 해당하는 것만 남깁니다(11장). 채널 간 시간차를 실제보다 크게 그린 개념도입니다.</figcaption>
             </figure>"""
 
 
@@ -601,7 +601,7 @@ def scoring() -> str:
                 {"".join(cells)}
                 <text x="24" y="182">Spk Acc = 맞은 창 {right} / 정답 화자가 있는 창 {labelled} = {right / labelled:.3f}</text>
               </svg>
-              <figcaption>모델의 화자 번호는 정답과 일대일로 가장 잘 맞도록 짝지은 뒤 비교합니다(색이 같으면 같은 사람). 열 번째 창처럼 두 사람이 함께 말하면 <code>Spk Acc</code>는 한 사람만 보지만, <code>DER</code>는 두 사람을 모두 셉니다. 아무도 말하지 않는 창은 <code>Spk Acc</code>에서는 세지 않고, <code>DER</code>에서는 모델이 화자를 내면 오류로 셉니다. 그림의 숫자는 설명용 예시입니다.</figcaption>
+              <figcaption>같은 색은 정답과 일대일로 짝지은 화자입니다. 열 번째 창처럼 말이 겹치면 <code>Spk Acc</code>는 주 화자 한 명만, <code>DER</code>는 두 명 모두 셉니다. 무음 구간은 <code>Spk Acc</code>에서 제외하지만, 이때 모델이 발화를 감지하면 <code>DER</code>에 오류로 반영합니다. 수치는 예시입니다.</figcaption>
             </figure>"""
 
 
@@ -667,7 +667,7 @@ def mirror() -> str:
                 <button type="button" id="mir-b3" aria-pressed="false">마이크 3개</button>
                 <button type="button" id="mir-pause" aria-pressed="false">일시정지</button>
               </div>
-              <figcaption>A와 B가 두 마이크의 축에 대칭으로 앉으면, m0과 m1에 닿는 시각이 둘이 똑같습니다. 축 밖의 마이크 m2가 켜져야 A는 먼저, B는 늦게 닿아 둘이 갈립니다. 시각 차이는 실제(1 ms 미만)보다 크게 늘려 그렸습니다.</figcaption>
+              <figcaption>세 번째 마이크 m2를 켜 보세요. m0과 m1에서는 같았던 A와 B의 도달 시각이 m2에서는 달라집니다. 시간차는 실제(1 ms 미만)보다 크게 늘려 그렸습니다.</figcaption>
             </figure>"""
 
 
@@ -1586,7 +1586,7 @@ def related() -> str:
                 <title id="rel-t">선행 연구 갈래와 이 과제가 다루는 범위를 견준 격자</title>
                 {"".join(out)}{legend}
               </svg>
-              <figcaption>선행 연구 갈래마다 2.1절에 적은 초점에 점을 찍고, 맨 아래 줄에 이 과제의 설정을 두었습니다. 점이 없는 칸은 그 연구가 다루지 않았다는 뜻이 아니라 초록에서 초점으로 확인하지 않았다는 뜻입니다.</figcaption>
+              <figcaption>맨 아래 줄이 이번 과제입니다. 점은 각 논문의 초록에서 확인한 주요 연구 주제입니다. 빈칸에 해당하는 내용도 논문에서 다뤘을 수 있습니다.</figcaption>
             </figure>"""
 
 
