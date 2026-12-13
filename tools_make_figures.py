@@ -1476,7 +1476,7 @@ def devices() -> str:
                 {phone}{tablet}{laptop}{labels}
                 <circle cx="238" cy="205" r="4" class="mic-on"/><text class="mut" x="248" y="209">마이크 (기기마다 2개 이상)</text>
               </svg>
-              <figcaption>빨간 점이 마이크입니다. 통화, 주변 소음 줄이기, 영상 녹음을 위해 한 기기에 여러 개가 들어갑니다. 위치와 개수는 기종마다 다르며, 그림은 개념도입니다.</figcaption>
+              <figcaption>빨간 점은 마이크 위치입니다. 기종마다 개수와 배치가 다릅니다(개념도).</figcaption>
             </figure>"""
 
 
@@ -1536,7 +1536,7 @@ def pinna() -> str:
                 <text class="ttl" x="630" y="20" text-anchor="middle">③ 귀에 닿는 소리의 주파수별 크기</text>
                 {head}{rays}{src}{ear}{chart}
               </svg>
-              <figcaption>앞의 음원과 뒤의 음원은 두 귀를 잇는 선에 대해 대칭이어서 도달 시간차가 같습니다(①). 그래도 귓바퀴가 앞에서 온 소리와 뒤에서 온 소리의 높은 주파수를 다르게 바꾸므로(②, ③) 사람은 앞뒤를 가릅니다. 이 방향별 주파수 응답이 HRTF입니다. 곡선은 측정값이 아닌 개념도입니다. 무지향성 마이크에는 이런 거름이 없습니다.</figcaption>
+              <figcaption>앞뒤 두 위치에서 소리의 도달 시간차는 같지만(①), 고주파 응답은 다릅니다(②, ③). 곡선은 방향별 주파수 응답(HRTF)을 나타낸 개념도입니다.</figcaption>
             </figure>"""
 
 
