@@ -217,7 +217,7 @@ SCENES["root"] = dict(title="전체", desc=(
     node("space", 2, 0, "위치 경로", "쌍 어텐션 → 시간 어텐션", kind="space", child="space", params=P(*GROUPS["space"]), state=TRAINED,
          shape=f"{S('gcc')} → {S('position_tokens')}",
          desc="켜진 마이크 쌍마다 소리가 닿는 시간 차를 읽어, 시각마다 '지금 소리가 어디서 오나'를 256차 토큰 하나로 만든다. 마이크가 몇 개든 쌍 어텐션이 하나로 모은다.",
-         train=f"마이크 원래 값을 종류별로 세션 통째로 뺀다: 위상 차 {CFG.drop_phase:.0%}, 크기 차 {CFG.drop_difference:.0%}, 절대 크기 {CFG.drop_level:.0%}. 위치 토큰만으로 방위를 맞히는 손실이 따로 붙는다."),
+         train=f"마이크 원래 값을 종류별로 세션 통째로 뺀다: 위상 차 {CFG.drop_phase:.0%}, 크기 차 {CFG.drop_difference:.0%}, 절대 음량 {CFG.drop_level:.0%}. 위치 토큰만으로 방위를 맞히는 손실이 따로 붙는다."),
     node("voice", 2, 1, "목소리 경로", "ECAPA(동결) + log-mel", kind="voice", child="voice", params=P(*GROUPS["voice"]), state=TRAINED,
          shape=f"{S('voice')} + {S('mel')} → {S('position_tokens')}",
          desc="기준 마이크 하나로 '지금 누구 목소리인가'를 256차 토큰으로 만든다. 사전학습한 ECAPA는 동결하고, 그 위의 작은 층만 학습한다.",
@@ -243,9 +243,9 @@ SCENES["root"] = dict(title="전체", desc=(
                "모든 방식이 같은 전사기를 쓰므로 차이는 '누가 언제'와 넣어 준 소리에서만 난다."),
          codes=[code("meeting_asr.py", at='"""From "who spoke when" to words', n=13)]),
     node("scene", 0, 0, "장면 만들기", "매번 새로 합성", kind="train", mode="train",
-         desc=(f"학습 장면은 LibriSpeech 목소리를 시뮬레이션한 방에 놓아 매번 새로 만든다. 쌍둥이 {CFG.twin_prob:.0%}(같은 사람 목소리를 다른 자리에 한 번 더, 마이크 2개 이상일 때만), "
+         desc=(f"학습 장면은 LibriSpeech 목소리를 시뮬레이션한 방에 놓아 매번 새로 만든다. twin {CFG.twin_prob:.0%}(같은 사람 목소리를 다른 자리에 한 번 더, 마이크 2개 이상일 때만), "
                f"같은 성별만 {CFG.similar_prob:.0%}, 겹쳐 말하기 {CFG.overlap_prob:.0%}, 잡음 {CFG.noise_prob:.0%}(SNR {CFG.snr_db[0]:g}~{CFG.snr_db[1]:g} dB), 턴마다 자리 흔들기 {CFG.move_prob:.0%}. "
-               f"마이크마다 음량과 스펙트럼 기울기도 ±{CFG.level_jitter_db:g} dB 흔든다(휴대폰 자동 음량 조절 흉내). 쌍둥이는 목소리로는 못 가르고 위치로만 가를 수 있다."),
+               f"마이크마다 음량과 스펙트럼 기울기도 ±{CFG.level_jitter_db:g} dB 흔든다(휴대폰 자동 음량 조절 흉내). twin은 목소리로는 못 가르고 위치로만 가를 수 있다."),
          codes=[code("meeting/scenes.py", at="mask = sample_mask(rng, cfg.m_weights)", n=6), code(TRAIN_PY, block="jitter_levels")]),
     node("loss", 4, 2.2, "손실", "층마다 · 짝 맞춤 뒤", kind="loss", mode="train",
          desc=(f"질의와 실제 화자를 헝가리안 방식으로 짝지은 뒤 디코더 {CFG.n_decoder_layers}층 모두에서: 존재 BCE + 활동 2×BCE + Dice, 마이크 2개 이상이면 방위 0.3×CE와 거리 0.1×CE. "
@@ -275,7 +275,7 @@ SCENES["feat"] = dict(title="특징 계산", parent="root", desc=(
          codes=[M(block="pair_delays")]),
     node("raw", 2, 1, "마이크 원래 값", "40 mel 대역 × 3종", kind="space", shape=S("raw"), state=FIXED,
          desc=(f"쌍마다 {mm.N_MELS}개 mel 대역의 위상 차(cos·sin, {mm.RAW_SIZE['phase']}), 크기 차(dB/10, {mm.RAW_SIZE['difference']}), "
-               f"두 번째 마이크의 정규화한 절대 크기({mm.RAW_SIZE['level']}). 절대 크기는 마이크마다 따로 정규화해 꺼진 마이크의 값이 섞이지 않는다."),
+               f"두 번째 마이크의 정규화한 절대 음량({mm.RAW_SIZE['level']}). 절대 음량은 마이크마다 따로 정규화해 꺼진 마이크의 값이 섞이지 않는다."),
          codes=[M(block="pair_raw")]),
     node("mel", 2, 2, "log-mel", f"기준 마이크 · {mm.N_MELS}대역 × 8프레임", kind="voice", shape=S("mel"), state=FIXED,
          desc="기준 마이크 하나의 log-mel. 녹음마다 평균 0, 분산 1로 맞춘다. 목소리 경로로 간다.",
@@ -291,14 +291,14 @@ SCENES["space"] = dict(title="위치 경로", parent="root", desc=(
          desc="쌍마다 PHAT 지연 무늬(×10)에 두 마이크의 좌표 차(0.1 m 단위)를 붙인다. 좌표를 알아야 지연을 방향으로 읽을 수 있다.",
          codes=[M(block="pair_offsets"), M(at="x = self.pair_in(torch.cat([gcc * 10.0, offset]", within="position_tokens")]),
     node("rin", 0, 1, "마이크 원래 값", "3종", kind="io", shape=S("raw"),
-         desc="위상 차 · 크기 차 · 절대 크기. 특징 계산 단계에서 왔다.", codes=[M(block="pair_raw")]),
+         desc="위상 차 · 크기 차 · 절대 음량. 특징 계산 단계에서 왔다.", codes=[M(block="pair_raw")]),
     node("pin", 1, 0, "pair_in", f"MLP {mm.N_LAGS + 2}→{p_}", kind="space", params=P("pair_in"), shape=S("pair_in"), state=TRAINED,
          desc="쌍마다 같은 MLP(Linear → LayerNorm → GELU → Linear). 어느 쌍이든 가중치를 공유한다.",
          codes=[M(at="self.pair_in = nn.Sequential("), M(at="x = self.pair_in(", within="position_tokens")]),
     node("rinm", 1, 1, "raw_in ×3", f"종류별 MLP → {p_}", kind="space", params=P("raw_in", "raw_hidden"), state=TRAINED,
-         desc="위상 차·크기 차·절대 크기마다 MLP가 따로 있고, 결과를 pair_in 출력에 더한다.",
-         train=(f"종류마다 세션 통째로 뺀다(위상 {CFG.drop_phase:.0%}, 크기 차 {CFG.drop_difference:.0%}, 절대 크기 {CFG.drop_level:.0%}). 뺀 자리는 학습된 벡터(raw_hidden)로 채운다. "
-                "절대 크기는 목소리를 담고 있어서 목소리를 가린 곳에서도 함께 가린다. 셋 중 하나만 있어도 되게 만들려는 것이다."),
+         desc="위상 차·크기 차·절대 음량마다 MLP가 따로 있고, 결과를 pair_in 출력에 더한다.",
+         train=(f"종류마다 세션 통째로 뺀다(위상 {CFG.drop_phase:.0%}, 크기 차 {CFG.drop_difference:.0%}, 절대 음량 {CFG.drop_level:.0%}). 뺀 자리는 학습된 벡터(raw_hidden)로 채운다. "
+                "절대 음량은 목소리를 담고 있어서 목소리를 가린 곳에서도 함께 가린다. 셋 중 하나만 있어도 되게 만들려는 것이다."),
          codes=[M(at="self.raw_in = nn.ModuleDict("), M(at="for kind, part in zip(RAW_KINDS, raw.split(", within="position_tokens", n=8), code(LOSS_PY, block="raw_hiding")]),
     node("cls", 2, 0, "CLS 붙이기", f"쌍 12 + CLS 1", kind="space", params=P("pair_cls"), shape=f"T×13×{p_}", state=TRAINED,
          desc="시각마다 쌍 토큰 12개 앞에 늘 켜져 있는 CLS 토큰을 하나 붙인다. 쌍 어텐션이 끝나면 이 자리에 모인 것만 읽는다.",
@@ -1008,7 +1008,7 @@ ITEMS_H = {
                 state="학습 없음", shape="[B, 6, T, 1024]", det=9, codes=[code(AP, at="ASR_LAYERS =", n=1), code(AP, block="__call__", within="AsrEncoder", focus=("if k in self.layers", "at = ("))]),
     "h.mix": L("층 가중합", "여섯 층을 softmax(w) 비율로 더한다. w는 0에서 시작하므로 처음에는 1/6씩이고, 학습하며 어느 층을 더 믿을지 정한다.",
                state="학습", params=6, shape="[B, T, 1024]", codes=[code(MODEL_PY, at="self.asr_mix = nn.Parameter", n=1), code(MODEL_PY, at="mixed = torch.einsum", n=1)]),
-    "h.asr_in": L("asr_in", "LayerNorm(1024) → Linear 1024→256. Linear의 가중치와 편향을 0으로 시작하므로 처음 a는 0이고, 첫 걸음의 모델은 meeting_b와 같다.",
+    "h.asr_in": L("asr_in", "LayerNorm(1024) → Linear 1024→256. Linear의 가중치와 편향을 0으로 시작하므로 처음 a는 0이고, 첫 스텝의 모델은 meeting_b와 같다.",
                   state="학습", params=264_448, shape="a [B, T, 256]", codes=[code(MODEL_PY, at="self.asr_in = nn.Sequential", n=3), code(MODEL_PY, at="heard = self.asr_in", n=1)]),
 }
 
@@ -1059,7 +1059,7 @@ ITEMS_G = {
                codes=[code(GP, block="covariance"), code(GP, block="separate", focus=("target = {k: covariance", "noise = covariance"))]),
     "g.mvdr": L("MVDR (Souden)", "w = Φ_n⁻¹Φ_k e_ref / tr(Φ_n⁻¹Φ_k). Φ_n에 대각을 조금 더해(1e-3) 역행렬이 터지지 않게 한다.", codes=[code(GP, block="mvdr")]),
     "g.out": L("화자 k의 음성", "ISTFT로 되돌린 뒤 그 턴만 잘라 Qwen3-ASR(동결)에 넣는다.", codes=[code(GP, block="separate", focus=("torch.istft",))]),
-    "g.act": L("활동 [K, T]", "meeting 모델의 예측 또는 정답 활동. 정답을 쓰면 화자 구분이 완벽할 때의 상한을 잰다.", codes=[code(MA, block="make_pieces", focus=("trained_answers(", "truth_activity(r)"))]),
+    "g.act": L("활동 [K, T]", "meeting 모델의 예측 또는 정답 활동. 정답을 쓰면 전사 오류율을 비교할 참고치를 얻는다.", codes=[code(MA, block="make_pieces", focus=("trained_answers(", "truth_activity(r)"))]),
     "g.seg": L("구간으로", "0.25초 활동을 구간으로 바꾼다: 0.5초 안의 틈은 잇고, 앞뒤 0.1초 넓히고, 30초가 넘으면 나누고, 0.25초보다 짧으면 버린다.", codes=[code(MA, block="to_segments")]),
     "g.sound": L("cut / gss", "cut은 기준 마이크에서 그 구간을 자르고, gss는 위의 분리 음성을 쓴다. 마이크가 하나뿐인 회의는 gss에서 뺀다. 빔포머가 크기를 바꾸므로 소리를 정규화해 저장한다.",
                  codes=[code(MA, block="make_pieces", focus=('if method == "gss":', "sounds = ["))]),
@@ -1119,7 +1119,7 @@ _h_used = set(re.findall(r'data-id="([^"]+)"', H_FIG.svg()))
 assert _h_used <= set(ITEMS_HX), sorted(_h_used - set(ITEMS_HX))
 H_INTRO = ("<h2>모델 H (meeting_h)</h2><p>meeting_b에 왼쪽 탑 하나를 더했다: 동결된 Qwen3-ASR 인코더의 여섯 층 상태를 섞어 ASR 토큰 a를 만들고, "
            "위치 s · 목소리 v · 음량 e와 같은 자리에서 더한다. 나머지 네 탑은 meeting_b(Fig. 1)와 같아서 'Fig. 1과 같음' 표시를 붙였다.</p>"
-           f"<p>asr_in이 0에서 시작하므로 첫 걸음의 모델은 meeting_b와 같다. 새로 배우는 것은 {ASR_EXTRA:,}개다.</p>")
+           f"<p>asr_in이 0에서 시작하므로 첫 스텝의 모델은 meeting_b와 같다. 새로 배우는 것은 {ASR_EXTRA:,}개다.</p>")
 H_DATA = {"layout": H_FIG.layout, "items": ITEMS_HX, "total": TOTAL + ASR_EXTRA, "intro": H_INTRO,
           "snips": {k: SNIPS[k] for k in sorted({c["key"] for it in ITEMS_HX.values() for c in it.get("codes", [])})}}
 H_EMBED = embed("arch-xh", "axh", H_FIG.svg(), H_DATA, r"[[/^h\.(ref|mel|stem|enc|taps)$/,10]]", [10], "arch-fig-9",
@@ -1143,7 +1143,7 @@ ITEMS_CT["col.enc"] = L("Qwen3-ASR 인코더 (동결) + 상태", "소리는 회�
 ITEMS_CT["col.dec"] = L("Qwen3 디코더 (동결) + LoRA", "줄마다 따로 그 화자의 글자를 쓴다. 디코더 LoRA가 C2가 배우는 것의 대부분이고, state_head는 학습 때 상태를 맞히는 보조 손실이다.", state="동결 + 학습")
 ITEMS_GT = {k: v for k, v in ITEMS_G.items()}
 ITEMS_GT["g.mics"] = L("마이크 M개", "회의 녹음. meeting 모델은 마이크를 모두 쓰고, GSS도 같은 녹음의 마이크를 모두 쓴다(2개 이상). 마이크가 하나뿐인 회의는 GSS에서 빠진다.")
-ITEMS_GT["g.meeting"] = L("meeting 모델 (Fig. 1)", "누가 언제 말하는지 찾는다. 정답 활동을 대신 넣으면 화자 구분이 완벽할 때의 상한을 잰다.", **SAME_MEETING)
+ITEMS_GT["g.meeting"] = L("meeting 모델 (Fig. 1)", "누가 언제 말하는지 찾는다. 정답 활동을 대신 넣으면 전사 오류율을 비교할 참고치를 얻는다.", **SAME_MEETING)
 ITEMS_GT["g.aw"] = L("활동 + 턴", "활동은 EM의 사전확률이 되고(말 안 한 화자의 확률은 0), 턴(화자, 시작, 끝)은 어느 구간을 뽑을지와 방해 공분산을 잴 범위(앞뒤 2초)를 정한다.",
                      codes=[code(MA, block="make_pieces", focus=("turns = [", "separate(torch.from_numpy"))])
 ITEMS_GT["g.tw"] = L("턴 (구간)", "cut은 이 턴의 시각대로 기준 마이크에서 자르고, gss는 같은 턴의 분리 음성을 쓴다.", codes=[code(MA, block="make_pieces", focus=("turns = [",))])
@@ -1284,8 +1284,8 @@ VARIANTS = {
     "arch-x": [
         ("b", "meeting_b", "주 모델. 마이크 1~4개를 무작위로 주며 학습한다. 학습 파라미터 10,879,371개."),
         ("b12", "meeting_b12", "구조는 meeting_b와 같다. 학습할 때 마이크를 1·2개만 준다. 3·4개를 섞어 배우면 2개에서도 나아지는지 보는 대조군이다."),
-        ("voice", "meeting_voice", "구조는 같지만 위치 입력을 주지 않아 위치 탑(흐리게 표시)을 쓰지 않는다. 쌍둥이 장면과 목소리 가리기도 없이 학습한다."),
-        ("nolevel", "meeting_b_nolevel", "위치 탑에 넣는 마이크 원래 값에서 절대 크기를 뺀다(위치 탑을 펼치면 점선으로 표시). 위상과 크기 차는 그대로다. 학습 파라미터 10,857,227개."),
+        ("voice", "meeting_voice", "구조는 같지만 위치 입력을 주지 않아 위치 탑(흐리게 표시)을 쓰지 않는다. twin 장면과 목소리 가리기도 없이 학습한다."),
+        ("nolevel", "meeting_b_nolevel", "위치 탑에 넣는 마이크 원래 값에서 절대 음량을 뺀다(위치 탑을 펼치면 점선으로 표시). 위상과 크기 차는 그대로다. 학습 파라미터 10,857,227개."),
     ],
     "arch-xc": [
         ("c3", "C3", "StreamMix로 같은 회의의 줄(화자)끼리 서로 본다. 새로 학습하는 파라미터 19,877,892개."),

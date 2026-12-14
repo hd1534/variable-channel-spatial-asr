@@ -1323,7 +1323,7 @@ def loss_chart() -> str:
         g.append(f'<line x1="{X0}" x2="{X1}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" class="ln"/><text class="mut" x="{X0 - 8}" y="{Y(v) + 4:.1f}" text-anchor="end">{v:.1f}</text>')
     for s in (0, 10000, 20000, 30000):
         g.append(f'<text class="mut" x="{X(s):.1f}" y="{Y1 + 20}" text-anchor="middle">{s:,}</text>')
-    g.append(f'<text class="mut" x="{(X0 + X1) / 2}" y="{Y1 + 40}" text-anchor="middle">학습 걸음</text>')
+    g.append(f'<text class="mut" x="{(X0 + X1) / 2}" y="{Y1 + 40}" text-anchor="middle">학습 스텝</text>')
     g.append(f'<text class="mut" x="{X0 - 50}" y="{Y0 - 12}">활동 손실 (학습 장면)</text>')
     for k, (name, vals) in enumerate(LOSS.items()):
         color = LOSS_STYLE[name]
@@ -1333,7 +1333,7 @@ def loss_chart() -> str:
         g.append(f'<line x1="466" x2="494" y1="{y - 4}" y2="{y - 4}" style="stroke:{color}" stroke-width="2"/><text x="502" y="{y}">{name}</text>')
     return f"""<figure class="fig-box fig-new"{SMALL}>
               <svg class="vf" viewBox="0 0 680 300" role="img" aria-labelledby="loss-t">
-                <title id="loss-t">학습 걸음에 따른 활동 손실 (회의 모델 다섯 개)</title>
+                <title id="loss-t">학습 스텝에 따른 활동 손실 (회의 모델 다섯 개)</title>
                 {"".join(g)}
               </svg>
               <figcaption>모델마다 전체 손실의 구성이 달라 다섯 모델에 공통인 <strong>활동 손실</strong>을 1,000스텝씩 평균했습니다. <code>meeting_voice</code>에는 방향 손실이 없습니다. 저장된 기록은 <code>meeting_b_nolevel</code>이 22,650스텝, <code>meeting_voice</code>가 20,200스텝까지입니다.</figcaption>
@@ -1364,13 +1364,13 @@ def _steps_chart(tid: str, title: str, ylabel: str, series, colors, lo: float, h
         g.append(f'<line x1="{X0}" x2="{X1}" y1="{Y(v):.1f}" y2="{Y(v):.1f}" class="ln"/><text class="mut" x="{X0 - 8}" y="{Y(v) + 4:.1f}" text-anchor="end">{v:.1f}</text>')
     for s in (0, 10000, 20000, 30000):
         g.append(f'<text class="mut" x="{X(s):.1f}" y="{Y1 + 20}" text-anchor="middle">{s:,}</text>')
-    g.append(f'<text class="mut" x="{(X0 + X1) / 2}" y="{Y1 + 40}" text-anchor="middle">학습 걸음</text>')
+    g.append(f'<text class="mut" x="{(X0 + X1) / 2}" y="{Y1 + 40}" text-anchor="middle">학습 스텝</text>')
     g.append(f'<text class="mut" x="{X0 - 50}" y="{Y0 - 12}">{ylabel}</text>')
     for k, (name, pts) in enumerate(series.items()):
         color = colors[k]
         line = " ".join(f"{X(s):.1f},{Y(v):.1f}" for s, v in pts)
         g.append(f'<polyline points="{line}" fill="none" style="stroke:{color}" stroke-width="2"/>')
-        g.extend(f'<circle cx="{X(s):.1f}" cy="{Y(v):.1f}" r="2.5" style="fill:{color}"><title>{name}, {s:,}걸음: {v:.3f}</title></circle>' for s, v in pts)
+        g.extend(f'<circle cx="{X(s):.1f}" cy="{Y(v):.1f}" r="2.5" style="fill:{color}"><title>{name}, {s:,}스텝: {v:.3f}</title></circle>' for s, v in pts)
         y = 44 + k * 26
         g.append(f'<line x1="466" x2="494" y1="{y - 4}" y2="{y - 4}" style="stroke:{color}" stroke-width="2"/><text x="502" y="{y}">{name}</text>')
     return f"""<figure class="fig-box fig-new"{SMALL}>
@@ -1388,7 +1388,7 @@ def val_charts() -> str:
                      "<code>meeting_b</code>의 <code>twin</code> 검증 정확도(<code>Spk Acc</code>)를 2,000스텝마다 측정했습니다. 마이크가 2개 이상이면 0.95를 넘었지만, 하나일 때는 0.8 아래에 머물렀습니다.")
     b = _steps_chart("val-models-t", "회의 모델 다섯 개의 검증 Spk Acc (보통 검증 장면, M = 1~4 평균)", "검증 Spk Acc (easy 장면)", VAL_MODELS,
                      [LOSS_STYLE[k] for k in VAL_MODELS], 0.6, 1.0, (0.6, 0.7, 0.8, 0.9, 1.0),
-                     "<code>easy</code> 검증 세트에서 마이크 수(M = 1~4)별 <code>Spk Acc</code>를 같은 비중으로 평균했습니다. <code>meeting_b_nolevel</code>과 <code>meeting_voice</code>는 기록이 남아 있는 구간까지만 표시했습니다. 두 그래프 모두 학습 중 검증한 결과로, 평가셋 점수가 아닙니다.")
+                     "<code>easy</code> 검증 세트에서 마이크 수(M = 1~4)별 <code>Spk Acc</code>를 같은 비중으로 평균했습니다. <code>meeting_b_nolevel</code>과 <code>meeting_voice</code>는 기록이 남아 있는 구간까지만 표시했습니다. 두 그래프 모두 학습 중 검증한 결과로, 평가 세트 점수가 아닙니다.")
     return a + "\n" + b
 
 
