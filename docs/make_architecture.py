@@ -254,7 +254,7 @@ def overview(live=False, summaries=None, asr=None):
     g.layout=L
     return g
 
-figs.append(('전체 구조 (meeting_b)','각 탑은 아래에서 위로 흐른다. 모든 블록은 pre-norm이다: x ← x + Dropout(0.1)(Sublayer(LN(x))). s는 위치, v는 목소리이고 같은 시각끼리 더해진다(concat이 아니다). 디코더의 네 출력 머리는 4층이 공유한다.',overview()))
+figs.append(('전체 구조 (meeting_b)','각 탑은 아래에서 위로 흐릅니다. 모든 블록은 pre-norm 구조(x ← x + Dropout(0.1)(Sublayer(LN(x))))이며, 위치 토큰 s와 목소리 토큰 v는 같은 시각끼리 더합니다(concat 아님). 디코더의 네 출력 헤드는 4층이 공유합니다.',overview()))
 
 # ---------- Fig 2 features
 g=G(1500,800,'입력 특징 계산')
@@ -277,7 +277,7 @@ row(580,'④ log-mel (기준 마이크)')
 chain(10,580,[(['STFT |X|²','[B,257,8T]'],'fix'),(['멜 (40×257) · log','[B,40,8T]'],'fix'),(['최대 −60 dB에서 자름','녹음마다 평균 0, 분산 1'],'fix'),(['8프레임 묶기','[B,T,320]'],'voi')])
 row(700,'⑤ ECAPA (기준 마이크, 동결)')
 chain(10,700,[(['1.5초 창, 0.5초 간격','[B·W, 24000]'],'fix'),(['Fbank 80, 창마다 평균 빼기','[B·W, 80, 151]'],'frz'),(['ECAPA-TDNN ❄','Fig. 6'],'frz'),(['L2 정규화','[B,W,192]'],'frz'),(['실제 시각 선형 보간','[B,T,192]'],'voi')])
-figs.append(('입력 특징: 수식과 행렬 크기','모두 float32로 계산하고 기울기가 흐르지 않는다. STFT는 Hann 창 512, hop 250이고 8프레임이 토큰 하나(0.125초)다. 12쌍은 순서쌍(i≠j)이라 (i,j)와 (j,i)가 모두 있다.',g))
+figs.append(('입력 특징: 수식과 행렬 크기','모두 float32로 계산하며 기울기가 흐르지 않습니다. STFT는 Hann 창 512, hop 250이며 8프레임이 토큰 하나(0.125초)입니다. 12쌍은 순서쌍(i≠j)이므로 (i,j)와 (j,i)를 모두 포함합니다.',g))
 
 # ---------- Fig 3 pair attention
 g=G(1500,560,'쌍 어텐션')
@@ -323,7 +323,7 @@ for r,row_ in enumerate(rows):
     for c_,v in zip(xs2,row_): g.txt(c_,570+r*28,v,12.5,c='b' if r==0 else 'mono')
 g.raw('<line x1="420" y1="578" x2="1440" y2="578" stroke="#333"/>')
 g.txt(420,730,'어텐션 한 개 = W_q(d×d) + W_kv(d×2d) + W_o(d×d), 모두 bias 포함. 합성곱은 학습하는 쪽에 하나도 없다(ECAPA 안에만 있다).',12.5)
-figs.append(('시간 블록의 안쪽: 행렬곱과 잔차','모든 잔차는 pre-norm이다: LayerNorm이 서브레이어 앞에 있고, 더하기 뒤에는 정규화가 없다. 탑 끝에 LayerNorm을 한 번 더 둔다.',g))
+figs.append(('시간 블록의 안쪽: 행렬곱과 잔차','모든 잔차 연결은 pre-norm 방식입니다. LayerNorm이 서브레이어 앞에 있고 덧셈 뒤에는 정규화가 없으며, 탑 끝에 LayerNorm을 한 번 더 둡니다.',g))
 
 # ---------- Fig 5 decoder output
 g=G(1500,540,'디코더 출력')
@@ -367,7 +367,7 @@ g.line((30,ys+25),(30,620),(730,620),(730,577),c='res'); g.txt(380,640,'잔차: 
 # asp
 g.frame(880,250,600,440,'Attentive Statistics Pooling')
 g.box(1180,290,360,44,['x, 평균, 표준편차를 채널 축으로 concat','3072×3 = 9216 × 151'],'frz',12.5); g.line((1180,334),(1180,352)); g.box(1180,354,360,44,['Conv1d k1 9216→128, ReLU, BN, tanh',''],'frz',12.5); g.line((1180,398),(1180,416)); g.box(1180,418,360,44,['Conv1d k1 128→3072, softmax(시간)','가중치 α'],'frz',12.5); g.line((1180,462),(1180,480)); g.box(1180,482,360,44,['가중 평균 · 가중 표준편차','3072×2 = 6144'],'frz',12.5); g.line((1180,526),(1180,544)); g.box(1180,546,360,44,['BN → Conv1d k1 6144→192','임베딩 192'],'frz',12.5); g.line((1180,590),(1180,608)); g.txt(1180,628,'L2 정규화 → voice [B,W,192]',13,'middle','mono')
-figs.append(('유일한 합성곱: 동결 ECAPA 안쪽','우리가 학습하는 부분에는 합성곱이 없다. 다중 크기(8등분)와 dilation 2·3·4, 잔차와 SE는 여기에 있다.',g))
+figs.append(('유일한 합성곱: 동결 ECAPA 안쪽','새로 학습하는 부분에는 합성곱이 없습니다. 다중 스케일(8등분), dilation 2·3·4, 잔차 연결과 SE 블록은 모두 동결된 ECAPA 내부에 있습니다.',g))
 
 # ---------- Fig 7 training
 g=G(1500,470,'학습 경로')
@@ -380,7 +380,7 @@ g.txt(20,170,'손실 (모델 출력을 float32로 바꿔 계산)',14,c='b')
 for i,l in enumerate(('L = L_화자 (디코더 4층 평균) + 0.3 · L_토큰방위 + 0.3 · L_대조','L_화자 = BCE(존재) + 2 · BCE(활동) + dice(활동) + 0.3 · CE(방위, 10° 부드러운 정답) + 0.1 · CE(거리)   ← 방위·거리는 M ≥ 2에서 짝지어진 질의만','L_토큰방위 = CE(Linear 256→36 (s)),  말하는 사람이 한 명인 토큰만, M ≥ 2','L_대조 = CE(10 · cos(프레임 128, 화자 평균 128)),  한 명만 말하는 토큰','(시험용 meeting_c만, 이번 평가에서 뺌) 숨긴 마이크 손실: MLP 258→256→57. 보고한 모델에서는 쓰지 않는다(mic_out 80,953개는 안 배움).','AdamW lr 3e-4, warm-up 1,000, 코사인(2% 하한), weight decay 0.01(1차원 파라미터 제외), grad clip 1.0, 배치 12, 30,000걸음')):
     g.txt(20,202+i*30,l,13,c='mono')
 g.txt(20,392,'가리는 절반의 장면에서: 위상 0.3 · 크기 차 0.5 · 절대 크기 0.7(장면 통째), 목소리는 15%는 전체, 나머지는 30% 구간(M≥2만, 절대 크기도 함께)',13,c='mono'); g.txt(20,425,'모델 네 개의 차이: meeting_b = 그대로 · meeting_b_nolevel = 절대 크기 40을 뺌(10,857,227개) · meeting_b12 = M 1·2만 학습 · meeting_voice = 위치·쌍둥이·목소리 가리기 없음',13,c='b')
-figs.append(('학습 경로와 손실','같은 구조를 네 설정으로 학습한다.',g))
+figs.append(('학습 경로와 손실','동일한 구조를 네 가지 학습 설정으로 비교합니다.',g))
 
 code='''<span class=c># Block (meeting/model.py): 모든 층의 잔차는 이 세 줄이다</span>
 x = x + drop(cross(nx(x), memory))      <span class=c># 디코더만: 교차  (Q=x, K·V=memory)</span>
@@ -496,7 +496,7 @@ for a_ in range(5):
     for b_ in range(5): g.raw(f'<rect x="{ox+b_*c0}" y="{oy+a_*c0}" width="{c0-3}" height="{c0-3}" fill="{"#f9a78b" if own[a_]==own[b_] else "#eeeeee"}"/>')
 g.txt(ox,oy+5*c0+20,'R×R 마스크: 다른 회의의 줄(회색)은 보지 않는다',12.5)
 for i,l in enumerate(('Q = h W_q   (T×R×256) → 4 heads × 64','K, V = h W_kv (T×R×512)','A_t = softmax(Q Kᵀ / √64, 같은 회의만)   [R×R]  — 시각 t마다 따로','출력 = x + W_up · GELU(A V)','· 시간축으로는 섞지 않는다. 시간은 앞뒤를 모두 보는 인코더 층이 맡는다','· 줄끼리 누가 어느 소리를 가져갈지 서로 보고 정한다','· 디코더(과거만 봄)가 아니라 양방향 인코더에 둔 이유: 겹친 뒤에 나오는 단독 발화도 쓸 수 있다')): g.txt(480,470+i*32,l,13,c='mono' if i<4 else '')
-more.append(('C2 · C3의 부품','상태 변환, LoRA, 흐름 간 어텐션의 크기. 모두 처음에는 아무것도 바꾸지 않도록 시작한다.',g))
+more.append(('C2 · C3의 부품','상태 변환(StateTransform), LoRA, 흐름 간 어텐션(StreamMix)의 구조와 크기입니다. 모두 학습 시작 시점에는 원본 출력을 바꾸지 않도록 초기화합니다.',g))
 # ---------- GSS
 g=G(1530,520,'GSS')
 g.txt(20,28,'학습 없는 음원 분리 (gss.py, M ≥ 2): meeting 모델의 활동을 안내로 쓴다',14,c='b')
@@ -816,7 +816,7 @@ g.line((r[-1][2],118),(r[-1][2],170),(700,170),(700,241)); g.txt(712,190,'+ a',1
 g.line((712,253),(758,253)); g.box(900,228,280,50,['융합 3층 + 디코더 4층','meeting_b와 같은 구조'],'fix',12.5); g.line((1040,253),(1078,253)); g.txt(1088,258,'누가 · 언제 · 어디서',13.5,c='b')
 g.txt(20,340,'새로 배우는 것 264,454개 (w 6개 + LN 2,048 + Linear 262,400) · 전체 11,143,825개',13)
 g.txt(20,366,'asr_in이 0에서 시작하므로 첫 걸음은 meeting_b와 같다. 인코더 안쪽은 아래 Fig. 10에 있다.',13)
-h_brief=('모델 H (meeting_h): ASR 인코더 은닉층을 더한다','meeting_b에 동결 ASR 인코더의 6개 층 출력을 가중합해 더한 부분만 나타냈습니다. 인코더 내부 구조는 아래 Fig. 10에서 확인할 수 있습니다.',g)
+h_brief=('모델 H (meeting_h): ASR 인코더 은닉층을 더한다','<code>meeting_b</code>에 동결 ASR 인코더의 6개 층 출력을 가중합해 더한 부분만 나타냈습니다. 인코더 내부 구조는 아래 Fig. 10에서 확인할 수 있습니다.',g)
 
 g=G(1560,520,'C2 C3 요약')
 g.txt(20,32,'C2 · C3: 화자마다 한 줄이 같은 소리를 듣고 자기 말만 쓴다 (보라색·주황색만 새로 학습, ❄ 동결)',14,c='b')
@@ -833,7 +833,7 @@ g.line((r2[-1][2],290),(r2[-1][2],316),(r3[0][2],316),(r3[0][2],340)); g.txt(r3[
 g.box(r3[2][2]+330,342,190,56,['state_head','2048→4, 학습 때 상태 맞히기'],'loss',12); g.line((r3[1][2]+70,342),(r3[1][2]+70,326),(r3[2][2]+330,326),(r3[2][2]+330,340))
 g.txt(20,452,'새로 배우는 것: C2 17,702,916개, C3 19,877,892개 (StreamMix 2,174,976개를 더함) · 나머지는 모두 동결',13)
 g.txt(20,478,'손실 = 글자 교차 엔트로피(그 화자의 말) + 0.2 × 상태 교차 엔트로피. 층 안쪽은 아래 Fig. 12, 부품 크기는 Fig. 13에 있다.',13)
-c_brief=('모델 C2 · C3 (trackc2): 화자마다 한 줄로 전사한다','meeting_b의 화자 활동 출력을 받아, 동결 Qwen3-ASR에 학습 가능한 모듈(StateTransform · LoRA · StreamMix)만 결합한 구조입니다.',g)
+c_brief=('모델 C2 · C3 (trackc2): 화자마다 한 줄로 전사한다','<code>meeting_b</code>의 화자 활동 출력을 받아, 동결 Qwen3-ASR에 학습 가능한 모듈(StateTransform · LoRA · StreamMix)만 결합한 구조입니다.',g)
 H_TAPS=(2,4,8,12,18,24)  # the encoder layers meeting_h reads (meeting/asr.py ASR_LAYERS)
 C_ROWS=((0,30,0),(30,160,1),(160,230,3),(230,380,2),(380,440,0)),((0,30,0),(30,160,2),(160,230,3),(230,380,1),(380,440,0))  # two talkers' states, for the folded C2·C3 box
 
@@ -859,10 +859,10 @@ def picker(seq: list[tuple[str, str, G, str]]) -> str:
     rows: tuple[tuple[str, ...], ...] = (
         ("model-meeting", "11장", "<code>meeting_b</code>와 대조군 셋", "회의 모델 학습", "없음", "없음"),
         ("model-g-frozen", "12장", "자르기", "<code>meeting_b</code>", "기준 마이크에서 구간만 자름", "동결 Qwen3-ASR"),
-        ("model-g-frozen", "12장", "GSS", "<code>meeting_b</code>", "GSS로 음원 분리", "동결 Qwen3-ASR"),
-        ("model-g-hidden", "13장", "<code>meeting_h</code>", "동결 ASR 인코더의 특징을 더해 회의 모델 학습", "없음", "없음"),
+        ("model-g-frozen", "12장", "GSS", "<code>meeting_b</code>", "GSS로 다채널 음원 분리", "동결 Qwen3-ASR"),
+        ("model-g-hidden", "13장", "<code>meeting_h</code>", "동결 ASR 인코더 은닉층을 더해 회의 모델 학습", "없음", "없음"),
         ("model-g-tuned", "14장", "C2 · C3", "<code>meeting_b</code>", "화자별 활동 상태를 ASR에 입력", "Qwen3-ASR에 LoRA 적용"),
-        ("model-g-tuned", "14장", "SASR (백본 3종)", "<code>meeting_b</code>", "분리기 학습", "경량 백본에 LoRA 적용"),
+        ("model-g-tuned", "14장", "SASR (백본 3종)", "<code>meeting_b</code>", "경량 분리기 학습", "경량 백본에 LoRA 적용"),
     )
     body: str = "".join(
         f'<tr><th scope="row"><a href="#{anchor}">{chapter}</a><span class="sys-sub">{model}</span></th>'
@@ -871,16 +871,21 @@ def picker(seq: list[tuple[str, str, G, str]]) -> str:
     )
     return (
         '<ol>'
-        '<li><strong>화자 구분</strong> (<a href="#model-meeting">11장</a>)<br>먼저 목소리와 위치를 함께 써서 누가 언제 말했는지 찾는 <code>meeting_b</code>를 만들었습니다.</li>'
-        '<li><strong>동결 ASR로 전사</strong> (<a href="#model-g-frozen">12장</a>)<br>찾아낸 구간을 그대로 잘라 전사해 보고, 겹친 목소리를 GSS로 분리한 뒤에도 같은 Qwen3-ASR로 전사했습니다.</li>'
-        '<li><strong>ASR 은닉층으로 화자 구분</strong> (<a href="#model-g-hidden">13장</a>)<br>이번에는 반대로 ASR이 소리를 들으며 추출한 특징을 화자 구분에 활용했습니다. 이렇게 만든 모델이 <code>meeting_h</code>입니다.</li>'
-        '<li><strong>ASR 파인튜닝</strong> (<a href="#model-g-tuned">14장</a>)<br>마지막으로 전사기에 LoRA를 붙여 화자별로 받아쓰도록 학습했습니다. C2·C3와 SASR이 여기에 해당합니다.</li>'
+        '<li><strong>1단계 · 공간·음색 기반 화자 구분</strong> (<a href="#model-meeting">11장</a>): 먼저 공간 단서와 목소리를 함께 활용해 누가 언제 말했는지 구분하는 화자 질의 모델 <code>meeting_b</code>와 세 대조군(<code>b12</code> · <code>voice</code> · <code>nolevel</code>)을 학습했습니다.</li>'
+        '<li><strong>2단계 · 동결 ASR 결합 전사</strong> (<a href="#model-g-frozen">12장</a>): 발화 구간을 찾은 뒤에는 기존 전사기(동결 <code>Qwen3-ASR</code>)를 연결해 구간 자르기와 다채널 GSS 음원 분리로 화자별 대화를 받아쓸 수 있는지 확인했습니다.</li>'
+        '<li><strong>3단계 · ASR 은닉층을 활용한 화자 구분</strong> (<a href="#model-g-hidden">13장</a>): 반대로 동결 ASR 인코더가 음성을 처리하며 추출한 6개 층 특징을 화자 구분에도 활용해 보았고, 이렇게 만든 <code>meeting_h</code>가 화자 구분 평균 1위를 기록했습니다.</li>'
+        '<li><strong>4단계 · 화자 조건부 ASR 파인튜닝</strong> (<a href="#model-g-tuned">14장</a>): 마지막으로 화자별 발화 정보를 이용해 전사기 자체를 LoRA로 추가 학습한 <code>C2 · C3</code>와 경량 분리기 기반 <code>SASR</code>(백본 3종)까지 실험했습니다.</li>'
         '</ol>'
+        '<div class="mcards">'
+        '<div class="mcard"><div class="mcard-head"><strong>① 화자 구분</strong></div><div class="mcard-line">마이크 1~4개 오디오에서 참석자별 발화 구간을 추정합니다(<code>meeting_b</code> · <code>meeting_h</code>).</div></div>'
+        '<div class="mcard"><div class="mcard-head"><strong>② 화자별 처리</strong></div><div class="mcard-line">구간 자르기 · GSS 다채널 분리 · 화자 상태 변환 · 경량 분리기 중 하나로 화자별 신호를 준비합니다.</div></div>'
+        '<div class="mcard"><div class="mcard-head"><strong>③ 다화자 전사</strong></div><div class="mcard-line">동결 <code>Qwen3-ASR</code> 또는 LoRA 파인튜닝 백본으로 각 화자의 발화를 받아씁니다.</div></div>'
+        '</div>'
         '<div tabindex="0" role="region" aria-labelledby="cap-model-flow" class="table-wrap" style="margin-block-start:1rem"><table>'
-        '<caption id="cap-model-flow">표 10.1 · 모델별 처리 과정<span class="cap-sub">화자 구분만 하는 모델은 첫 칸에서 끝납니다. 전사 실험에서는 같은 발화 구간을 어떻게 처리하는지 비교했습니다.</span></caption>'
+        '<caption id="cap-model-flow">표 10.1 · 단계별 모델과 세 처리 경로 비교<span class="cap-sub">화자 구분 전용 모델은 ①에서 끝나며, 전사 실험(12·14장)은 동일한 <code>meeting_b</code> 발화 구간 위에서 ②·③ 방식만 바꿔 비교합니다.</span></caption>'
         '<thead><tr><th scope="col" style="width:10rem">장 · 모델</th><th scope="col">① 화자 구분</th><th scope="col">② 화자별 처리</th><th scope="col">③ 전사</th></tr></thead>'
         f'<tbody>{body}</tbody></table></div>'
-        '<div class="remark" style="margin-block-start:1rem"><strong>C4</strong> (<code>trackc2/c4</code>)는 다채널 공간 특징을 ASR 인코더에 직접 넣어 화자별로 전사하도록 구현했습니다. Colab에서 A100을 확보하지 못해 기한 안에 본 학습을 마치지 못했습니다.</div>\n'
+        '<div class="remark" style="margin-block-start:1rem"><strong>미완성 통합 모델 (<code>C4</code>, <code>trackc2/c4</code>)</strong> · 다채널 공간 특징을 ASR 인코더에 직접 넣어 화자별로 전사하는 통합 모델까지 구현했으나, Colab에서 A100을 확보하지 못해 기한 안에 본 학습을 마치지 못했습니다.</div>\n'
     )
 
 
@@ -1042,16 +1047,17 @@ def index_seq():
 
 
 # chapters 12-14 are cut by how far a model reaches into the ASR (the same groups as the cards): a new chapter starts before the first figure of the group
-SUBHEADS={'GSS와 전사 경로':('12','model-g-frozen',GROUPS[1],'<p><code>meeting_b</code>가 찾은 같은 구간을 잘라서 전사할 때와 GSS로 분리한 뒤 전사할 때를 비교했습니다.<br>두 경우 모두 Qwen3-ASR은 추가로 학습하지 않았습니다. 3세트에서 5세션씩 채점했습니다(<a href="#lb-wer" data-goto-anchor="lb-wer">표 15.2</a>).</p>'),
-          '모델 H':('13','model-g-hidden',GROUPS[2],'<p><code>meeting_h</code>는 전사 없이 동결 ASR 인코더의 6개 층 출력을 가중합해 화자 구분에 씁니다.<br>학습 파라미터는 <code>meeting_b</code>보다 264,454개 늘어난 11,143,825개입니다. 추론에도 동결 인코더(317,477,504개)가 필요합니다. 화자 구분 평균 1위였습니다(<a href="#lb-spk" data-goto-anchor="lb-spk">표 15.1</a>).</p>'),
-          '모델 C2':('14','model-g-tuned',GROUPS[3],'<p>C2·C3는 화자별 발화 상태를 Qwen3-ASR에 직접 알려 주고, SASR은 먼저 음성을 분리해 경량 전사기에 넘깁니다.<br>모두 <code>meeting_b</code>의 발화 구간을 사용합니다(<a href="#lb-wer" data-goto-anchor="lb-wer">표 15.2</a>).</p><p>학습 파라미터는 LoRA를 포함해 C2가 17,702,916개, C3가 19,877,892개입니다. SASR은 분리기 538,906개와 백본의 LoRA를 학습합니다.</p>')}
+SUBHEADS={'GSS와 전사 경로':('12','model-g-frozen',GROUPS[1],'<p><code>meeting_b</code>가 추정한 동일한 발화 구간을 기준 마이크에서 그대로 잘라 넣을 때와, 다채널 비학습 음원 분리인 GSS(cACGMM + MVDR)로 겹친 음성을 분리해 넣을 때를 비교합니다. 두 경로 모두 <code>Qwen3-ASR-1.7B</code>는 동결한 채 신호만 넘기며, 잡음이 있는 3개 세트에서 5세션씩 채점했습니다(<a href="#lb-wer" data-goto-anchor="lb-wer">표 15.2</a>).</p>'),
+          '모델 H':('13','model-g-hidden',GROUPS[2],'<p><code>meeting_h</code>는 전사를 수행하지 않고, 잡음 속에서도 발화 맥락을 안정적으로 읽는 동결 <code>Qwen3-ASR</code> 오디오 인코더의 6개 층(2·4·8·12·18·24층) 은닉 표현을 학습 가중합해 융합 단계에 더합니다. 새로 학습하는 파라미터는 <code>meeting_b</code>보다 264,454개만 늘어난 11,143,825개이며(추론 시 동결 인코더 317,477,504개 사용), 화자 구분 리더보드 전체 1위를 기록했습니다(<a href="#lb-spk" data-goto-anchor="lb-spk">표 15.1</a>).</p>'),
+          '모델 C2':('14','model-g-tuned',GROUPS[3],'<p><code>meeting_b</code>의 발화 구간을 바탕으로 전사기 자체를 LoRA로 미세조정한 두 갈래입니다. <code>C2 · C3</code>는 시점별 화자 상태(무음·단독·타인·겹침)를 <code>Qwen3-ASR</code>에 주입해 화자마다 한 줄씩 전사하며(<code>C3</code>는 화자 스트림 간 어텐션 <code>StreamMix</code> 추가), <code>SASR</code>은 경량 신경망 분리기 뒤에 경량 전사 백본 3종(Parakeet · Cohere nano · Moonshine)을 결합해 학습합니다(<a href="#lb-wer" data-goto-anchor="lb-wer">표 15.2</a>).</p><p>학습 파라미터는 LoRA를 포함해 <code>C2</code>가 17,702,916개, <code>C3</code>가 19,877,892개이며, <code>SASR</code>은 분리기 538,906개와 각 백본의 LoRA만 학습합니다.</p>')}
 
 
 def index_blocks(seq, lo, hi):
     out=''
     for i,(t,c,g,kind) in enumerate(seq,1):
         if not lo<=i<=hi: continue
-        fig=f'<figure class="fig-box arch"><div class="arch-scroll">{g.svg()}</div><figcaption>{E(c)}</figcaption></figure>'
+        cap=E(c).replace('&lt;code&gt;','<code>').replace('&lt;/code&gt;','</code>')
+        fig=f'<figure class="fig-box arch"><div class="arch-scroll">{g.svg()}</div><figcaption>{cap}</figcaption></figure>'
         if kind=='main':
             for key,(num,hid,label,text) in SUBHEADS.items():
                 if t.startswith(key):

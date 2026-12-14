@@ -1276,7 +1276,7 @@ def chart() -> str:
                 <title id="ch-t">켜진 마이크 수에 따른 Spk Acc (표 15.1의 값)</title>
                 {_spk_body()}
               </svg>
-              <figcaption><code>meeting_b</code>는 마이크를 하나에서 두 개로 늘렸을 때 정확도가 가장 많이 올랐습니다.<br>마이크 2개에서 평균 방위 오차는 <strong>47.6°</strong>였지만, 화자 구분 정확도는 <strong>0.942</strong>였습니다. 앞뒤가 뒤바뀌어도 두 사람의 도달 시간차가 다르면 화자를 구분할 수 있습니다.</figcaption>
+              <figcaption><code>meeting_b</code>는 마이크를 1개에서 2개로 늘렸을 때 정확도가 가장 많이 올랐습니다.<br>마이크 2개에서는 앞뒤를 구분하기 어려워 평균 방위 오차가 <strong>47.6°</strong>였지만, 화자 구분 정확도는 <strong>0.942</strong>였습니다.</figcaption>
             </figure>"""
 
 
