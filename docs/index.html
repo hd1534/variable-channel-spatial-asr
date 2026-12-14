@@ -3896,12 +3896,13 @@ layout();show(null);window.sasrLayout=layout;
       <div id="demo" class="tab-panel" role="tabpanel" aria-labelledby="tab-demo" data-tab-label="데모·결론" hidden>
         <header class="page-head">
           <h1 data-nodemo-text="결론">데모와 결론</h1>
-
+          <p data-demo-only>마이크 수와 화자 배치에 따라 어떤 차이가 나는지 직접 들어볼 수 있도록 가상의 회의를 하나 구성했습니다.</p>
         </header>
 
         <section class="chapter-section" id="demo-main">
           <h2 id="ch-demo" class="chapter-h2" data-d1-title="16. 회의 데모"><span class="sec-num">16.</span>회의 데모: 한 회의에 다섯 경우</h2>
           <p class="chapter-lead">먼저 <strong><code>twin</code> 구간</strong>을 눌러 보세요. 같은 목소리가 A와 D의 자리에서 번갈아 들립니다.<br><code>meeting_b</code>의 마이크 1개와 4개 결과를 비교해 보면, 두 사람을 구분했는지 띠의 색으로 알 수 있습니다.<br><strong>빨간 테두리</strong>는 화자를 잘못 구분한 구간입니다.</p>
+          <p>실제 회의에서는 발화 구간이 이렇게 반듯하게 나뉘지 않습니다. 여기서는 다섯 조건을 쉽게 비교할 수 있도록 구간을 나눴습니다.</p>
           <div id="demo-root">
             <div class="remark" id="demo-empty"><strong>준비 중입니다.</strong> Colab에서 데모를 만들어 이 자리에 넣습니다.</div>
           </div>
@@ -3954,10 +3955,10 @@ layout();show(null);window.sasrLayout=layout;
               <table>
                 <thead><tr><th scope="col" style="width:35%">연구 질문</th><th scope="col">실험 결과 <span class="sys-sub"><a href="#lb-spk" data-goto-anchor="lb-spk">화자 구분 10세트 평균</a> · <a href="#lb-wer" data-goto-anchor="lb-wer">전사 3세트 평균</a></span></th></tr></thead>
                 <tbody>
-                  <tr><th scope="row">위치 정보가 화자 구분에 도움이 됐나?</th><td>마이크 4개에서 <code>meeting_b</code>의 정확도가 목소리만 쓴 <code>meeting_voice</code>보다 <strong>8.4%p</strong> 높았습니다. 같은 목소리가 다른 자리에서 들리는 <code>twin</code>에서 차이가 가장 컸습니다.</td></tr>
+                  <tr><th scope="row">위치 정보가 화자 구분에 도움이 됐나?</th><td>마이크 4개에서 <code>meeting_b</code>의 정확도가 목소리만 쓴 <code>meeting_voice</code>보다 <strong>8.4%p</strong> 높았습니다.<br>같은 목소리가 다른 자리에서 들릴 때(<code>twin</code>) 차이가 가장 컸지만, 서로 다른 목소리가 같은 자리에서 들릴 때(<code>together</code>)는 오히려 목소리만 쓴 쪽이 더 정확했습니다.</td></tr>
                   <tr><th scope="row">마이크를 줄여도 효과가 남았나?</th><td><strong>2개까지는 남았습니다.</strong> 평균 방위 오차는 47.6°였지만, 화자 구분 정확도는 94.2%였습니다. 하나일 때는 목소리만 쓴 쪽이 더 높았습니다(0.883 대 0.829).</td></tr>
                   <tr><th scope="row">3·4채널도 함께 학습하면 2채널에서 더 정확해졌나?</th><td>추가 이득은 관찰되지 않았습니다. 1~4채널로 학습한 <code>meeting_b</code>는 0.942, 1~2채널로 학습한 <code>meeting_b12</code>는 0.946이었습니다.</td></tr>
-                  <tr><th scope="row">화자별로 받아쓸 수 있었나?</th><td>마이크 4개에서 GSS로 음성을 분리한 뒤 동결 Qwen3-ASR로 전사했습니다. <code>cpWER</code>는 <code>meeting_b</code>가 찾은 구간에서 <strong>0.030</strong>, 정답 구간에서 0.026이었습니다.</td></tr>
+                  <tr><th scope="row">화자별로 받아쓸 수 있었나?</th><td>마이크 4개에서 GSS로 음성을 분리한 뒤 동결 Qwen3-ASR로 전사했습니다. <code>cpWER</code>는 <code>meeting_b</code>가 찾은 구간에서 <strong>0.030</strong>, 정답 구간에서 0.026이었습니다.<br>다만 마이크가 하나일 때는 화자 구분 오류가 전사에도 영향을 줬습니다.</td></tr>
                   <tr><th scope="row">ASR 인코더의 은닉층은 화자 구분에도 도움이 됐나?</th><td>마이크가 하나일 때 정확도가 <strong>0.829에서 0.874로</strong> 올랐습니다. 은닉층을 활용한 <code>meeting_h</code>가 10세트 모두에서 <code>meeting_b</code>를 앞섰습니다.</td></tr>
                 </tbody>
               </table>
