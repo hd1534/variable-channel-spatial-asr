@@ -4013,7 +4013,7 @@ layout();show(null);window.sasrLayout=layout;
             <h3 id="s1-hz" class="subtopic-h3" data-subtopic="18.2 오디오 샘플링 규격(16 kHz) 및 음향 특징 처리"><span class="sub-num">18.2</span>오디오 샘플링 규격(16 kHz) 및 음향 특징 처리</h3>
             <details class="arch-more"><summary>1단계 샘플링 및 특징 처리 규격 표 펼쳐 보기</summary>
             <p>
-              1단계의 2화자 교대 발화 평가셋(<code>eval-t2</code>, 18.6절)과 학습 데이터, 모든 비교 시스템의 오디오 입력은 <strong><code>16,000 Hz (16 kHz)</code>, <code>16-bit PCM</code></strong>으로 통일했습니다(Track B의 <code>VibeVoice-ASR</code>만 자체 전처리기로 리샘플링).
+              1단계의 2화자 교대 발화 평가 세트(<code>eval-t2</code>, 18.6절)과 학습 데이터, 모든 비교 시스템의 오디오 입력은 <strong><code>16,000 Hz (16 kHz)</code>, <code>16-bit PCM</code></strong>으로 통일했습니다(Track B의 <code>VibeVoice-ASR</code>만 자체 전처리기로 리샘플링).
             </p>
             <div tabindex="0" role="region" aria-labelledby="cap-hz-spec" class="table-wrap">
               <table class="stackable" style="--label-2: '설정 수치 (Hz / 시간)'; --label-3: '물리적·모델링 채택 근거';">
@@ -4460,9 +4460,9 @@ layout();show(null);window.sasrLayout=layout;
                 <caption id="cap-colab-s1">1단계 작업<span class="cap-sub">4.3절의 통합 노트북에서 <code>TASK</code>로 고릅니다.</span></caption>
                 <thead><tr><th scope="col" style="width: 13rem;">작업</th><th scope="col">하는 일</th><th scope="col" style="width: 14rem;"><code>TASK</code></th><th scope="col" style="width: 9rem;">GPU</th></tr></thead>
                 <tbody>
-                  <tr><th scope="row">기본 베이스라인 &amp; 공식 채점기 재현<span class="sys-sub">reproduce.ipynb</span></th><td>단일 화자 평가셋(<code>eval-dev</code>)에서 <code>SRP-PHAT</code> 공간 베이스라인 추론과 <code>evaluate.py</code> 공식 채점기를 브라우저에서 재현하고, 마이크 수별 방위 오차를 확인합니다. 2화자 리더보드(18.4절)의 <code>Spk Acc</code>·<code>cpWER</code>은 <code>eval_t2.py</code>로 재현합니다.</td><td><code>reproduce</code></td><td>무료 CPU / T4 즉시 실행</td></tr>
-                  <tr><th scope="row">제안 귀속 모델 (TAC + Gated GRU) 채널 드롭 학습<span class="sys-sub">train_template.ipynb</span></th><td>4채널 공간 특징을 추출하는 <code>TAC</code> 모듈과 적응형 게이트 및 스트리밍 순환 상태 전이 방식(청크마다 은닉 상태를 초기화하는 <code>Chunk-Reset</code> vs 이전 청크 상태를 이어받는 <code>Carry-Over</code>)에 가변 채널 드롭아웃을 적용해 학습하고, 검증 세트에서 임계값과 최고 체크포인트를 정합니다. 본 평가셋 채점은 <code>benchmark / all</code>이 이 학습 결과를 읽어 <code>M = 4 → 3 → 2 → 1</code>별로 합니다.</td><td><code>train_template / all</code></td><td>Colab T4 / A100 권장</td></tr>
-                  <tr><th scope="row">Track A · 초경량 Conformer + 공간 전이<span class="sys-sub">train_template.ipynb</span></th><td>화자 음색 인코더 없이 <code>16 kHz</code> Log-Mel과 다채널 <code>GCC-PHAT</code> 위상차만으로 경량 <code>Conformer</code>를 학습한 뒤, 마이크 드롭 시 공간 표현이 유지되는지 검증합니다. <code>CONFIG="all_track_a"</code>로 학습하며, 본 평가셋 점수는 아직 재지 않았습니다.</td><td><code>train_template / all_track_a</code></td><td>Colab L4 / A100</td></tr>
+                  <tr><th scope="row">기본 베이스라인 &amp; 공식 채점기 재현<span class="sys-sub">reproduce.ipynb</span></th><td>단일 화자 평가 세트(<code>eval-dev</code>)에서 <code>SRP-PHAT</code> 공간 베이스라인 추론과 <code>evaluate.py</code> 공식 채점기를 브라우저에서 재현하고, 마이크 수별 방위 오차를 확인합니다. 2화자 리더보드(18.4절)의 <code>Spk Acc</code>·<code>cpWER</code>은 <code>eval_t2.py</code>로 재현합니다.</td><td><code>reproduce</code></td><td>무료 CPU / T4 즉시 실행</td></tr>
+                  <tr><th scope="row">제안 귀속 모델 (TAC + Gated GRU) 채널 드롭 학습<span class="sys-sub">train_template.ipynb</span></th><td>4채널 공간 특징을 추출하는 <code>TAC</code> 모듈과 적응형 게이트 및 스트리밍 순환 상태 전이 방식(청크마다 은닉 상태를 초기화하는 <code>Chunk-Reset</code> vs 이전 청크 상태를 이어받는 <code>Carry-Over</code>)에 가변 채널 드롭아웃을 적용해 학습하고, 검증 세트에서 임계값과 최고 체크포인트를 정합니다. 본 평가 세트 채점은 <code>benchmark / all</code>이 이 학습 결과를 읽어 <code>M = 4 → 3 → 2 → 1</code>별로 합니다.</td><td><code>train_template / all</code></td><td>Colab T4 / A100 권장</td></tr>
+                  <tr><th scope="row">Track A · 초경량 Conformer + 공간 전이<span class="sys-sub">train_template.ipynb</span></th><td>화자 음색 인코더 없이 <code>16 kHz</code> Log-Mel과 다채널 <code>GCC-PHAT</code> 위상차만으로 경량 <code>Conformer</code>를 학습한 뒤, 마이크 드롭 시 공간 표현이 유지되는지 검증합니다. <code>CONFIG="all_track_a"</code>로 학습하며, 본 평가 세트 점수는 아직 재지 않았습니다.</td><td><code>train_template / all_track_a</code></td><td>Colab L4 / A100</td></tr>
                   <tr><th scope="row">본 평가 벤치마크 · Track B 포함<span class="sys-sub">benchmark.ipynb</span></th><td>학습한 시스템 6종을 <code>eval-t2</code>·<code>eval-t2-static</code>에서 같은 전사기(<code>Qwen3-ASR-1.7B</code>, <code>wav2vec2</code>)로 채점하고, 최신 단일채널 비교군(Nemotron, VibeVoice, MOSS)도 같은 채점기로 잽니다. Track B만 돌릴 때는 <code>SYSTEMS="track_b"</code>를 고릅니다. 이때 <code>mono_baselines.py</code>가 <code>microsoft/VibeVoice-ASR</code>로 <code>eval-t2</code>·<code>eval-t2-static</code>의 세션마다 화자 구분 전사를 만들고 바로 채점해, 점수 파일(<code>score.json</code>)을 남깁니다. 노트북이 이 점수를 출력하며, <code>track_b.py</code> 명령행은 이미 있는 전사(<code>segments.jsonl</code>)를 다시 채점할 때만 씁니다.</td><td><code>benchmark / all</code><br><code>benchmark / track_b</code></td><td>GPU · 단일채널 비교군은 A100 · L4</td></tr>
                 </tbody>
               </table>
@@ -4521,11 +4521,11 @@ layout();show(null);window.sasrLayout=layout;
                 <caption id="cap-decide">2단계로 가며 정한 것</caption>
                 <thead><tr><th scope="col" style="width: 22rem;">결정</th><th scope="col">이유</th></tr></thead>
                 <tbody>
-                  <tr><th scope="row">녹음 전체(<code>full_audio</code>)를 쓴다</th><td>한 회의에서 나온 발화를 모아 화자별로 묶을 수 있다. 공식 채점은 <code>causal</code>만 지원하므로 결과는 따로 보고한다</td></tr>
+                  <tr><th scope="row">녹음 전체(<code>full_audio</code>)를 쓴다</th><td>한 회의에서 나온 발화를 모아 화자별로 묶을 수 있다. 1단계 공식 채점은 <code>causal</code>만 지원하므로 결과는 따로 보고한다</td></tr>
                   <tr><th scope="row">평가에서 움직이는 화자를 뺀다</th><td>주 조건에서 이동과 잡음의 몫을 가를 수 없었다. 학습에는 일부 넣어 잔향 무늬만 외우는 것을 막는다</td></tr>
                   <tr><th scope="row">2~6명, 비슷한 목소리·같은 목소리·같은 자리·겹침 세트를 만든다</th><td>2명 교대 발화로는 위치가 언제 돕고 언제 방해하는지 가를 수 없다(표 5.2)</td></tr>
                   <tr><th scope="row">고정 창과 군집 규칙 대신 화자 질의 모델을 학습한다</th><td>TAC + GRU는 2명과 실시간에 묶여 있었다. 인원을 모르는 2~6명과 겹침을 한 구조로 답한다(11장)</td></tr>
-                  <tr><th scope="row">마이크 신호의 위상 차·크기 차·절대 크기와 SRP 방향을 함께 쓴다</th><td>SRP가 놓친 단서를 원래 신호에서 배우도록 했다. 절대 크기를 뺀 모델도 따로 학습했다</td></tr>
+                  <tr><th scope="row">마이크 신호의 위상 차·크기 차·절대 음량과 SRP 방향을 함께 쓴다</th><td>SRP가 놓친 단서를 원래 신호에서 배우도록 했다. 절대 음량을 뺀 모델도 따로 학습했다</td></tr>
                   <tr><th scope="row">목소리를 가리고, 같은 목소리 둘을 다른 자리에 둔다</th><td>목소리만으로 풀리는 장면이 많으면 위치를 배우지 않는다</td></tr>
                   <tr><th scope="row">데이터는 영어(LibriSpeech)로 둔다</th><td>TTS는 데이터를 늘리면 나아질 것 같을 때만 쓴다</td></tr>
                 </tbody>
@@ -4542,7 +4542,7 @@ layout();show(null);window.sasrLayout=layout;
             <h3 id="geo-hypotheses" class="subtopic-h3" data-subtopic="20.1 채널 드롭 전이 검증 가설 (H1~H4)"><span class="sub-num">20.1</span>채널 드롭 전이에 관한 네 가지 검증 가설 (H1 ~ H4)</h3>
             <div tabindex="0" role="region" aria-labelledby="cap-hypotheses" class="table-wrap">
               <table class="stackable" style="--label-2: '1단계'; --label-3: '2단계';">
-                <caption id="cap-hypotheses">채널 드롭(4ch → 2ch → 1ch)에 관한 가설과 결과<span class="cap-sub">학습은 설정마다 시드 하나를 썼습니다. 아래 화자 구분 점수는 <code>Spk Acc</code>입니다.</span></caption>
+                <caption id="cap-hypotheses">채널 드롭(4ch → 3ch → 2ch → 1ch)에 관한 가설과 결과<span class="cap-sub">학습은 설정마다 시드 하나를 썼습니다. 아래 화자 구분 점수는 <code>Spk Acc</code>입니다.</span></caption>
                 <thead>
                   <tr>
                     <th scope="col" style="width: 14rem;">가설</th>
@@ -4564,7 +4564,7 @@ layout();show(null);window.sasrLayout=layout;
                   <tr>
                     <th scope="row"><strong>H3</strong> · 목소리가 비슷할수록 위치가 도움이 될 것이다</th>
                     <td>성별 구성에 따라 음색 전용 대비 개선 폭을 비교하려 했지만 따로 측정하지 못했습니다.<br><code>eval-t2</code>는 남녀 102세션, 여성끼리 49세션, 남성끼리 49세션입니다.</td>
-                    <td>비슷한 목소리(<code>similar</code>)와 같은 목소리(<code>twin</code>)를 따로 시험했습니다. <code>twin</code>에서 <code>meeting_b</code>의 기준 마이크를 유지하고 <code>1000</code> → <code>1111</code>로 바꾸자 clean은 0.753 → 0.998, noisy는 0.756 → 0.981로 올랐습니다.<br>위치를 뺀 <code>meeting_voice</code>는 0.78 수준이었지만 두 모델은 쌍둥이·목소리 가리기 학습도 달랐습니다.</td>
+                    <td>비슷한 목소리(<code>similar</code>)와 같은 목소리(<code>twin</code>)를 따로 시험했습니다. <code>twin</code>에서 <code>meeting_b</code>의 기준 마이크를 유지하고 <code>1000</code> → <code>1111</code>로 바꾸자 clean은 0.753 → 0.998, noisy는 0.756 → 0.981로 올랐습니다.<br>위치를 뺀 <code>meeting_voice</code>는 0.78 수준이었지만 두 모델은 <code>twin</code> 학습과 목소리 가리기 조건도 달랐습니다.</td>
                   </tr>
                   <tr>
                     <th scope="row"><strong>H4</strong> · 위치가 도움이 안 돼도 음색만 쓸 때보다 나빠지지는 않을 것이다</th>
@@ -4588,13 +4588,13 @@ layout();show(null);window.sasrLayout=layout;
                   <tr><th scope="row">실측 회의 데이터(LibriCSS)로 평가할 수 있나</th><td>세션 구조와 배열 기하가 맞지 않음</td><td>시뮬레이션으로만 평가(6.1절)</td></tr>
                   <tr><th scope="row">학습 장면에서 시각만으로 답할 수 있나</th><td>사람마다 한 번씩만 말하는 장면에서 학습 손실만 줄고 검증은 그대로</td><td>턴을 짧게 뽑아 같은 사람이 다시 말하게 함(<code>turn_max_sec</code>)</td></tr>
                   <tr><th scope="row">마이크를 가리고 그 위상을 맞히면 위치를 배우나 (<code>meeting_c</code>)</th><td>250스텝 시험에서 예측이 다른 화자의 무늬와도 똑같이 맞았고, 세션 평균 무늬만 답해도 더 높음</td><td><code>meeting_c</code>는 이번 평가에서 제외</td></tr>
-                  <tr><th scope="row">새 구조가 처음 보는 방에서 위치를 쓰나</th><td>합성음 900스텝: 4마이크 쌍둥이 0.911, 위치를 빼면 0.629. 같은 세션의 학습 없는 SRP는 0.989</td><td>위치를 쓰기 시작함을 확인하고 본 학습 진행</td></tr>
-                  <tr><th scope="row">이전 구조가 마이크 2개에서 학습 없는 군집을 넘나</th><td>작은 시험(합성음, 900스텝): 쌍둥이 0.88~0.91, 학습 없는 SRP 군집 0.935</td><td>–</td></tr>
+                  <tr><th scope="row">새 구조가 처음 보는 방에서 위치를 쓰나</th><td>합성음 900스텝: 4마이크 twin 0.911, 위치를 빼면 0.629. 같은 세션의 학습 없는 SRP는 0.989</td><td>위치를 쓰기 시작함을 확인하고 본 학습 진행</td></tr>
+                  <tr><th scope="row">이전 구조가 마이크 2개에서 학습 없는 군집을 넘나</th><td>작은 시험(합성음, 900스텝): twin 0.88~0.91, 학습 없는 SRP 군집 0.935</td><td>–</td></tr>
                   <tr><th scope="row">겹침을 충분히 배우나</th><td>이전 설정은 겹침 장면 안에서도 겹친 발화가 약 4%, 평가는 약 14%</td><td>겹침 장면 20 → 30%, 겹치는 턴 40 → 50%, 0.3~2.0초</td></tr>
                   <tr><th scope="row">마이크 1·2개로만 배우면 2개에서 나은가 (<code>meeting_b12</code>)</th><td>M = 2 <code>Spk Acc</code>: 검증 <code>meeting_b12</code> 0.968 · <code>meeting_b</code> 0.956, 평가 세트 0.946 · 0.942</td><td>지지되지 않음(노출량을 맞추지 않은 비교, 시드 하나). b12는 M = 1에서 낫고 M = 3·4에서 낮음</td></tr>
-                  <tr><th scope="row">절대 크기가 필요한가 (<code>meeting_b_nolevel</code>)</th><td>거의 모든 칸에서 <code>meeting_b</code>와 1%p 안팎</td><td>없어도 됨</td></tr>
+                  <tr><th scope="row">절대 음량이 필요한가 (<code>meeting_b_nolevel</code>)</th><td>거의 모든 칸에서 <code>meeting_b</code>와 1%p 안팎</td><td>없어도 됨</td></tr>
                   <tr><th scope="row">위치를 빼면 (<code>meeting_voice</code>)</th><td>M = 1에서 0.883으로 평균 1위(10세트 중 7세트), 여러 마이크에서는 낮음</td><td>마이크 하나에서는 위치를 배운 모델이 손해를 봄(15.1절)</td></tr>
-                  <tr><th scope="row">C3의 흐름 간 어텐션의 몫</th><td>C3는 C2에서 6,000스텝을 더 학습하므로 추가 학습의 몫이 섞임</td><td>대조군은 돌리지 않고 C2 검증 곡선의 끝 기울기를 함께 보고</td></tr>
+                  <tr><th scope="row">C3의 흐름 간 어텐션의 몫</th><td>C3는 C2에 StreamMix를 추가하고 6,000스텝 더 학습함</td><td>같은 스텝 수만큼 더 학습한 C2 대조군이 없어 두 효과를 분리하기 어려움</td></tr>
                 </tbody>
               </table>
             </div>
@@ -4609,7 +4609,7 @@ layout();show(null);window.sasrLayout=layout;
               <li>코드 검토를 거쳐 잡음 VAD, DER 경계 창, <code>decode</code>, 이동 라벨, 학습 재개, 절대 음량 스케일, <code>cpWER</code>, <code>easy</code>/<code>together</code> 짝짓기, 결과 재사용 및 체크포인트 선택 기준을 바로잡았습니다.</li>
               <li>평가 전에 겹침 DER이 겹친 창에서 화자 짝을 다시 맞추던 문제와 중단된 실행의 <code>best.pt</code>에 이전 임계값이 남던 문제를 고쳤습니다.</li>
               <li>Qwen 인코더가 1~8초 창 단위로 처리한다고 봤는데, 실제 SDPA 경로에서는 마스크 없이 녹음 전체에 어텐션합니다.</li>
-              <li><strong>이번 평가에서 제외한 항목</strong>: Track A 본 평가(<code>track_a_spatial</code>은 16,100스텝에서 중단), <code>meeting_c</code>, TTS 데이터, 백본 교체(MOSS-Transcribe-Diarize, DiCoW). 교사·학생 증류는 <code>meeting_x</code>·<code>meeting_m</code>으로 구현했으나 화자 구분 평가셋 채점은 포함하지 않았습니다(<code>meeting_x</code>의 전사 결과만 표 15.2에 수록).</li>
+              <li><strong>이번 평가에서 제외한 항목</strong>: Track A 본 평가(<code>track_a_spatial</code>은 16,100스텝에서 중단), <code>meeting_c</code>, TTS 데이터, 백본 교체(MOSS-Transcribe-Diarize, DiCoW). 교사·학생 증류는 <code>meeting_x</code>·<code>meeting_m</code>으로 구현했으나 화자 구분 평가 세트 채점은 포함하지 않았습니다(<code>meeting_x</code>의 전사 결과만 표 15.2에 수록).</li>
             </ul>
             </details>
           </div>
