@@ -1388,7 +1388,7 @@ def val_charts() -> str:
                      "<code>meeting_b</code>의 <code>twin</code> 검증 정확도(<code>Spk Acc</code>)를 2,000스텝마다 측정했습니다. 마이크가 2개 이상이면 0.95를 넘었지만, 하나일 때는 0.8 아래에 머물렀습니다.")
     b = _steps_chart("val-models-t", "회의 모델 다섯 개의 검증 Spk Acc (보통 검증 장면, M = 1~4 평균)", "검증 Spk Acc (easy 장면)", VAL_MODELS,
                      [LOSS_STYLE[k] for k in VAL_MODELS], 0.6, 1.0, (0.6, 0.7, 0.8, 0.9, 1.0),
-                     "<code>easy</code> 검증 세트에서 마이크 수(M = 1~4)별 <code>Spk Acc</code>를 같은 비중으로 평균했습니다. <code>meeting_b_nolevel</code>과 <code>meeting_voice</code>는 기록이 남아 있는 구간까지만 표시했습니다.")
+                     "<code>easy</code> 검증 세트에서 마이크 수(M = 1~4)별 <code>Spk Acc</code>를 같은 비중으로 평균했습니다. <code>meeting_b_nolevel</code>과 <code>meeting_voice</code>는 기록이 남아 있는 구간까지만 표시했습니다. 두 그래프 모두 학습 중 검증한 결과로, 평가셋 점수가 아닙니다.")
     return a + "\n" + b
 
 
