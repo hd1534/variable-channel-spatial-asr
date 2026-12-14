@@ -2438,11 +2438,11 @@ python3 eval_hard.py model --set &lt;평가 세트 폴더&gt; --run &lt;학습 �
             <h3 id="data-table" class="subtopic-h3" data-subtopic="5.1 학습 · 검증 · 평가 분할"><span class="sub-num">5.1</span>학습 · 검증 · 평가 분할</h3>
             <div tabindex="0" role="region" aria-labelledby="cap-splits" class="table-wrap">
               <table style="min-inline-size: 46rem;">
-                <caption id="cap-splits">표 5.1 · 데이터 분할<span class="cap-sub">화자가 겹치면 학습을 중단합니다. 모든 평가 세트에 같은 시뮬레이터와 4채널 배열·잡음 규칙을 적용해 합성 환경 안에서의 일반화를 측정합니다.</span></caption>
+                <caption id="cap-splits">표 5.1 · 데이터 분할<span class="cap-sub">서로 다른 데이터 분할에 같은 화자가 포함되면 학습을 중단합니다. 모든 평가 세트에 같은 시뮬레이터와 4채널 배열·잡음 규칙을 적용해 합성 환경 안에서의 일반화를 측정합니다.</span></caption>
                 <thead><tr><th scope="col" style="width: 10rem;">분할</th><th scope="col">음성 (화자)</th><th scope="col">장면</th><th scope="col" style="width: 15rem;">얻는 법</th></tr></thead>
                 <tbody>
                   <tr><th scope="row">학습</th><td><code>train-clean-100</code> + <code>train-clean-360</code></td><td>방 800개(시드 11), 학습 중 40초 회의를 매번 새로 생성</td><td>데이터셋 노트북에서 학습 순서대로 첫 <code>N</code>개 저장</td></tr>
-                  <tr><th scope="row">검증</th><td><code>dev-clean</code> (평가용으로 떼어 둔 화자 제외)</td><td>방 64개(시드 12), 60초 회의, 종류마다 60개. 체크포인트와 임계값은 검증셋에서만 선택</td><td>데이터셋 노트북</td></tr>
+                  <tr><th scope="row">검증</th><td><code>dev-clean</code> (1단계 사전 측정 세트(<code>eval-dev</code>)에 사용한 화자 제외)</td><td>방 64개(시드 12), 60초 회의, 종류마다 60개. 체크포인트와 임계값은 검증 세트에서만 선택</td><td>데이터셋 노트북</td></tr>
                   <tr><th scope="row">평가 세트</th><td><code>test-clean</code></td><td>60초, 2~6명, 5종 × clean·noisy = 10세트, 세트마다 100세션(시드 20261032)</td><td><a href="#data-notebook" data-goto-anchor="data-notebook">데이터셋 노트북</a>(5.3절)에서 <a href="https://github.com/hd1534/variable-channel-spatial-asr/blob/main/make_eval_hard.py" target="_blank" rel="noopener"><code>make_eval_hard.py</code></a>로 생성. 저장소에는 오디오 미포함</td></tr>
                 </tbody>
               </table>
@@ -2499,7 +2499,7 @@ python3 eval_hard.py model --set &lt;평가 세트 폴더&gt; --run &lt;학습 �
           <h2 id="ch-sim-dataset" class="chapter-h2" data-d1-title="6. 시뮬레이션 설계 및 실측 데이터셋 비교"><span class="sec-num">6.</span>시뮬레이션 설계 및 실측 회의 데이터셋 비교</h2>
 
           <div class="subtopic-block">
-            <h3 id="sim-why-both" class="subtopic-h3" data-subtopic="6.1 표준 다채널 데이터셋 비교와 평가셋 선택"><span class="sub-num">6.1</span>표준 다채널 데이터셋 비교와 평가셋 선택</h3>
+            <h3 id="sim-why-both" class="subtopic-h3" data-subtopic="6.1 표준 다채널 데이터셋 비교와 평가 세트 선택"><span class="sub-num">6.1</span>표준 다채널 데이터셋 비교와 평가 세트 선택</h3>
             <p>
               마이크 수가 줄어들 때의 순수한 영향을 측정하려면 발화 내용과 실내 잔향, 배경 잡음이 완벽히 같아야 합니다. 그래서 한 번 생성한 <strong>4채널 회의 녹음에서 채널 마스크만 바꿔</strong> <code>M = 4 → 3 → 2 → 1</code>을 동일 조건으로 비교했습니다.
             </p>
@@ -2649,11 +2649,11 @@ python3 eval_hard.py model --set &lt;평가 세트 폴더&gt; --run &lt;학습 �
                       </tr>
                       <tr>
                         <th scope="row"><code>M = 2</code> (스테레오 드롭)<span class="sys-sub">마스크 <code>1010</code> / <code>1100</code> · 1개 쌍</span></th>
-                        <td>앞뒤가 모호해도 두 화자의 시간차는 다를 수 있습니다. 2명 평가셋 <code>eval-t2</code>에서 두 화자의 도달 시간차가 1샘플 이상 달랐던 세션은 <code>1100</code>에서 77.5%, <code>1010</code>에서 86%였습니다. 1샘플은 원거리 근사 기준이며, 차이가 더 작아도 잔향과 음량 차이로 일부 구분할 수 있습니다.</td>
+                        <td>앞뒤가 모호해도 두 화자의 시간차는 다를 수 있습니다. 2명 평가 세트 <code>eval-t2</code>에서 두 화자의 도달 시간차가 1샘플 이상 달랐던 세션은 <code>1100</code>에서 77.5%, <code>1010</code>에서 86%였습니다. 1샘플은 원거리 근사 기준이며, 차이가 더 작아도 잔향과 음량 차이로 일부 구분할 수 있습니다.</td>
                       </tr>
                       <tr>
                         <th scope="row"><code>M = 1</code> (모노 드롭)<span class="sys-sub">마스크 <code>1000</code> / <code>0010</code> · 0개 쌍</span></th>
-                        <td>비교할 마이크 쌍이 없어 <code>meeting_b</code>는 학습한 ‘공간 없음’ 벡터를 넣고 목소리(ECAPA·log-mel)와 음량으로 화자를 구분합니다. <a href="#leaderboard" data-goto-anchor="leaderboard">15.1절</a>의 정확도는 0.829로 목소리 전용 <code>meeting_voice</code>(0.883)보다 낮았습니다.</td>
+                        <td>비교할 마이크 쌍이 없어 <code>meeting_b</code>는 학습한 ‘공간 없음’ 벡터를 넣고 목소리(ECAPA·log-mel)와 음량으로 화자를 구분합니다. <a href="#lb-spk" data-goto-anchor="lb-spk">15.1절</a>의 정확도는 0.829로 목소리 전용 <code>meeting_voice</code>(0.883)보다 낮았습니다.</td>
                       </tr>
                     </tbody>
                   </table>
