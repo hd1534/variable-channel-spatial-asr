@@ -3822,6 +3822,7 @@ layout();show(null);window.sasrLayout=layout;
             </div>
             <ul>
               <li>마이크 하나에서는 목소리만 쓰는 <code>meeting_voice</code>가 앞섰습니다. 위치 정보도 쓰는 <code>meeting_b</code>는 마이크가 2개일 때부터 앞섰고, 그 차이는 2개에서 <strong>5.9%p</strong>, 4개에서 <strong>8.4%p</strong>였습니다.</li>
+              <li>다만 두 사람이 같은 자리에서 말하는 <code>together</code>에서는 목소리만 쓴 <code>meeting_voice</code>가 더 정확했습니다.</li>
               <li>3·4채널을 함께 학습했을 때 2채널 성능의 추가 개선은 관찰되지 않았습니다.</li>
               <li>평균 1위는 ASR 은닉층을 더한 <strong><code>meeting_h</code></strong>였습니다. <code>meeting_b</code>와의 차이는 마이크 하나에서 가장 컸습니다(0.829 → 0.874).</li>
             </ul>
@@ -3881,7 +3882,7 @@ layout();show(null);window.sasrLayout=layout;
             <ul>
               <li>4채널에서 전사기를 추가로 학습한 <code>c2</code>와 <code>c3</code>의 오류율은 각각 0.173과 0.171로, 구간만 잘라 전사한 경우보다 높았습니다.</li>
               <li>4채널에서 경량 전사기(SASR) 중 Parakeet과 Cohere nano는 구간만 잘라 전사한 Qwen3-ASR과 비슷한 오류율을 보였습니다. Moonshine-base는 0.17~0.19였습니다.</li>
-              <li>마이크 하나에서 Qwen3-ASR은 그대로 두고 발화 구간을 찾는 모델만 바꿔 봤습니다. 이때 자르기 방식의 오류율은 <code>meeting_b</code> 0.341, <code>meeting_h</code> 0.296, <code>meeting_x</code> 0.327이었습니다.</li>
+              <li>마이크가 하나일 때는 화자를 잘못 구분하면 전사 오류도 늘었습니다.<br>화자별로 구간을 잘라 같은 Qwen3-ASR에 넣었을 때 오류율은 <code>meeting_b</code> 0.341, <code>meeting_h</code> 0.296, <code>meeting_x</code> 0.327이었습니다. 전사기를 추가로 학습한 <code>c2</code>는 0.409였습니다.</li>
               <li><code>meeting_h</code>와 MOSS(0.323)는 세트당 각각 5세션과 10세션을 평가해 이 수치만으로 우열을 가리기 어렵습니다.</li>
             </ul>
           </div>
