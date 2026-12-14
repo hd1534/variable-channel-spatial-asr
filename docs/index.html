@@ -3976,8 +3976,8 @@ layout();show(null);window.sasrLayout=layout;
           <div class="subtopic-block">
             <h3 id="hist-origin" class="subtopic-h3" data-subtopic="출발점에서 지금까지">출발점에서 지금까지</h3>
             <p>처음에는 마이크에 소리가 도착하는 시간차로 방향을 찾고, 소리가 작아진 정도로 거리를 추정하려 했습니다.<br>그러려면 화자가 원래 얼마나 크게 말했는지 알아야 해서, 억양이나 성별 같은 음성 특징으로 발성 음량을 먼저 추정해 봤습니다.</p>
-            <p>거리가 2배로 멀어지면 자유 음장에서는 소리가 6 dB 줄어들지만, 사전 측정셋(<code>eval-dev</code>) 144세션의 방 응답에서는 반사음 때문에 약 1.8 dB밖에 줄지 않았습니다.<br><strong>원래 음량을 1.8 dB만 잘못 추정해도 거리가 2배 틀리는 셈</strong>인데, 방마다 다른 잔향 편차만 약 5.8 dB였습니다.</p>
-            <p>음성으로 발성 음량을 추정한 결과는 매번 평균값으로 답할 때보다 나빴고(<code>R² = −0.115</code>), 원래 음량을 정확히 알려 줘도 평균 거리 오차가 1.67 m로 상수 예측(1.10 m)보다 컸습니다(<a href="#lim-distance" data-goto-anchor="lim-distance">3.1절</a>).<br>음량에 영향을 받지 않는 직접음과 잔향의 비(DRR)도 확인해 봤지만, 방 정보를 모르면 거리 단서로 쓰기 어려웠습니다.</p>
+            <p>거리가 2배로 멀어지면 자유 음장에서는 소리가 6 dB 줄어들지만, 사전 측정셋(<code>eval-dev</code>) 144세션의 방 응답에서는 반사음 때문에 약 1.8 dB밖에 줄지 않았습니다.<br><strong>원래 음량을 1.8 dB만 잘못 추정해도 거리가 2배 틀리는 셈</strong>인데, 방에 따른 잔향 편차만 약 5.8 dB였습니다(<a href="#lim-distance" data-goto-anchor="lim-distance">3.1절</a>).</p>
+            <p>음성으로 발성 음량을 추정한 결과는 매번 평균값으로 답할 때보다 나빴고(<code>R² = −0.115</code>), 원래 음량을 정확히 알려 줘도 평균 거리 오차가 1.67 m로 상수 예측(1.10 m)보다 컸습니다.<br>음량에 영향을 받지 않는 직접음과 잔향의 비(DRR)도 확인해 봤지만, 방 정보를 모르면 거리 단서로 쓰기 어려웠습니다.</p>
             <p>반면 잔향 속에서도 방향을 가늠할 위상 단서는 일관되게 남았습니다. 거리를 몰라도 앉은 방향이 다르면 화자를 가려낼 수 있겠다고 보고 두 사람의 대화(1단계)부터 시작해, 지금은 60초 동안 2~6명이 나누는 회의를 화자별로 받아쓰는 과제(2단계)까지 확장했습니다(<a href="#task-system" data-goto-tab="task-system">과제 정의</a> · <a href="#results" data-goto-tab="results">리더보드</a>).</p>
           </div>
 
@@ -3985,7 +3985,7 @@ layout();show(null);window.sasrLayout=layout;
             <h3 id="s1-io" class="subtopic-h3" data-subtopic="18.1 입출력 파이프라인 및 단일 가중치 조건"><span class="sub-num">18.1</span>입출력 파이프라인과 단일 가중치 조건</h3>
             <details class="arch-more"><summary>1단계 입출력 파이프라인 펼쳐 보기</summary>
             <p>
-              마이크를 4개에서 3·2·1개로 줄여도 같은 모델을 <strong>단일 가중치</strong>로 평가했습니다.
+              제안 모델은 마이크를 4개에서 3·2·1개로 줄여도 <strong>같은 가중치</strong>로 평가했습니다. 공간 특징과 음색을 결합해 화자별 발화 구간을 찾고, 동결한 Qwen3-ASR로 각 구간을 전사했습니다.
             </p>
             <div class="pipeline-fig" role="group" aria-label="가변 채널 다화자 ASR 입출력 파이프라인">
               <div class="pipeline-grid">
@@ -3995,8 +3995,9 @@ layout();show(null);window.sasrLayout=layout;
                 </div>
                 <div class="pipe-arrow" aria-hidden="true">→</div>
                 <div class="pipe-stage">
-                  <h4>가변 채널 처리기 (Track A / Track B)</h4>
-                  <p>위상 정규화 교차상관(<code>GCC-PHAT</code>)과 채널 수·순서에 무관한 <code>TAC</code> 블록으로 공간 특징을 뽑아 화자 슬롯을 정합니다. 동결한 ASR은 이렇게 나눈 구간을 받아쓰기만 합니다.</p>
+                  <h4>비교 실험의 두 처리 방식</h4>
+                  <p><strong>Track A</strong>는 마이크 쌍별 <code>GCC-PHAT</code> 특징을 <code>TAC</code>으로 모아 경량 Conformer로 화자를 구분합니다. 전사에는 제안 모델과 같은 동결 ASR을 씁니다.</p>
+                  <p><strong>Track B</strong>는 기준 마이크 하나의 20초 녹음 전체를 VibeVoice-ASR에 넣어 화자와 발화 구간, 전사를 한 번에 얻습니다. 다채널 공간 정보는 쓰지 않습니다.</p>
                 </div>
                 <div class="pipe-arrow" aria-hidden="true">→</div>
                 <div class="pipe-stage">
