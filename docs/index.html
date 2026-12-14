@@ -1884,7 +1884,7 @@ details.arch-more > :not(summary) { margin: 0.75rem; }
               </div>
               <div>
                 <dt>평가 지표</dt>
-                <dd>Spk Acc ↑ · DER ↓ · 인원 정확도 ↑ · cpWER ↓</dd>
+                <dd>Spk Acc ↑ · DER ↓ · 화자 수 정확도 ↑ · cpWER ↓</dd>
               </div>
             </dl>
             <p>
@@ -1913,7 +1913,7 @@ details.arch-more > :not(summary) { margin: 0.75rem; }
           </div>
 
           <div class="subtopic-block">
-            <h2 id="ov-ambiguity" class="subtopic-h2" data-subtopic="공간 단서의 역할과 가변 채널 조건">공간 단서의 역할과 가변 채널 조건 (4ch → 2ch → 1ch)</h2>
+            <h2 id="ov-ambiguity" class="subtopic-h2" data-subtopic="공간 단서의 역할과 가변 채널 조건">공간 단서의 역할과 가변 채널 조건 (4ch → 3ch → 2ch → 1ch)</h2>
             <p>
               회의에서 누군가 짧게 “네”라고 대답했을 때 누가 한 말인지 헷갈리는 경우가 있습니다. 목소리가 비슷한 사람이 둘이라면 음색만으로는 구분하기가 더 어렵습니다.
             </p>
@@ -1980,7 +1980,7 @@ details.arch-more > :not(summary) { margin: 0.75rem; }
                 <li><strong>GCC-PHAT · SRP-PHAT</strong>: 각각 마이크 쌍의 위상 정규화 교차상관으로 도달 시간차를 구하는 기법과, 이를 방위각별로 합산해 음원 방향 분포를 계산하는 기법입니다.</li>
                 <li><strong>Spk Acc · DER · cpWER</strong>: 각각 0.25초 창 기준 화자 구분 정확도, 화자 구분 오류율(Diarization Error Rate), 화자 순열을 맞춘 뒤 계산한 다화자 단어 오류율입니다(1.3절).</li>
                 <li><strong>SI-SDR</strong>: 분리된 음성이 원음에 얼마나 가까운지를 음량 스케일과 무관하게 나타내는 신호 대 왜곡비(dB, 높을수록 우수)입니다.</li>
-                <li><strong><code>eval-t2</code> · <code>eval-dev</code></strong>: 초기 1단계 실험(18장)에서 사용한 2인 교대 발화 평가셋과 단일 화자 측정셋입니다. 별도 표기 없이 ‘평가 세트’라 하면 현재 과제의 2~6명 회의 평가 세트(5.2절)를 가리킵니다.</li>
+                <li><strong><code>eval-t2</code> · <code>eval-dev</code></strong>: 초기 1단계 실험(18장)에서 사용한 2인 교대 발화 평가 세트과 단일 화자 측정셋입니다. 별도 표기 없이 ‘평가 세트’라 하면 현재 과제의 2~6명 회의 평가 세트(5.2절)를 가리킵니다.</li>
               </ul>
             </details>
           </div>
