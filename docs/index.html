@@ -3906,10 +3906,10 @@ layout();show(null);window.sasrLayout=layout;
             </ul>
             <p><strong>모델별 비교 조건</strong></p>
             <ul>
-              <li>‘목소리만’은 0번 마이크의 ECAPA 특징을, ‘위상만’은 네 마이크의 SRP-PHAT 방위 분포를 묶어 화자 수를 추정합니다.</li>
+              <li>‘목소리만 군집’은 0번 마이크의 ECAPA 특징을, ‘위치만 군집’은 네 마이크의 SRP-PHAT 방위 분포를 묶어 화자 수를 추정합니다.</li>
               <li>회의 모델 7개는 마이크 1~4개(<code>1000</code> · <code>1010</code> · <code>1110</code> · <code>1111</code>)로 비교했습니다. <code>meeting_x</code>와 <code>meeting_m</code>의 화자 구분 결과는 이 데모에서만 확인할 수 있습니다.</li>
               <li>동결 Qwen3-ASR-1.7B에는 <code>meeting_b</code>가 찾은 구간을 4채널에서는 GSS로 분리해, 1채널에서는 잘라서 입력했습니다. 공개 모델 MOSS와 VibeVoice에는 0번 마이크만 사용했습니다.</li>
-              <li><code>meeting_b</code>의 발화 구간을 그대로 쓰면 화자 띠도 같습니다. <code>c2</code>·<code>c3</code>는 시각을 출력하지 않아 화자별 첫 발화부터 마지막 발화까지 이어서 표시합니다. <a href="#model-list" data-goto-anchor="model-list">모델별 전사 방식 비교</a></li>
+              <li><code>meeting_b</code>의 발화 구간을 그대로 쓰면 화자 띠도 같습니다. <code>C2</code>·<code>C3</code>는 시각을 출력하지 않아 화자별 첫 발화부터 마지막 발화까지 이어서 표시합니다. <a href="#model-list" data-goto-anchor="model-list">모델별 전사 방식 비교</a></li>
             </ul>
             <p><strong>음원</strong> · LibriSpeech <code>test-clean</code> (Panayotov et al., 2015, CC BY 4.0)<br>16비트 4채널 녹음에 확산 핑크 잡음(SNR 10 dB)을 섞었습니다. 재생용 음원은 0번 마이크의 소리를 32 kbit/s MP3로 압축했습니다.</p>
           </details>
@@ -3942,7 +3942,7 @@ layout();show(null);window.sasrLayout=layout;
                   <tr><th scope="row">활성 마이크 수가 줄어들어도 공간 단서의 이득이 유지되는가?</th><td><strong>단일 가중치로 마이크 2개까지 유지되었습니다.</strong> 2채널에서는 평균 방위 오차가 47.6°였지만 화자 구분 정확도는 <strong>0.942</strong>(+5.9%p)였습니다. 마이크 1개에서는 음색 전용 모델이 더 높았습니다(0.883 대 0.829).</td></tr>
                   <tr><th scope="row">3·4채널을 함께 학습하면 2채널 성능도 향상되는가?</th><td>2채널에서의 추가 이득은 관찰되지 않았습니다(1~4채널 학습 <code>meeting_b</code> 0.942 vs 1~2채널 학습 <code>meeting_b12</code> 0.946). 다만 1~4채널 병행 학습으로 가중치 하나에서 3·4채널 정확도(0.968 · 0.967)를 함께 유지할 수 있었습니다.</td></tr>
                   <tr><th scope="row">화자 구분 결과 위에 ASR을 결합하면 화자별 전사가 가능한가?</th><td>마이크 4개에서 GSS로 음성을 분리해 동결 Qwen3-ASR로 전사했을 때 <code>cpWER</code>는 <code>meeting_b</code> 구간에서 <strong>0.030</strong>, 정답 구간에서 0.026이었습니다.<br>다만 마이크가 1개일 때는 화자 구분 오류가 전사 오류에도 영향을 줬습니다.</td></tr>
-                  <tr><th scope="row">사전학습 ASR 인코더의 은닉 표현을 더하면 화자 구분이 개선되는가?</th><td>동결 Qwen3-ASR 인코더 6개 층을 결합한 <strong><code>meeting_h</code>가 네 채널 평균 0.9437로 1위</strong>였습니다. 특히 마이크 1개에서 10세트 모두 <code>meeting_b</code>를 앞서며 정확도가 <strong>0.829에서 0.874로</strong> 올랐습니다.</td></tr>
+                  <tr><th scope="row">사전학습 ASR 인코더의 은닉 표현을 더하면 화자 구분이 개선되는가?</th><td>동결 Qwen3-ASR 인코더 6개 층을 결합한 <strong><code>meeting_h</code>가 마이크 수별(1·2·3·4개) 평균 정확도 0.9437로 1위</strong>였습니다. 특히 마이크 1개에서 10세트 모두 <code>meeting_b</code>를 앞서며 정확도가 <strong>0.829에서 0.874로</strong> 올랐습니다.</td></tr>
                 </tbody>
               </table>
             </div>
@@ -5230,7 +5230,7 @@ layout();show(null);window.sasrLayout=layout;
     none: ['ASR ✗', '화자 구분만 합니다. 말은 적지 않습니다'],
     asr: ['ASR ○', '찾은 화자의 말을 동결 전사기가 그대로 적거나, 공개 모델 하나가 화자와 말을 함께 냅니다'],
     hidden: ['ASR 은닉층까지', '동결 ASR 인코더의 은닉층을 화자 구분에 더합니다. 말은 적지 않습니다'],
-    finetune: ['ASR까지 파인튠', '찾은 화자를 분리기로 거른 뒤, LoRA로 학습한 경량 전사 백본이 적습니다']
+    finetune: ['ASR 파인튜닝', 'C2·C3는 화자별 발화 정보를 전사기에 전달하고, SASR은 음성을 분리한 뒤 경량 전사기로 받아씁니다']
   };
   var KIND_OF = { none: 'none', surface: 'asr', public: 'asr', hidden: 'hidden', finetune: 'finetune' };
   var ORDER = ['none', 'asr', 'hidden', 'finetune'];
@@ -5249,6 +5249,8 @@ layout();show(null);window.sasrLayout=layout;
   var labels = [], masks = [];
   blocks.forEach(function (s) { if (labels.indexOf(s.label) < 0) labels.push(s.label); if (masks.indexOf(s.mask) < 0) masks.push(s.mask); });
   masks.sort();  masks.reverse();
+  /** @type {Map<string, string>} 원본 데이터의 필터 키와 화면에 보이는 이름을 구분한다. */
+  var displayLabels = new Map([['목소리만', '목소리만 군집'], ['위상만', '위치만 군집'], ['c2', 'C2'], ['c3', 'C3']]);
   var CORE_LABELS = ['목소리만', 'meeting_b', 'meeting_h', 'MOSS-Transcribe-Diarize'];
   var CORE_MASKS = ['1111', '1000'];
   var hasCore = labels.some(function (l) { return CORE_LABELS.indexOf(l) >= 0; });
@@ -5283,7 +5285,7 @@ layout();show(null);window.sasrLayout=layout;
     if (extra) extra(line);
     filter.appendChild(line);
   }
-  chips('시스템', labels, 'label', function (l) { return l; }, function (line) {
+  chips('시스템', labels, 'label', function (l) { return displayLabels.get(l) || l; }, function (line) {
     foldBtn = h('button', 'demo-fold'); foldBtn.type = 'button';
     foldBtn.addEventListener('click', function () { chipsOpen = !chipsOpen; foldChips(); });
     line.appendChild(foldBtn); foldChips();
@@ -5313,7 +5315,7 @@ layout();show(null);window.sasrLayout=layout;
     var found = s.found === nTrue ? '찾은 화자 ' + s.found + '명' : '찾은 화자 <strong>' + s.found + '명</strong>';
     var wer = s.cpwer == null ? '' : '<span class="demo-wer">cpWER<b>' + s.cpwer.toFixed(3) + '</b></span>';
     var svg = strip(s.who, s.also), tw = track(svg, s.stretches), tr = tw.querySelector('.demo-track') || tw;
-    var r = row(null, s.label, esc(s.sub) + ' · ' + mic, tw, 'Spk Acc<b>' + s.acc.toFixed(3) + '</b>' + found + wer);
+    var r = row(null, displayLabels.get(s.label) || s.label, esc(s.sub) + ' · ' + mic, tw, 'Spk Acc<b>' + s.acc.toFixed(3) + '</b>' + found + wer);
     var errs = wrongRuns(s.who);
     if (errs.length) {
       var ul = h('ul', 'demo-errs');
