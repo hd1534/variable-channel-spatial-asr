@@ -1711,9 +1711,9 @@ def inject(html: str) -> str:
     for i, svg in enumerate(related_lines(), 1):
         html = put(html, f"rel-{i}", svg, "")
     html = put(html, "scoring", scoring(), '<div tabindex="0" role="region" aria-labelledby="cap-hard-metrics"')
-    p = html.index("<h4>1. 마이크 2개의 거울상 자리")
-    end_p = html.index("</p>", p) + len("</p>")
     if "<!-- fig:mirror -->" not in html:
+        constraints: int = html.index('id="lim-constraints"')
+        end_p: int = html.index("</p>", constraints) + len("</p>")
         html = html[:end_p] + "\n<!-- fig:mirror -->\n<!-- /fig:mirror -->" + html[end_p:]
     html = put(html, "mirror", mirror(), "")
     s = html.index('<section class="chapter-section" id="data-splits">')
