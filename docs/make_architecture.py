@@ -439,7 +439,7 @@ g.txt(1080,1070,'여기는 meeting_b와 같다 (Fig. 1)',13,c='b')
 g.plus(1015,640); g.line((920,1000),(920,700),(1003,646)); g.line((1190,1000),(1190,720),(1024,648)); g.line((1400,1000),(1400,660),(1027,642))
 g.txt(1035,630,'s + v + e + a',13,c='mono'); g.line((1015,629),(1015,602))
 g.box(1015,540,320,62,['융합 3층 + 디코더 4층 (Fig. 1)','질의 8개 → 활동 8×T · 존재 · 방위 · 거리'],'att',13.5); g.line((1015,540),(1015,512)); g.txt(1015,500,'누가 · 언제 · 어디서 (겹침 포함)',14,'middle','b')
-for i,l in enumerate(('새로 배우는 것: w 6개 + LN 2,048 + Linear 262,400 = 264,454개 (전체 11,143,825개)','a = 0에서 시작하므로 첫 걸음은 meeting_b와 같다','쓰는 이유: ECAPA는 잡음에 약하다. ASR 인코더는 녹음 전체를 보고 잡음에서도 글자를 읽는다','앞쪽 층을 더 본다: 음색은 앞쪽 층에 남아 있을 것으로 기대 (배운 비율 w는 결과에 기록)')): g.txt(620,50+i*27,l,13)
+for i,l in enumerate(('추가 파라미터: w 6개 + LN 2,048 + Linear 262,400 = 264,454개 (학습 대상 총 11,143,825개)','a = 0에서 시작하므로 첫 걸음은 meeting_b와 같다','실험 목적: ASR 인코더의 특징을 더하면 화자 구분 정확도가 높아지는지 확인','앞쪽 층을 더 본다: 음색은 앞쪽 층에 남아 있을 것으로 기대 (배운 비율 w는 결과에 기록)')): g.txt(620,50+i*27,l,13)
 more.append(('모델 H (meeting_h): ASR 인코더 은닉층을 더한다','동결 Qwen3-ASR 인코더를 순수 PyTorch로 구현해 6개 층의 은닉 상태를 추출합니다. 공개 가중치에 무작위 입력(3·12·60초)을 넣어 원본 라이브러리와 출력이 일치함을 확인했습니다.',g))
 # ---------- C overall
 g=G(1560,1330,'C2 C3')
@@ -506,7 +506,7 @@ for i,((l,c),w_) in enumerate(zip(it,wd)):
     g.box(x+w_/2,70,w_,74,l,c,12.5)
     if i: g.line((x-20,107),(x-2,107))
     x+=w_+22
-for i,l in enumerate(('· 화자가 움직이지 않으므로 목표의 공분산 Φ_k는 녹음 전체에서, 방해 Φ_n은 그 턴의 앞뒤 2초에서 잰다','· 잔향 방의 합성 시험(세 사람, 정답 활동): 겹친 구간의 SI-SDR','     RT60 0.25초   분리 전 −0.9 dB  →  마이크 2개 4.4 dB  →  4개 8.3 dB','     RT60 0.50초   분리 전 −1.1 dB  →  마이크 2개 2.4 dB  →  4개 5.3 dB','· 전사 점수(cpWER)는 아직 재지 않았다. 활동도 정답이 아니라 meeting 모델의 예측을 쓰면 더 낮아질 수 있다')): g.txt(30,200+i*32,l,13.5)
+for i,l in enumerate(('· 화자가 움직이지 않으므로 목표의 공분산 Φ_k는 녹음 전체에서, 방해 Φ_n은 그 턴의 앞뒤 2초에서 잰다','· 잔향 방의 합성 시험(세 사람, 정답 활동): 겹친 구간의 SI-SDR','     RT60 0.25초   분리 전 −0.9 dB  →  마이크 2개 4.4 dB  →  4개 8.3 dB','     RT60 0.50초   분리 전 −1.1 dB  →  마이크 2개 2.4 dB  →  4개 5.3 dB','· 위 수치는 음원 분리 품질(SI-SDR)입니다. 화자별 전사 오류율(cpWER)은 표 15.2에서 비교합니다.')): g.txt(30,200+i*32,l,13.5)
 g.txt(20,400,'전사 경로 (meeting_asr.py)',14,c='b')
 for i,(l,c) in enumerate(((['활동 [K, T]','meeting 모델 / 정답'],'att'),(['구간으로','0.5초 안의 틈은 잇고 0.1초 넓힘'],'fix'),(['cut: 기준 마이크에서 자름','gss: 위의 분리 음성'],'fix'),(['Qwen3-ASR-1.7B ❄','같은 소리는 한 번만 전사'],'frz'),(['화자별로 잇기','cpWER (정답 구간이 상한)'],'loss'))):
     cx=150+i*290; g.box(cx,430,250,60,l,c,12.5)
@@ -805,7 +805,7 @@ def flow(g,x,y,items,h=56,gap=34,tags=None):
     return out
 
 g=G(1500,400,'meeting_h 요약')
-g.txt(20,32,'H가 더한 것: 동결 ASR 인코더의 은닉층 (보라색만 새로 학습, ❄ 동결, 회색은 meeting_b 그대로)',14,c='b')
+g.txt(20,32,'H가 더한 것: 동결 ASR 인코더의 은닉층 (보라색은 추가 학습 모듈, ❄ 동결, 회색은 meeting_b와 같은 구조)',14,c='b')
 r=flow(g,20,62,[(['기준 마이크','[B, S]'],'fix',140),(['log-mel 128','100프레임/초'],'fix',150),(['Qwen3-ASR 인코더 ❄','24층 · 317,477,504개'],'frz',220),
               (['6개 층을 읽음','2·4·8·12·18·24층'],'frz',190),(['층 가중합','softmax(w), w 6개'],'dec',190),(['asr_in','LN → Linear 1024→256'],'dec',210)])
 g.txt(r[-1][1]+14,96,'a  [B,T,256]',13,c='mono')
@@ -814,7 +814,7 @@ for x,(l,w) in zip((30,215,400),((['위치 탑','s [B,T,256]'],165),(['목소리
 g.plus(700,253); g.line((570,253),(688,253)); g.txt(600,244,'s + v + e',12.5,c='mono')
 g.line((r[-1][2],118),(r[-1][2],170),(700,170),(700,241)); g.txt(712,190,'+ a',13,c='mono')
 g.line((712,253),(758,253)); g.box(900,228,280,50,['융합 3층 + 디코더 4층','meeting_b와 같은 구조'],'fix',12.5); g.line((1040,253),(1078,253)); g.txt(1088,258,'누가 · 언제 · 어디서',13.5,c='b')
-g.txt(20,340,'새로 배우는 것 264,454개 (w 6개 + LN 2,048 + Linear 262,400) · 전체 11,143,825개',13)
+g.txt(20,340,'추가 파라미터 264,454개 (w 6개 + LN 2,048 + Linear 262,400) · 학습 대상 총 11,143,825개',13)
 g.txt(20,366,'asr_in이 0에서 시작하므로 첫 걸음은 meeting_b와 같다. 인코더 안쪽은 아래 Fig. 10에 있다.',13)
 h_brief=('모델 H (meeting_h): ASR 인코더 은닉층을 더한다','<code>meeting_b</code>에 동결 ASR 인코더의 6개 층 출력을 가중합해 더한 부분만 나타냈습니다. 인코더 내부 구조는 아래 Fig. 10에서 확인할 수 있습니다.',g)
 
@@ -870,11 +870,11 @@ def picker(seq: list[tuple[str, str, G, str]]) -> str:
         for anchor, chapter, model, who, audio, asr in rows
     )
     return (
-        '<ol>'
-        '<li><strong>1단계 · 공간·음색 기반 화자 구분</strong> (<a href="#model-meeting">11장</a>): 먼저 공간 단서와 목소리를 함께 활용해 누가 언제 말했는지 구분하는 화자 질의 모델 <code>meeting_b</code>와 세 대조군(<code>b12</code> · <code>voice</code> · <code>nolevel</code>)을 학습했습니다.</li>'
-        '<li><strong>2단계 · 동결 ASR 결합 전사</strong> (<a href="#model-g-frozen">12장</a>): 발화 구간을 찾은 뒤에는 기존 전사기(동결 <code>Qwen3-ASR</code>)를 연결해 구간 자르기와 다채널 GSS 음원 분리로 화자별 대화를 받아쓸 수 있는지 확인했습니다.</li>'
-        '<li><strong>3단계 · ASR 은닉층을 활용한 화자 구분</strong> (<a href="#model-g-hidden">13장</a>): 반대로 동결 ASR 인코더가 음성을 처리하며 추출한 6개 층 특징을 화자 구분에도 활용해 보았고, 이렇게 만든 <code>meeting_h</code>가 화자 구분 평균 1위를 기록했습니다.</li>'
-        '<li><strong>4단계 · 화자 조건부 ASR 파인튜닝</strong> (<a href="#model-g-tuned">14장</a>): 마지막으로 화자별 발화 정보를 이용해 전사기 자체를 LoRA로 추가 학습한 <code>C2 · C3</code>와 경량 분리기 기반 <code>SASR</code>(백본 3종)까지 실험했습니다.</li>'
+        '<ol style="list-style: none; padding-inline-start: 0;">'
+        '<li><strong>실험 1 · 공간·음색 기반 화자 구분</strong> (<a href="#model-meeting">11장</a>): 먼저 공간 단서와 목소리를 함께 활용해 누가 언제 말했는지 구분하는 화자 질의 모델 <code>meeting_b</code>와 세 대조군(<code>b12</code> · <code>voice</code> · <code>nolevel</code>)을 학습했습니다.</li>'
+        '<li><strong>실험 2 · 동결 ASR 결합 전사</strong> (<a href="#model-g-frozen">12장</a>): 발화 구간을 찾은 뒤에는 기존 전사기(동결 <code>Qwen3-ASR</code>)를 연결해 구간 자르기와 다채널 GSS 음원 분리로 화자별 대화를 받아쓸 수 있는지 확인했습니다.</li>'
+        '<li><strong>실험 3 · ASR 은닉층을 활용한 화자 구분</strong> (<a href="#model-g-hidden">13장</a>): 반대로 동결 ASR 인코더가 음성을 처리하며 추출한 6개 층 특징을 화자 구분에도 활용해 보았고, 이렇게 만든 <code>meeting_h</code>가 화자 구분 평균 1위를 기록했습니다.</li>'
+        '<li><strong>실험 4 · 화자 조건부 ASR 파인튜닝</strong> (<a href="#model-g-tuned">14장</a>): 마지막으로 화자별 발화 정보를 이용해 전사기 자체를 LoRA로 추가 학습한 <code>C2 · C3</code>와 경량 분리기 기반 <code>SASR</code>(백본 3종)까지 실험했습니다.</li>'
         '</ol>'
         '<div class="mcards">'
         '<div class="mcard"><div class="mcard-head"><strong>① 화자 구분</strong></div><div class="mcard-line">마이크 1~4개 오디오에서 참석자별 발화 구간을 추정합니다(<code>meeting_b</code> · <code>meeting_h</code>).</div></div>'
@@ -882,7 +882,7 @@ def picker(seq: list[tuple[str, str, G, str]]) -> str:
         '<div class="mcard"><div class="mcard-head"><strong>③ 다화자 전사</strong></div><div class="mcard-line">동결 <code>Qwen3-ASR</code> 또는 LoRA 파인튜닝 백본으로 각 화자의 발화를 받아씁니다.</div></div>'
         '</div>'
         '<div tabindex="0" role="region" aria-labelledby="cap-model-flow" class="table-wrap" style="margin-block-start:1rem"><table>'
-        '<caption id="cap-model-flow">표 10.1 · 단계별 모델과 세 처리 경로 비교<span class="cap-sub">화자 구분 전용 모델은 ①에서 끝나며, 전사 실험(12·14장)은 동일한 <code>meeting_b</code> 발화 구간 위에서 ②·③ 방식만 바꿔 비교합니다.</span></caption>'
+        '<caption id="cap-model-flow">표 10.1 · 실험별 화자 구분·화자별 처리·전사 방식<span class="cap-sub">화자 구분 전용 모델은 ①에서 끝나며, 전사 실험(12·14장)은 동일한 <code>meeting_b</code> 발화 구간 위에서 ②·③ 방식만 바꿔 비교합니다.</span></caption>'
         '<thead><tr><th scope="col" style="width:10rem">장 · 모델</th><th scope="col">① 화자 구분</th><th scope="col">② 화자별 처리</th><th scope="col">③ 전사</th></tr></thead>'
         f'<tbody>{body}</tbody></table></div>'
         '<div class="remark" style="margin-block-start:1rem"><strong>미완성 통합 모델 (<code>C4</code>, <code>trackc2/c4</code>)</strong> · 다채널 공간 특징을 ASR 인코더에 직접 넣어 화자별로 전사하는 통합 모델까지 구현했으나, Colab에서 A100을 확보하지 못해 기한 안에 본 학습을 마치지 못했습니다.</div>\n'
@@ -1048,7 +1048,7 @@ def index_seq():
 
 # chapters 12-14 are cut by how far a model reaches into the ASR (the same groups as the cards): a new chapter starts before the first figure of the group
 SUBHEADS={'GSS와 전사 경로':('12','model-g-frozen',GROUPS[1],'<p><code>meeting_b</code>가 추정한 동일한 발화 구간을 기준 마이크에서 그대로 잘라 넣을 때와, 다채널 비학습 음원 분리인 GSS(cACGMM + MVDR)로 겹친 음성을 분리해 넣을 때를 비교합니다. 두 경로 모두 <code>Qwen3-ASR-1.7B</code>는 동결한 채 신호만 넘기며, 잡음이 있는 3개 세트에서 5세션씩 채점했습니다(<a href="#lb-wer" data-goto-anchor="lb-wer">표 15.2</a>).</p>'),
-          '모델 H':('13','model-g-hidden',GROUPS[2],'<p><code>meeting_h</code>는 전사를 수행하지 않고, 잡음 속에서도 발화 맥락을 안정적으로 읽는 동결 <code>Qwen3-ASR</code> 오디오 인코더의 6개 층(2·4·8·12·18·24층) 은닉 표현을 학습 가중합해 융합 단계에 더합니다. 새로 학습하는 파라미터는 <code>meeting_b</code>보다 264,454개만 늘어난 11,143,825개이며(추론 시 동결 인코더 317,477,504개 사용), 화자 구분 리더보드 전체 1위를 기록했습니다(<a href="#lb-spk" data-goto-anchor="lb-spk">표 15.1</a>).</p>'),
+          '모델 H':('13','model-g-hidden',GROUPS[2],'<p><code>meeting_h</code>는 동결한 <code>Qwen3-ASR</code> 오디오 인코더의 6개 층(2·4·8·12·18·24층)에서 얻은 특징을 가중합해 화자 구분에 활용합니다. 이때 전사는 수행하지 않습니다.<br><code>meeting_b</code>보다 학습 파라미터가 264,454개 늘어 총 11,143,825개를 학습합니다. 동결된 인코더의 파라미터 317,477,504개는 이 수에 포함하지 않습니다.<br>화자 구분 정확도는 네 가지 마이크 조건의 평균으로 1위를 기록했습니다(<a href="#lb-spk" data-goto-anchor="lb-spk">표 15.1</a>).</p>'),
           '모델 C2':('14','model-g-tuned',GROUPS[3],'<p><code>meeting_b</code>의 발화 구간을 바탕으로 전사기 자체를 LoRA로 미세조정한 두 갈래입니다. <code>C2 · C3</code>는 시점별 화자 상태(무음·단독·타인·겹침)를 <code>Qwen3-ASR</code>에 주입해 화자마다 한 줄씩 전사하며(<code>C3</code>는 화자 스트림 간 어텐션 <code>StreamMix</code> 추가), <code>SASR</code>은 경량 신경망 분리기 뒤에 경량 전사 백본 3종(Parakeet · Cohere nano · Moonshine)을 결합해 학습합니다(<a href="#lb-wer" data-goto-anchor="lb-wer">표 15.2</a>).</p><p>학습 파라미터는 LoRA를 포함해 <code>C2</code>가 17,702,916개, <code>C3</code>가 19,877,892개이며, <code>SASR</code>은 분리기 538,906개와 각 백본의 LoRA만 학습합니다.</p>')}
 
 
