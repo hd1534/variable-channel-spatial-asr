@@ -3774,7 +3774,7 @@ layout();show(null);window.sasrLayout=layout;
 
           <div class="subtopic-block">
             <h3 id="lb-spk" class="subtopic-h3" data-subtopic="15.1 화자 구분 리더보드"><span class="sub-num">15.1</span>화자 구분 리더보드 (<code>Spk Acc</code>)</h3>
-            <p>하나의 가중치로 마이크 1~4개를 모두 다뤄야 하므로 <strong>네 채널 조건(<code>M = 4, 3, 2, 1</code>)의 평균 <code>Spk Acc</code></strong>로 순위를 매겼습니다. 단일 채널 공개 모델 3종은 기준 마이크 하나로 6개 세트의 일부 세션만 평가해 순위 밖 참고치로 병기했습니다.</p>
+            <p>하나의 가중치로 마이크 1~4개를 모두 다뤄야 하므로 <strong>마이크 수별(<code>M = 4, 3, 2, 1</code>) <code>Spk Acc</code>의 평균</strong>로 순위를 매겼습니다. 단일 채널 공개 모델 3종은 기준 마이크 하나로 6개 세트의 일부 세션만 평가해 순위 밖 참고치로 병기했습니다.</p>
             <!-- fig:chart -->
 <figure class="fig-box fig-new" style="max-inline-size: 38rem; margin-inline: auto;">
               <svg class="vf" viewBox="0 0 680 300" role="img" aria-labelledby="ch-t">
@@ -3786,12 +3786,12 @@ layout();show(null);window.sasrLayout=layout;
 <!-- /fig:chart -->
 <div tabindex="0" role="region" aria-labelledby="cap-hard-res" class="table-wrap" style="margin-block-start: 1.25rem;">
               <table style="min-inline-size: 74rem;">
-                <caption id="cap-hard-res">표 15.1 · 화자 구분 결과<span class="cap-sub">DER·겹침 DER·인원 맞힘은 M = 4 / 1, 방위 오차는 M = 4 / 3 / 2 순입니다. 굵은 글씨는 순위에 포함된 모델 중 최고값입니다.<br>시드가 하나이고 2~4위의 차이는 0.3%p 이내여서 세 모델의 우열을 가리기 어렵습니다.</span></caption>
-                <thead><tr><th scope="col" style="width: 3.5rem;">순위</th><th scope="col" style="min-inline-size: 13rem;">시스템</th><th scope="col">Spk Acc 평균 ↑</th><th scope="col">Spk Acc ↑ (M = 4 / 3 / 2 / 1)</th><th scope="col">DER ↓</th><th scope="col">겹침 DER ↓</th><th scope="col">인원 맞힘 ↑</th><th scope="col">방위 오차 ↓ (°)</th><th scope="col" style="min-inline-size: 16rem;">비고</th></tr></thead>
+                <caption id="cap-hard-res">표 15.1 · 화자 구분 결과<span class="cap-sub">DER·겹침 DER·화자 수 정확도는 M = 4 / 1, 방위 오차는 M = 4 / 3 / 2 순입니다. 굵은 글씨는 순위에 포함된 모델 중 최고값입니다.<br>시드가 하나이고 2~4위의 차이는 0.3%p 이내여서 세 모델의 우열을 가리기 어렵습니다.</span></caption>
+                <thead><tr><th scope="col" style="width: 3.5rem;">순위</th><th scope="col" style="min-inline-size: 13rem;">시스템</th><th scope="col">Spk Acc 평균 ↑</th><th scope="col">Spk Acc ↑ (M = 4 / 3 / 2 / 1)</th><th scope="col">DER ↓</th><th scope="col">겹침 DER ↓</th><th scope="col">화자 수 정확도 ↑</th><th scope="col">방위 오차 ↓ (°)</th><th scope="col" style="min-inline-size: 16rem;">비고</th></tr></thead>
                 <tbody>
                   <tr><td class="rank">1</td><th scope="row"><a href="#model-g-hidden"><code>meeting_h</code></a></th><td><strong>0.9437</strong></td><td><strong>0.974</strong> / <strong>0.973</strong> / <strong>0.954</strong> / 0.874</td><td><strong>0.082</strong> / 0.216</td><td><strong>0.258</strong> / <strong>0.367</strong></td><td><strong>0.890</strong> / 0.589</td><td><strong>4.0</strong> / <strong>5.0</strong> / <strong>46.7</strong></td><td><code>meeting_b</code>에 동결 ASR 인코더 은닉층을 추가. M = 1에서 <code>meeting_b</code>보다 10세트 모두 우수</td></tr>
                   <tr><td class="rank">2</td><th scope="row"><a href="#model-meeting"><code>meeting_b12</code></a></th><td>0.9295</td><td>0.956 / 0.953 / 0.946 / 0.863</td><td>0.114 / 0.236</td><td>0.352 / 0.433</td><td>0.806 / 0.562</td><td>5.7 / 8.3 / 48.2</td><td>마이크 1·2개로만 배운 대조군. 배우지 않은 M = 3·4에서는 <code>meeting_b</code>보다 낮음</td></tr>
-                  <tr><td class="rank">3</td><th scope="row"><a href="#model-meeting"><code>meeting_b_nolevel</code></a></th><td>0.9270</td><td>0.969 / 0.963 / 0.939 / 0.837</td><td>0.094 / 0.268</td><td>0.279 / 0.468</td><td>0.871 / 0.492</td><td>4.2 / 5.8 / 47.0</td><td>마이크의 절대 크기를 뺀 버전</td></tr>
+                  <tr><td class="rank">3</td><th scope="row"><a href="#model-meeting"><code>meeting_b_nolevel</code></a></th><td>0.9270</td><td>0.969 / 0.963 / 0.939 / 0.837</td><td>0.094 / 0.268</td><td>0.279 / 0.468</td><td>0.871 / 0.492</td><td>4.2 / 5.8 / 47.0</td><td>마이크별 절대 음량을 뺀 버전</td></tr>
                   <tr><td class="rank">4</td><th scope="row"><a href="#model-meeting"><code>meeting_b</code></a></th><td>0.9265</td><td>0.967 / 0.968 / 0.942 / 0.829</td><td>0.096 / 0.278</td><td>0.260 / 0.455</td><td>0.861 / 0.472</td><td>4.3 / 5.8 / 47.6</td><td>주 모델. 마이크 1~4개를 무작위로 배움</td></tr>
                   <tr><td class="rank">5</td><th scope="row"><a href="#model-meeting"><code>meeting_voice</code></a></th><td>0.8830</td><td>0.883 / 0.883 / 0.883 / <strong>0.883</strong></td><td>0.197 / <strong>0.197</strong></td><td>0.407 / 0.410</td><td>0.590 / <strong>0.591</strong></td><td>해당 없음</td><td>위치를 뺀 대조군. 마이크 수와 무관</td></tr>
                   <tr><td class="rank">6</td><th scope="row">목소리 + 위치 군집<span class="sys-sub">결합 군집 · 학습 없음</span></th><td>0.8558</td><td>0.903 / 0.891 / 0.853 / 0.776</td><td>해당 없음</td><td>해당 없음</td><td>0.628 / 0.335</td><td>해당 없음</td><td>학습 없음. ECAPA와 SRP를 같은 비중으로, 인원은 스스로 추정</td></tr>
@@ -3811,7 +3811,7 @@ layout();show(null);window.sasrLayout=layout;
             </ul>
             <details><summary>화자 배치와 마이크 수에 따른 세부 결과</summary>
             <ul>
-              <li>마이크 하나에서 <code>meeting_h</code>의 인원 맞힘은 0.589로 <code>meeting_b</code>의 0.472보다 높았습니다. 2~4채널에서 두 모델의 화자 구분 정확도 차이는 0.5~1.2%p였습니다.</li>
+              <li>마이크 하나에서 <code>meeting_h</code>의 화자 수 정확도는 0.589로 <code>meeting_b</code>의 0.472보다 높았습니다. 2~4채널에서 두 모델의 화자 구분 정확도 차이는 0.5~1.2%p였습니다.</li>
               <li>절대 음량을 뺀 <code>meeting_b_nolevel</code>과 <code>meeting_b</code>의 차이는 대부분 1%p 안팎이었습니다.</li>
               <li><strong>같은 목소리, 다른 자리(<code>twin</code>)</strong>에서 기준 마이크를 고정하고 1개(<code>1000</code>)에서 4개(<code>1111</code>)로 늘리자 <code>meeting_b</code>의 정확도는 잡음이 없을 때 0.753 → 0.998, 잡음이 있을 때 0.756 → 0.981로 올랐습니다. <code>meeting_voice</code>는 0.78 수준이었습니다.</li>
               <li>마이크 하나에서는 <code>meeting_voice</code>가 10세트 중 7세트에서 가장 높았습니다. <code>twin</code>에서는 <code>meeting_h</code>가 앞섰지만(clean 0.825 대 0.780, noisy 0.787 대 0.776), 정확도는 0.8 안팎이었습니다.</li>
@@ -3841,19 +3841,19 @@ layout();show(null);window.sasrLayout=layout;
                 <caption id="cap-wer-res">표 15.2 · 화자별 전사 결과<span class="cap-sub">마이크 4개(<code>1111</code>)와 1개(<code>1000</code>)에서 세트별 오류율을 단순 평균했습니다. 각 세트에서 자르기·GSS·VibeVoice는 앞 5세션, 나머지는 앞 10세션을 썼습니다. 세션 수가 달라 작은 차이는 해석하기 어렵습니다.</span></caption>
                 <thead><tr><th scope="col">묶음</th><th scope="col">화자 구간</th><th scope="col" style="min-inline-size: 13rem;">전사</th><th scope="col">cpWER ↓ M = 4</th><th scope="col">cpWER ↓ M = 1</th><th scope="col" style="min-inline-size: 16rem;">비고</th></tr></thead>
                 <tbody>
-                  <tr><th scope="rowgroup" rowspan="4">상한<br><span style="font-weight: 400; color: var(--muted);">화자 구분이 완벽할 때</span></th><td>정답</td><th scope="row">자르기 + 동결 Qwen3-ASR</th><td>0.058</td><td>0.058</td><td>세트마다 5세션. 기준 마이크 하나만 쓰므로 M과 무관</td></tr>
+                  <tr><th scope="rowgroup" rowspan="4">참고치<br><span style="font-weight: 400; color: var(--muted);">정답 발화 구간 사용</span></th><td>정답</td><th scope="row">자르기 + 동결 Qwen3-ASR</th><td>0.058</td><td>0.058</td><td>세트마다 5세션. 기준 마이크 하나만 쓰므로 M과 무관</td></tr>
                   <tr><td>정답</td><th scope="row">GSS + 동결 Qwen3-ASR</th><td><strong>0.026</strong></td><td>해당 없음</td><td>세트마다 5세션. GSS는 마이크 2개 이상</td></tr>
-                  <tr><td>정답</td><th scope="row"><code>c2</code></th><td>0.173</td><td>0.178</td><td></td></tr>
-                  <tr><td>정답</td><th scope="row"><code>c3</code></th><td>0.173</td><td>0.178</td><td></td></tr>
+                  <tr><td>정답</td><th scope="row"><code>C2</code></th><td>0.173</td><td>0.178</td><td></td></tr>
+                  <tr><td>정답</td><th scope="row"><code>C3</code></th><td>0.173</td><td>0.178</td><td></td></tr>
                   <tr><th scope="rowgroup" rowspan="6">ASR ○<br><span style="font-weight: 400; color: var(--muted);">동결 전사기를 얹음</span></th><td><code>meeting_b</code></td><th scope="row">자르기 + 동결 Qwen3-ASR</th><td>0.061</td><td>0.341</td><td>세트마다 5세션. 화자 구간을 기준 마이크(켜진 마이크 중 가장 낮은 번호)에서 잘라 전사</td></tr>
                   <tr><td><code>meeting_b</code></td><th scope="row"><a href="#model-g-frozen">GSS</a> + 동결 Qwen3-ASR</th><td><strong>0.030</strong></td><td>해당 없음</td><td>세트마다 5세션. 겹친 말을 여러 마이크로 나눠 같은 전사기에 줌</td></tr>
                   <tr><td><code>meeting_h</code></td><th scope="row">자르기 + 동결 Qwen3-ASR</th><td>0.062</td><td><strong>0.296</strong></td><td>세트마다 5세션. 화자 구간만 ASR 은닉층을 더한 <code>meeting_h</code>의 것</td></tr>
                   <tr><td><code>meeting_h</code></td><th scope="row"><a href="#model-g-frozen">GSS</a> + 동결 Qwen3-ASR</th><td>0.033</td><td>해당 없음</td><td>세트마다 5세션</td></tr>
                   <tr><td><code>meeting_x</code></td><th scope="row">자르기 + 동결 Qwen3-ASR</th><td>0.062</td><td>0.327</td><td>세트마다 5세션. <code>meeting_h</code>처럼 ASR 은닉층을 쓰고 같은 자리 장면·교사 증류 등을 더해 다시 학습한 회의 모델. 화자 구분 점수(표 15.1)는 없음</td></tr>
                   <tr><td><code>meeting_x</code></td><th scope="row"><a href="#model-g-frozen">GSS</a> + 동결 Qwen3-ASR</th><td>0.034</td><td>해당 없음</td><td>세트마다 5세션</td></tr>
-                  <tr><th scope="rowgroup" rowspan="2">Qwen3-ASR 위에 학습</th><td><code>meeting_b</code></td><th scope="row"><a href="#model-g-tuned"><code>c2</code></a></th><td>0.173</td><td>0.409</td><td>화자별 독립 스트림 전사</td></tr>
-                  <tr><td><code>meeting_b</code></td><th scope="row"><a href="#model-g-tuned"><code>c3</code></a></th><td>0.171</td><td>0.464</td><td>C2에서 6,000스텝 추가 학습(StreamMix 추가)</td></tr>
-                  <tr><th scope="rowgroup" rowspan="3">ASR까지 파인튠<br><span style="font-weight: 400; color: var(--muted);">SASR, turn · full</span></th><td><code>meeting_b</code></td><th scope="row"><a href="#arch-fig-14">SASR</a> · Parakeet-TDT-0.6b-v2</th><td>turn 0.060<br>full 0.062</td><td>turn 0.350<br>full 0.344</td><td>분리기 뒤에 경량 전사 백본(LoRA)</td></tr>
+                  <tr><th scope="rowgroup" rowspan="2">Qwen3-ASR 위에 학습</th><td><code>meeting_b</code></td><th scope="row"><a href="#model-g-tuned"><code>C2</code></a></th><td>0.173</td><td>0.409</td><td>화자별 독립 스트림 전사</td></tr>
+                  <tr><td><code>meeting_b</code></td><th scope="row"><a href="#model-g-tuned"><code>C3</code></a></th><td>0.171</td><td>0.464</td><td>C2에서 6,000스텝 추가 학습(StreamMix 추가)</td></tr>
+                  <tr><th scope="rowgroup" rowspan="3">ASR까지 파인튜닝<br><span style="font-weight: 400; color: var(--muted);">SASR, turn · full</span></th><td><code>meeting_b</code></td><th scope="row"><a href="#arch-fig-14">SASR</a> · Parakeet-TDT-0.6b-v2</th><td>turn 0.060<br>full 0.062</td><td>turn 0.350<br>full 0.344</td><td>분리기 뒤에 경량 전사 백본(LoRA)</td></tr>
                   <tr><td><code>meeting_b</code></td><th scope="row"><a href="#arch-fig-14">SASR</a> · Cohere transcribe nano</th><td>turn 0.061<br>full 0.061</td><td>turn 0.357<br>full 0.337</td><td></td></tr>
                   <tr><td><code>meeting_b</code></td><th scope="row"><a href="#arch-fig-14">SASR</a> · Moonshine-base</th><td>turn 0.186<br>full 0.171</td><td>turn 0.509<br>full 0.501</td><td></td></tr>
                   <tr><th scope="rowgroup" rowspan="2">공개 모델</th><td>자체</td><th scope="row">MOSS-Transcribe-Diarize</th><td>해당 없음</td><td>0.323</td><td>기준 마이크 하나로 화자 구분과 전사를 한 번에. 세트마다 10세션</td></tr>
@@ -3861,11 +3861,11 @@ layout();show(null);window.sasrLayout=layout;
                 </tbody>
               </table>
             </div>
-            <p style="margin-block-start: 1rem;">마이크 4개에서 <code>meeting_b</code>가 찾은 발화 구간을 그대로 잘라 동결 Qwen3-ASR에 넣으면 <code>cpWER</code>가 0.061이었고,<br>같은 구간을 <strong>다채널 GSS로 분리해 전사하면 0.030</strong>으로 낮아져 정답 구간 상한(0.026)에 가까워졌습니다.</p>
+            <p style="margin-block-start: 1rem;">마이크 4개에서 <code>meeting_b</code>가 찾은 발화 구간을 그대로 잘라 동결 Qwen3-ASR에 넣으면 <code>cpWER</code>가 0.061이었고,<br>같은 구간을 <strong>다채널 GSS로 분리해 전사하면 0.030</strong>으로 낮아져 정답 구간을 사용한 결과(0.026)에 가까워졌습니다.</p>
             <ul>
-              <li><strong>평가한 4채널 조건에서는 GSS + 동결 Qwen3-ASR의 오류율이 가장 낮았습니다.</strong> 기준 마이크 하나만 듣고 화자별 스트림으로 LoRA 학습한 <code>c2</code>(0.173)와 <code>c3</code>(0.171)는 4채널에서도 구간만 잘라 전사한 경우(0.061)보다 오류율이 높았습니다.</li>
+              <li><strong>평가한 4채널 조건에서는 GSS + 동결 Qwen3-ASR의 오류율이 가장 낮았습니다.</strong> 기준 마이크 하나만 듣고 화자별 스트림으로 LoRA 학습한 <code>C2</code>(0.173)와 <code>C3</code>(0.171)는 4채널에서도 구간만 잘라 전사한 경우(0.061)보다 오류율이 높았습니다.</li>
               <li><strong>경량 분리·전사 모델(SASR) 중 두 백본은 구간 자르기와 비슷한 오류율을 보였습니다.</strong> 4채널에서 Parakeet(0.060)과 Cohere nano(0.061)는 동결 Qwen3-ASR 구간 자르기(0.061)와 비슷했고, Moonshine-base는 0.17~0.19였습니다.</li>
-              <li><strong>마이크 1개에서는 화자 구분 오류가 전사 오류에도 영향을 줬습니다.</strong> 구간을 잘라 같은 동결 Qwen3-ASR에 넣었을 때 오류율은 <code>meeting_b</code> 0.341, <code>meeting_h</code> 0.296, <code>meeting_x</code> 0.327이었고, 전사기를 추가 학습한 <code>c2</code>는 0.409였습니다.</li>
+              <li><strong>마이크 1개에서는 화자 구분 오류가 전사 오류에도 영향을 줬습니다.</strong> 구간을 잘라 같은 동결 Qwen3-ASR에 넣었을 때 오류율은 <code>meeting_b</code> 0.341, <code>meeting_h</code> 0.296, <code>meeting_x</code> 0.327이었고, 전사기를 추가 학습한 <code>C2</code>는 0.409였습니다.</li>
               <li><strong>마이크 1개에서 공개 모델의 오류율</strong>은 MOSS 0.323(세트당 10세션), VibeVoice 0.399(세트당 5세션)였습니다. <code>meeting_h</code>로 찾은 구간을 잘라 전사한 결과는 0.296(세트당 5세션)이었지만, MOSS와는 평가 세션 수가 달라 우열을 가리기 어렵습니다.</li>
             </ul>
           </div>
