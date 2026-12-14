@@ -3952,7 +3952,7 @@ layout();show(null);window.sasrLayout=layout;
             <h3 id="concl-future" class="subtopic-h3" data-subtopic="17.2 한계와 향후 과제"><span class="sub-num">17.2</span>한계와 향후 과제</h3>
             <ul>
               <li><strong>합성 회의 및 단일 시드 평가:</strong> 점 음원과 무지향성 마이크를 가정한 합성 회의로만 평가했고 설정마다 시드 하나로 한 번씩 학습했습니다. 실제 기기로 녹음한 회의에서도 같은 경향이 유지되는지, 시드를 바꿔도 결과가 재현되는지 확인이 필요합니다.</li>
-              <li><strong>단일 채널 및 같은 자리(<code>together</code>)에서의 단서 비중 조절:</strong> 공간 단서가 없는 <code>M = 1</code>이나 두 사람이 같은 자리에 앉은 <code>together</code>에서는 공간 경로를 함께 배운 모델보다 음색만 쓴 모델이 더 정확했습니다. 상황에 따라 목소리 단서에 더 비중을 두는 방법을 검토할 수 있습니다.</li>
+              <li><strong>단일 채널 및 같은 자리(<code>together</code>)에서의 단서 비중 조절:</strong> 마이크가 하나일 때는 음색만 쓴 <code>meeting_voice</code>가 10세트 평균에서 가장 정확했지만, <code>twin</code>에서는 <code>meeting_h</code>가 앞섰습니다. 두 사람이 같은 자리에서 말하는 <code>together</code>에서는 목소리에 더 비중을 두는 방법을 검토할 수 있습니다.</li>
               <li><strong>미완성 통합 모델 <code>C4</code>:</strong> 다채널 공간 특징을 ASR 인코더에 직접 넣어 화자별로 전사하는 통합 모델 <code>C4</code>(<code>trackc2/c4</code>)를 구현했지만, Colab에서 A100을 확보하지 못해 기한 안에 본 학습을 마치지 못했습니다.</li>
             </ul>
           </div>
